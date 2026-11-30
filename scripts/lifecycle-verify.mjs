@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { haltTeamWork, registerAgentTeamsTools } from '../lib/tools.js'
 import { buildActivationDirective, invokedAgentTeamsGoal, invokedAgentTeamsInvocation, installAgentTeamsGestureBoundary, profileCommandName, registerAgentTeamsCommand } from '../lib/command.js'
-import { readArchivedTeam, readMailbox, readTeam, readUnreadMailbox } from '../lib/state.js'
+import { isTeamTask, readArchivedTeam, readMailbox, readTeam, readUnreadMailbox } from '../lib/state.js'
 import { assembleTeamSnapshot, collectArchivedTeamsActivity } from '../lib/snapshot.js'
 
 const deliveryHarness = process.argv.includes('--delivery-harness')
@@ -1109,10 +1109,22 @@ try {
   }
   check('captain cannot bypass the safe takeover protocol', unsafeCaptainTakeoverRejected)
 
+  const progress = 'Parser edit is in src/parser.ts; next run the empty-input case.'
+  await call('agent_teams_update_task', {
+    task_id: t1.task_id, status: 'in_progress', attempt_id: alphaClaim.attempt_id, output: progress,
+  }, alpha)
+  check('outgoing worker records a progress note on its open attempt', (await task(t1.task_id)).output === progress)
   const takeover = await call('agent_teams_reassign_task', {
     task_id: t1.task_id, assignee: 'gamma', reason: 'alpha is stuck',
   })
   const reassigned = await task(t1.task_id)
+  const takeoverDelivery = deliveries.findLast(delivery => delivery.childId === gamma.id)
+  const takeoverText = (takeoverDelivery?.content ?? []).map(block => block.text ?? '').join('\n')
+  check('replacement worker receives the prior progress note in its assignment', takeoverText.includes(progress))
+  check('previous progress cannot count as the replacement attempt result', reassigned.output === undefined)
+  check('older task records remain readable and malformed progress is rejected',
+    isTeamTask({ ...reassigned, handoffProgress: undefined })
+    && [null, {}, { from: 'alpha', to: 'gamma', attempt: 1, text: 7 }].every(handoffProgress => !isTeamTask({ ...reassigned, handoffProgress })))
   check('reassignment quiesces recovered owner and creates a new attempt',
     takeover.assignee === 'gamma' && reassigned?.status === 'claimed'
       && reassigned.attemptId !== disposedParkedAlpha?.attemptId
@@ -1558,14 +1570,30 @@ try {
   const batchTask = workingBatch.tasks[0]
   const details = await call('agent_teams_claim_task', { task_id: batchTask.id }, batchWorker)
   check('claim exposes the complete task contract without reading team files', details.task_details.includes('FULL_CONTRACT_BODY'))
+  const handoffMarker = 'First worker checked the parser.'
+  await call('agent_teams_update_task', {
+    task_id: batchTask.id, status: 'in_progress', attempt_id: details.attempt_id,
+    output: handoffMarker + 'x'.repeat(3000) + 'outside the handoff budget',
+  }, batchWorker)
   failNextDrain.add(batchWorker.id)
   let drainRejected = false
-  try { await call('agent_teams_reassign_task', { task_id: batchTask.id, assignee: 'worker' }) } catch { drainRejected = true }
+  try { await call('agent_teams_reassign_task', { task_id: batchTask.id, assignee: 'verifier' }) } catch { drainRejected = true }
   const failedHandoff = await readTeam(stateRoot, 'batch-plan')
   check('failed teardown keeps reassignment fenced and does not launch a new generation', drainRejected && failedHandoff.tasks[0].reassigning && failedHandoff.members.find(m => m.name === 'worker').stopping)
-  await call('agent_teams_reassign_task', { task_id: batchTask.id, assignee: 'worker' })
+  await call('agent_teams_reassign_task', { task_id: batchTask.id, assignee: 'verifier' })
   const retriedHandoff = await readTeam(stateRoot, 'batch-plan')
   check('the same failed handoff can be retried safely', !retriedHandoff.tasks[0].reassigning && !retriedHandoff.members.find(m => m.name === 'worker').stopping && retriedHandoff.tasks[0].status === 'claimed')
+  const verifierId = retriedHandoff.members.find(m => m.name === 'verifier').id
+  const retriedText = JSON.stringify(deliveries.findLast(d => d.childId === verifierId)?.content)
+  check('retry delivers the bounded checkpoint to the intended successor', retriedText.includes(handoffMarker)
+    && !retriedText.includes('outside the handoff budget') && retriedHandoff.tasks[0].handoffProgress.to === 'verifier')
+  await call('agent_teams_add_member', { name: 'relay', role: 'replacement worker' })
+  await call('agent_teams_reassign_task', { task_id: batchTask.id, assignee: 'relay' })
+  const relayTeam = await readTeam(stateRoot, 'batch-plan')
+  const relayId = relayTeam.members.find(m => m.name === 'relay').id
+  const relayText = JSON.stringify(deliveries.findLast(d => d.childId === relayId)?.content)
+  check('a third worker receives only its own assignment when the second saved no progress',
+    relayText.includes('FULL_CONTRACT_BODY') && !relayText.includes(handoffMarker) && relayTeam.tasks[0].handoffProgress === undefined)
   failNextDrain.add(batchWorker.id)
   let archiveRejected = false
   try { await call('agent_teams_delete', {}) } catch { archiveRejected = true }

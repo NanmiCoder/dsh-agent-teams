@@ -2,16 +2,26 @@ import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 
+/** Host-admitted peer passed by WebServer when route authentication runs upstream (0.2.3+). */
+export interface WebAdmittedPeer {
+  readonly principal?: { readonly kind?: string }
+  readonly signal?: AbortSignal
+}
+
 /** Public WebServer route surface used by the plugin. */
 export interface WebRouteHost {
   register(route: {
     kind: 'exact' | 'prefix'
     path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+    auth?: 'anonymous' | 'required' | 'deny'
+    handler: (req: IncomingMessage, res: ServerResponse, peer?: WebAdmittedPeer) => void | Promise<void>
   }): () => void
 }
 
-export type BrowserRequestGate = Pick<HostConnectionService, 'requestRejection'>
+export interface BrowserRequestGate {
+  requestRejection?: HostConnectionService['requestRejection']
+  admit?: (request: IncomingMessage) => { readonly peer: WebAdmittedPeer } | { readonly rejection: 401 | 403 | 503 }
+}
 
 export class RequestBodyError extends Error {
   constructor(message: string, readonly status: 400 | 413) {
@@ -97,7 +107,43 @@ export function writeJsonWithEtag(req: IncomingMessage, res: ServerResponse, bod
   res.end(body)
 }
 
-/** Raw WebServer routes do not inherit Connection's authentication fence. */
+function rejectAdmittedPeer(peer: WebAdmittedPeer): 401 | 403 | undefined {
+  if (peer.signal?.aborted === true) return 401
+  if (peer.principal?.kind !== undefined && peer.principal.kind !== 'owner') return 403
+  return undefined
+}
+
+function resolveRequestRejection(
+  gate: BrowserRequestGate | undefined,
+  req: IncomingMessage,
+  peer: WebAdmittedPeer | undefined,
+): 401 | 403 | 503 | undefined {
+  // Harness 0.2.3+ authenticates auth:'required' routes in WebServer (via Connection's
+  // own fiber) and passes the admitted Peer as the third handler argument (#366).
+  if (peer !== undefined) return rejectAdmittedPeer(peer)
+  // Missing/disposing Connection is an assembly failure, never an
+  // invitation to expose workspace state or accept plan mutations.
+  if (gate === undefined) return 503
+  if (typeof gate.requestRejection === 'function') return gate.requestRejection(req)
+  if (typeof gate.admit === 'function') {
+    try {
+      const admission = gate.admit(req)
+      if ('rejection' in admission) return admission.rejection
+      return rejectAdmittedPeer(admission.peer)
+    } catch {
+      // Calling Connection.admit() from a plugin fiber without injecting
+      // connection.authentication throws a Cordis guard error; fail closed.
+      return 503
+    }
+  }
+  return 503
+}
+
+/**
+ * Enforce browser request authentication across both Harness route-auth models:
+ * - Harness 0.2.3+ enforces `auth: 'required'` inside WebServer and supplies the admitted `peer`.
+ * - Harness <= 0.2.2-rc.5 delivers raw requests without `peer` and checks `connection.requestRejection(req)`.
+ */
 export function authenticatedWebRoutes(
   server: WebRouteHost,
   connection: () => BrowserRequestGate | undefined,
@@ -106,11 +152,9 @@ export function authenticatedWebRoutes(
     register(route) {
       return server.register({
         ...route,
-        async handler(req, res) {
-          const gate = connection()
-          // Missing/disposing Connection is an assembly failure, never an
-          // invitation to expose workspace state or accept plan mutations.
-          const rejection = gate === undefined ? 503 : gate.requestRejection(req)
+        auth: route.auth ?? 'required',
+        async handler(req, res, peer) {
+          const rejection = resolveRequestRejection(connection(), req, peer)
           if (rejection !== undefined) {
             res.writeHead(rejection, {
               'content-type': 'application/json; charset=utf-8',
@@ -120,7 +164,7 @@ export function authenticatedWebRoutes(
               : rejection === 401 ? 'unauthorized' : 'forbidden' }))
             return
           }
-          await route.handler(req, res)
+          await route.handler(req, res, peer)
         },
       })
     },

@@ -626,7 +626,7 @@ export function memberToolFilter(maxDepth: number | undefined, knownTools: Reado
  */
 function unknownToolNames(error: unknown): string[] {
   const message = error instanceof Error ? error.message : String(error)
-  if (!message.includes('unknown global tool')) return []
+  if (!message.includes('unknown global tool') && !message.includes('unknown inherited tool')) return []
   return [...message.matchAll(/"([^"]+)"/g)].map(match => match[1] as string)
 }
 

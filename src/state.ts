@@ -219,6 +219,7 @@ export function invalidateTaskAttempt(
   reassigning = false,
 ): void {
   task.attemptId = undefined
+  delete task.handoffProgress
   task.handoffId = randomUUID()
   task.status = 'pending'
   task.assignee = nextAssignee
@@ -751,6 +752,16 @@ function isOptionalString(value: unknown): value is string | undefined {
   return value === undefined || typeof value === 'string'
 }
 
+export const HANDOFF_PROGRESS_LIMIT = 2048
+
+function isOptionalHandoffProgress(value: unknown): boolean {
+  return value === undefined || (isRecord(value)
+    && typeof value['from'] === 'string' && value['from'].trim() !== ''
+    && typeof value['to'] === 'string' && value['to'].trim() !== '' && value['to'] !== value['from']
+    && Number.isSafeInteger(value['attempt']) && (value['attempt'] as number) >= 0
+    && typeof value['text'] === 'string' && value['text'].trim() !== '' && value['text'].length <= HANDOFF_PROGRESS_LIMIT)
+}
+
 /** Whether a value is a non-empty (non-blank) string. */
 function nonemptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== ''
@@ -969,6 +980,7 @@ function describeTaskDefect(task: Record<string, unknown>): string | undefined {
   if (!isOptionalString(task['attemptId'])) return 'attemptId must be a string'
   if (!isOptionalString(task['handoffId'])) return 'handoffId must be a string'
   if (!isOptionalString(task['handoffFromMemberId'])) return 'handoffFromMemberId must be a string'
+  if (!isOptionalHandoffProgress(task['handoffProgress'])) return 'handoffProgress is invalid'
   if (task['reassigning'] !== undefined && typeof task['reassigning'] !== 'boolean') return 'reassigning must be a boolean'
   if (!isFiniteNumber(task['createdAt'])) return 'createdAt must be a finite number'
   if (!isFiniteNumber(task['updatedAt'])) return 'updatedAt must be a finite number'
@@ -1071,6 +1083,7 @@ export function isTeamTask(value: unknown): value is TeamTask {
     && isOptionalString(value['attemptId'])
     && isOptionalString(value['handoffId'])
     && isOptionalString(value['handoffFromMemberId'])
+    && isOptionalHandoffProgress(value['handoffProgress'])
     && (value['reassigning'] === undefined || typeof value['reassigning'] === 'boolean')
     && isFiniteNumber(value['createdAt'])
     && isFiniteNumber(value['updatedAt'])

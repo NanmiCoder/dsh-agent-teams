@@ -1122,9 +1122,11 @@ try {
   const takeoverText = (takeoverDelivery?.content ?? []).map(block => block.text ?? '').join('\n')
   check('replacement worker receives the prior progress note in its assignment', takeoverText.includes(progress))
   check('previous progress cannot count as the replacement attempt result', reassigned.output === undefined)
-  check('older task records remain readable and malformed progress is rejected',
-    isTeamTask({ ...reassigned, handoffProgress: undefined })
-    && [null, {}, { from: 'alpha', to: 'gamma', attempt: 1, text: 7 }].every(handoffProgress => !isTeamTask({ ...reassigned, handoffProgress })))
+  const legacyTask = { ...reassigned }
+  delete legacyTask.handoffProgress
+  check('older task records remain readable without a handoff note', isTeamTask(legacyTask))
+  check('malformed handoff notes are rejected',
+    [null, {}, { from: 'alpha', to: 'gamma', attempt: 1, text: 7 }].every(handoffProgress => !isTeamTask({ ...reassigned, handoffProgress })))
   check('reassignment quiesces recovered owner and creates a new attempt',
     takeover.assignee === 'gamma' && reassigned?.status === 'claimed'
       && reassigned.attemptId !== disposedParkedAlpha?.attemptId
@@ -1142,9 +1144,23 @@ try {
   const gammaClaim = await call('agent_teams_claim_task', { task_id: t1.task_id }, gamma)
   await call('agent_teams_update_task', {
     task_id: t1.task_id, status: 'in_progress', attempt_id: gammaClaim.attempt_id,
+    output: 'Empty-input case now passes; next check malformed input.',
+  }, gamma)
+  liveAgents.delete(gamma.id)
+  const beforeGammaRecovery = deliveries.length
+  await call('agent_teams_status', {})
+  const recoveredGammaClaim = await call('agent_teams_claim_task', { task_id: t1.task_id }, gamma)
+  const recoveredGammaDelivery = deliveries.slice(beforeGammaRecovery).find(delivery => delivery.childId === gamma.id)
+  const recoveredGammaText = (recoveredGammaDelivery?.content ?? []).map(block => block.text ?? '').join('\n')
+  check('recovering the successor after its own update does not replay superseded handoff progress',
+    recoveredGammaClaim.attempt_id !== gammaClaim.attempt_id
+      && recoveredGammaText.includes(t1.task_id) && !recoveredGammaText.includes(progress))
+  liveAgents.set(gamma.id, gamma)
+  await call('agent_teams_update_task', {
+    task_id: t1.task_id, status: 'in_progress', attempt_id: recoveredGammaClaim.attempt_id,
   }, gamma)
   await call('agent_teams_update_task', {
-    task_id: t1.task_id, status: 'completed', output: 'gamma result', attempt_id: gammaClaim.attempt_id,
+    task_id: t1.task_id, status: 'completed', output: 'gamma result', attempt_id: recoveredGammaClaim.attempt_id,
   }, gamma)
   const recoveredBetaClaim = await call('agent_teams_claim_task', { task_id: t2.task_id }, beta)
   await call('agent_teams_update_task', {
@@ -1571,9 +1587,12 @@ try {
   const details = await call('agent_teams_claim_task', { task_id: batchTask.id }, batchWorker)
   check('claim exposes the complete task contract without reading team files', details.task_details.includes('FULL_CONTRACT_BODY'))
   const handoffMarker = 'First worker checked the parser.'
+  // The 2,048-unit cap reserves the last unit for the ellipsis. Put a
+  // two-unit character across the cut to exercise truncation during a retry.
+  const progressPrefix = handoffMarker.padEnd(2046, 'x')
   await call('agent_teams_update_task', {
     task_id: batchTask.id, status: 'in_progress', attempt_id: details.attempt_id,
-    output: handoffMarker + 'x'.repeat(3000) + 'outside the handoff budget',
+    output: progressPrefix + '🧪 outside the handoff budget',
   }, batchWorker)
   failNextDrain.add(batchWorker.id)
   let drainRejected = false
@@ -1585,8 +1604,10 @@ try {
   check('the same failed handoff can be retried safely', !retriedHandoff.tasks[0].reassigning && !retriedHandoff.members.find(m => m.name === 'worker').stopping && retriedHandoff.tasks[0].status === 'claimed')
   const verifierId = retriedHandoff.members.find(m => m.name === 'verifier').id
   const retriedText = JSON.stringify(deliveries.findLast(d => d.childId === verifierId)?.content)
-  check('retry delivers the bounded checkpoint to the intended successor', retriedText.includes(handoffMarker)
-    && !retriedText.includes('outside the handoff budget') && retriedHandoff.tasks[0].handoffProgress.to === 'verifier')
+  const receivedProgress = retriedHandoff.tasks[0].handoffProgress
+  check('retry delivers the bounded checkpoint to the intended successor',
+    receivedProgress?.to === 'verifier' && receivedProgress.text === progressPrefix + '…'
+    && retriedText.includes(receivedProgress.text) && !retriedText.includes('outside the handoff budget'))
   await call('agent_teams_add_member', { name: 'relay', role: 'replacement worker' })
   await call('agent_teams_reassign_task', { task_id: batchTask.id, assignee: 'relay' })
   const relayTeam = await readTeam(stateRoot, 'batch-plan')

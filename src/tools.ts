@@ -2031,7 +2031,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           if (transition !== undefined) throw new Error(transition)
           task.status = args.status
         }
-        if (args.output !== undefined) task.output = args.output
+        if (args.output !== undefined) {
+          task.output = args.output
+          delete task.handoffProgress
+        }
         if (args.verdict !== undefined) task.verdict = args.verdict as ReviewVerdict
         if (findings !== undefined) task.findings = findings
         if (input.changedPaths !== undefined) task.changedPaths = input.changedPaths

@@ -224,6 +224,17 @@ export function isQualityKind(kind: TaskKind | undefined): boolean {
   return kind !== undefined && kind !== 'work' && (QUALITY_KINDS as readonly string[]).includes(kind)
 }
 
+export function reviewAssigneeError(
+  tasks: readonly TeamTask[],
+  reviewedTaskId: string | undefined,
+  assignee: string | undefined,
+): string | undefined {
+  if (!nonemptyString(reviewedTaskId) || !nonemptyString(assignee)) return undefined
+  const reviewed = tasks.find((item) => item.id === reviewedTaskId)
+  if (reviewed?.assignee !== assignee) return undefined
+  return `review assignee "${assignee}" owns reviewed task "${reviewedTaskId}"; assign an independent reviewer`
+}
+
 export function resolveReviewPolicy(policy: ReviewPolicy | undefined): Required<typeof DEFAULT_REVIEW_POLICY> & ReviewPolicy {
   return {
     ...DEFAULT_REVIEW_POLICY,
@@ -422,9 +433,16 @@ export function validateCreateTask(team: TeamState, input: CreateTaskInput): Val
     if (!nonemptyString(input.reviewedTaskId)) {
       return { ok: false, error: 'review tasks require reviewedTaskId' }
     }
-    if (!team.tasks.some((item) => item.id === input.reviewedTaskId)) {
+    const reviewed = team.tasks.find((item) => item.id === input.reviewedTaskId)
+    if (reviewed === undefined) {
       return { ok: false, error: `reviewed task "${input.reviewedTaskId}" does not exist` }
     }
+    const reviewedKind = taskKindOf(reviewed)
+    if (reviewedKind !== 'implementation' && reviewedKind !== 'repair') {
+      return { ok: false, error: `reviewed task "${input.reviewedTaskId}" must be implementation or repair, got ${reviewedKind}` }
+    }
+    const independenceError = reviewAssigneeError(team.tasks, input.reviewedTaskId, input.assignee)
+    if (independenceError !== undefined) return { ok: false, error: independenceError }
   }
   if (kind === 'repair') {
     if (!nonemptyString(input.sourceTaskId) || !nonemptyStringList(input.sourceFindingIds)) {
@@ -600,6 +618,20 @@ export function evaluateQualityCompletion(
       }
       for (const path of changed) {
         const classification = classifyChangedPath(path, task.inScope ?? [], task.outOfScope ?? [])
+        // outOfScope deliberately wins over inScope, so a path present in both
+        // is rejected as out_of_scope. Say so when both lists explicitly match
+        // (rather than when a default-excluded path like `.env` triggered
+        // out_of_scope): the bare verdict sends the member hunting for a scope
+        // violation that is really a contradictory contract.
+        if (classification === 'out_of_scope'
+          && (task.outOfScope ?? []).some((pattern) => pathMatchesScope(path, pattern))
+          && (task.inScope ?? []).some((pattern) => pathMatchesScope(path, pattern))) {
+          return {
+            ok: false,
+            error: `${kind} cannot complete: ${path} is listed in inScope but also matches outOfScope`
+              + ' — the two lists contradict each other; narrow one of them before resubmitting',
+          }
+        }
         if (classification !== 'in_scope') {
           return { ok: false, error: `${kind} cannot complete: ${path} is ${classification}` }
         }

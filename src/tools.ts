@@ -48,6 +48,7 @@ import {
   evaluateQualityCompletion,
   planQualityFollowUp,
   resumeTeamState,
+  reviewAssigneeError,
   buildCoverageMatrix,
   canDeclareDelivery,
   describeQualityLoop,
@@ -1448,7 +1449,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (member === undefined) throw new Error(`no member \"${args.name}\" in team \"${fresh.name}\"`)
         const requeued: string[] = []
         for (const task of fresh.tasks) {
-          if (task.assignee !== member.name || task.status === 'completed') continue
+          if (task.assignee !== member.name || TERMINAL_TASK_STATUSES.includes(task.status)) continue
           invalidateTaskAttempt(task)
           task.reassigning = false
           requeued.push(task.id)
@@ -1595,7 +1596,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           createdAt: Date.now(),
           updatedAt: Date.now(),
           kind,
-          ...args.round === undefined ? {} : { round: args.round },
+          ...input.round === undefined ? {} : { round: input.round },
           ...objective === undefined ? {} : { objective },
           ...input.inScope === undefined ? {} : { inScope: input.inScope },
           ...input.outOfScope === undefined ? {} : { outOfScope: input.outOfScope },
@@ -1671,6 +1672,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         const fresh = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
         const task = requireTask(fresh, args.task_id)
         if (task.status === 'completed') throw new Error(`completed task ${task.id} is immutable and cannot be reassigned`)
+        if (task.kind === 'review') {
+          const independenceError = reviewAssigneeError(fresh.tasks, task.reviewedTaskId, target)
+          if (independenceError !== undefined) throw new Error(independenceError)
+        }
         if (task.reassigning === true) {
           const previousMember = fresh.members.find(member => member.id === task.handoffFromMemberId && member.stopping === true)
           if (task.assignee !== target || previousMember === undefined) throw new Error(`task ${task.id} is already being reassigned`)
@@ -1822,6 +1827,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             throw new Error(`task ${task.id} is assigned to "${assignee}", not you`)
           }
           assignee = identity.name
+        }
+        if (task.kind === 'review') {
+          const independenceError = reviewAssigneeError(fresh.tasks, task.reviewedTaskId, assignee)
+          if (independenceError !== undefined) throw new Error(independenceError)
         }
         // Authorization must happen before the idempotent return: another
         // member must not receive a false success for somebody else's task.
@@ -1999,6 +2008,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             ...task.attemptId === undefined ? {} : { attempt_id: task.attemptId },
             ...task.output !== undefined ? { output: task.output } : {},
           }
+        }
+        if (task.kind === 'review' && (args.status === 'completed' || args.verdict === 'pass')) {
+          const independenceError = reviewAssigneeError(fresh.tasks, task.reviewedTaskId, task.assignee)
+          if (independenceError !== undefined) throw new Error(independenceError)
         }
         if (args.evidence_note?.trim()) throw new Error('evidence_note is for terminal tasks; record active work with output and structured evidence')
         // Blank optional list entries (e.g. changedPaths:[""]) must not be

@@ -120,3 +120,20 @@ export function createConsoleReturnTarget(): ConsoleReturnTargetStore {
     },
   }
 }
+
+/**
+ * Remember a console return target while navigating into a member transcript,
+ * and clear it if navigation fails or is cancelled before leaving the console.
+ */
+export async function openMemberFromConsole(
+  navigation: ConsoleReturnTargetStore,
+  target: ConsoleReturnTarget,
+  open: () => Promise<'subagent' | 'session' | 'cancelled' | 'failed'>,
+): Promise<'subagent' | 'session' | 'cancelled' | 'failed'> {
+  navigation.remember(target)
+  const outcome = await open()
+  if ((outcome === 'cancelled' || outcome === 'failed') && navigation.getSnapshot() === target) {
+    navigation.clear()
+  }
+  return outcome
+}

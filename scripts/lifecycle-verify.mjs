@@ -1800,6 +1800,75 @@ try {
   check('failed member drain never reports a successful archive', archiveRejected && await readTeam(stateRoot, 'batch-plan') !== undefined && await readArchivedTeam(stateRoot, 'batch-plan') === undefined)
   await call('agent_teams_delete', {})
   check('archive retries drain previously removed roster rows', await readTeam(stateRoot, 'batch-plan') === undefined && !liveAgents.has(batchWorker.id))
+
+  // #215 review-independence enforcement across staged plan edits, running plan edits, and approval
+  await call('agent_teams_create', { name: 'Review Plan Gate', description: 'Verify independent review on edit_plan and approve', approval: 'required' })
+  await call('agent_teams_add_member', { name: 'alice', role: 'implementer' })
+  await call('agent_teams_add_member', { name: 'bob', role: 'reviewer' })
+  const implPlanTask = await call('agent_teams_create_task', {
+    subject: 'Implement parser', kind: 'implementation', assignee: 'alice',
+    objective: 'Implement parser', inScope: ['src/parser.ts'], verify: ['pnpm test'], acceptance: ['passes'],
+  })
+  const reviewPlanTask = await call('agent_teams_create_task', {
+    subject: 'Review parser', kind: 'review', reviewedTaskId: implPlanTask.task_id, assignee: 'bob',
+    dependencies: [implPlanTask.task_id], objective: 'Review parser', acceptance: ['no blockers'],
+  })
+  let stagedSelfReviewRejected = false
+  try {
+    await call('agent_teams_edit_plan', {
+      operations: [{ action: 'update_task', task_id: reviewPlanTask.task_id, subject: 'Review parser', assignee: 'alice', dependencies: [implPlanTask.task_id] }],
+    })
+  } catch (error) {
+    stagedSelfReviewRejected = String(error).includes('independent reviewer')
+  }
+  check('staged edit_plan rejects reassigning review task to its implementer', stagedSelfReviewRejected)
+
+  let stagedImplSwapRejected = false
+  try {
+    await call('agent_teams_edit_plan', {
+      operations: [{ action: 'update_task', task_id: implPlanTask.task_id, subject: 'Implement parser', assignee: 'bob', dependencies: [] }],
+    })
+  } catch (error) {
+    stagedImplSwapRejected = String(error).includes('independent reviewer')
+  }
+  check('staged edit_plan rejects reassigning implementation task to its reviewer', stagedImplSwapRejected)
+
+  // Corrupt staged state directly to verify approveStagedTeam also rejects self-assigned review
+  const corruptedStaged = await readTeam(stateRoot, 'review-plan-gate')
+  corruptedStaged.tasks.find(t => t.id === reviewPlanTask.task_id).assignee = 'alice'
+  await writeTeam(stateRoot, corruptedStaged)
+  let approveSelfReviewRejected = false
+  try {
+    await call('agent_teams_approve', { confirmation: 'Approve invalid self-review' })
+  } catch (error) {
+    approveSelfReviewRejected = String(error).includes('independent reviewer')
+  }
+  check('approveStagedTeam rejects staged self-assigned review tasks', approveSelfReviewRejected)
+  corruptedStaged.tasks.find(t => t.id === reviewPlanTask.task_id).assignee = 'bob'
+  await writeTeam(stateRoot, corruptedStaged)
+
+  await call('agent_teams_approve', { confirmation: 'Approve valid review plan' })
+  // Running team: edit_plan changing pending implementation task assignee to match reviewer must be rejected
+  const runningGate = await readTeam(stateRoot, 'review-plan-gate')
+  const extraImpl = await call('agent_teams_create_task', {
+    subject: 'Implement helper', kind: 'implementation', assignee: 'alice',
+    dependencies: [reviewPlanTask.task_id],
+    objective: 'Implement helper', inScope: ['src/helper.ts'], verify: ['pnpm test'], acceptance: ['passes'],
+  })
+  const extraRev = await call('agent_teams_create_task', {
+    subject: 'Review helper', kind: 'review', reviewedTaskId: extraImpl.task_id, assignee: 'bob',
+    dependencies: [extraImpl.task_id], objective: 'Review helper', acceptance: ['no blockers'],
+  })
+  let runningImplSwapRejected = false
+  try {
+    await call('agent_teams_edit_plan', {
+      operations: [{ action: 'update_task', task_id: extraImpl.task_id, subject: 'Implement helper', assignee: 'bob', dependencies: [reviewPlanTask.task_id] }],
+    })
+  } catch (error) {
+    runningImplSwapRejected = String(error).includes('independent reviewer')
+  }
+  check('running edit_plan rejects changing pending implementation assignee to match its reviewer', runningImplSwapRejected && runningGate.phase === 'running' && extraRev.task_id !== '')
+  await call('agent_teams_delete', {})
 } finally {
   await rm(workspace, { recursive: true, force: true })
 }

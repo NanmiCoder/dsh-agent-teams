@@ -63,3 +63,8 @@ export interface ConsoleReturnTargetStore {
  * @returns a small external-store-shaped target.
  */
 export declare function createConsoleReturnTarget(): ConsoleReturnTargetStore;
+/**
+ * Remember a console return target while navigating into a member transcript,
+ * and clear it if navigation fails or is cancelled before leaving the console.
+ */
+export declare function openMemberFromConsole(navigation: ConsoleReturnTargetStore, target: ConsoleReturnTarget, open: () => Promise<'subagent' | 'session' | 'cancelled' | 'failed'>): Promise<'subagent' | 'session' | 'cancelled' | 'failed'>;

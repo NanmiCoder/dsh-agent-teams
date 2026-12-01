@@ -748,6 +748,7 @@ export function installMemberSelectionRuntime(
         const descriptorHasRoute = descriptor.agentProvider !== undefined || descriptor.agentModel !== undefined
         if (descriptorHasRoute) {
           if (descriptor.agentProvider !== durableMember?.provider || descriptor.agentModel !== durableMember?.model) {
+            cleanupAdmission()
             throw new Error(
               `agent-teams: saved model route for member "${memberName}" does not match its subagent descriptor`,
             )
@@ -758,6 +759,7 @@ export function installMemberSelectionRuntime(
           const initialSelection = ownInitialModelSelection(child)
           if (initialSelection !== undefined
             && (initialSelection.provider !== durableMember?.provider || initialSelection.model !== durableMember?.model)) {
+            cleanupAdmission()
             throw new Error(
               `agent-teams: saved model route for member "${memberName}" does not match its recorded initial model selection`,
             )

@@ -432,6 +432,7 @@ export function startConsolePolling(runtime: ConsolePollingRuntime = {}): Consol
     const archiveDueNow = forceArchive
       || lastArchiveSyncAt === null
       || archiveReplaced
+      || archiveHadError
       || now() - lastArchiveSyncAt >= archivePollMs
     try {
       const livePromise = fetchRows(CONSOLE_LIVE_URL, liveTag, request.signal)
@@ -476,8 +477,8 @@ export function startConsolePolling(runtime: ConsolePollingRuntime = {}): Consol
       }
 
       if (archiveResult !== undefined) {
-        lastArchiveSyncAt = now()
         if (archiveResult.status === 'fulfilled') {
+          lastArchiveSyncAt = now()
           archiveHadError = false
           if (!archiveResult.value.notModified) {
             publishedArchive = { teams: archiveResult.value.teams, tag: archiveResult.value.tag }
@@ -489,7 +490,7 @@ export function startConsolePolling(runtime: ConsolePollingRuntime = {}): Consol
         }
       }
 
-      runtime.onStatus?.(failed ? 'error' : 'ready')
+      runtime.onStatus?.((failed || archiveHadError) ? 'error' : 'ready')
     } catch (error: unknown) {
       if (!cancelled && !isAbort(error)) runtime.onStatus?.('error')
     } finally {

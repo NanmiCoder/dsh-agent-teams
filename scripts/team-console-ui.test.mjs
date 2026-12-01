@@ -26,7 +26,7 @@ const { TeamSection } = await import('../lib/client/ActivityPanel.js')
 const { TeamList, WorkspaceFilter } = await import('../lib/client/TeamList.js')
 const { ConsoleReturnButton, CONSOLE_PANEL_ID, restoreConsoleTarget } = await import('../lib/client/TeamConsole.js')
 const { createTeamConsoleState, teamRecordKey } = await import('../lib/client/team-console-state.js')
-const { createConsoleReturnTarget } = await import('../lib/client/session-navigation.js')
+const { createConsoleReturnTarget, openMemberFromConsole } = await import('../lib/client/session-navigation.js')
 hook.deregister()
 
 const t = (key, values = {}) => en[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]))
@@ -143,7 +143,7 @@ test('read-only console details keep member navigation but hide stop and staging
   assert.ok(historic.includes(en['team.ended']))
 })
 
-test('ConsoleReturnButton shows only for the remembered member session and restores panel and team selection', () => {
+test('ConsoleReturnButton shows only for the remembered member session and restores panel and team selection', async () => {
   const state = createTeamConsoleState({ storage: null, now: () => 1 })
   const teamA = team('A', 'first')
   const teamB = team('B', 'second')
@@ -210,4 +210,18 @@ test('ConsoleReturnButton shows only for the remembered member session and resto
   assert.equal(state.getSnapshot().workspaceFilter, null)
   assert.equal(state.getSnapshot().selectedKey, teamRecordKey(teamB))
   assert.equal(navigation.getSnapshot(), undefined)
+
+  // Failed or cancelled member navigation from console clears the remembered target
+  // without clobbering a newer target if another click superseded it.
+  const targetFail = { panelId: CONSOLE_PANEL_ID, teamKey: teamRecordKey(teamA), memberSessionId: 'member-fail' }
+  assert.equal(await openMemberFromConsole(navigation, targetFail, async () => 'failed'), 'failed')
+  assert.equal(navigation.getSnapshot(), undefined)
+
+  const targetCancel = { panelId: CONSOLE_PANEL_ID, teamKey: teamRecordKey(teamA), memberSessionId: 'member-cancel' }
+  assert.equal(await openMemberFromConsole(navigation, targetCancel, async () => 'cancelled'), 'cancelled')
+  assert.equal(navigation.getSnapshot(), undefined)
+
+  const targetOk = { panelId: CONSOLE_PANEL_ID, teamKey: teamRecordKey(teamB), memberSessionId: 'member-ok' }
+  assert.equal(await openMemberFromConsole(navigation, targetOk, async () => 'subagent'), 'subagent')
+  assert.equal(navigation.getSnapshot(), targetOk)
 })

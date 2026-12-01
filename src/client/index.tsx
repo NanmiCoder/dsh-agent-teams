@@ -26,7 +26,7 @@ import { AgentTeamsCard, type AgentTeamsCardInjected } from './AgentTeamsCard.ts
 import { agentTeamsCardDefinition } from './agent-teams-card-definition.ts'
 import { ConsoleReturnButton, TeamConsole, CONSOLE_PANEL_ID, type ConsoleReturnInjected, type TeamConsoleInjected } from './TeamConsole.tsx'
 import { createTeamConsoleState } from './team-console-state.ts'
-import { createConsoleReturnTarget } from './session-navigation.ts'
+import { createConsoleReturnTarget, openMemberFromConsole } from './session-navigation.ts'
 import { IconTeamsConsole } from './icons.tsx'
 import {
   AGENT_TEAMS_LOCALE_NAMESPACE, en, zh, type AgentTeamsLocaleKey,
@@ -68,10 +68,14 @@ export function apply(ctx: ClientContext): void {
     () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en }),
     'agent-teams: dictionaries',
   )
-  const openMember = (parentId: SessionId, childId: SessionId): void => {
-    void openAgentTeamMember(ctx.sessions, parentId, childId, ctx.layout as AgentTeamsLayoutNavigator, ctx.get('uiWorkspace') as AgentTeamsWorkspaceNavigator | undefined).catch((error: unknown) => {
+  const openMemberRequest = (parentId: SessionId, childId: SessionId): Promise<'subagent' | 'session' | 'cancelled' | 'failed'> => (
+    openAgentTeamMember(ctx.sessions, parentId, childId, ctx.layout as AgentTeamsLayoutNavigator, ctx.get('uiWorkspace') as AgentTeamsWorkspaceNavigator | undefined).catch((error: unknown) => {
       console.warn(`agent-teams: failed to open member transcript ${childId}: ${String(error)}`)
+      return 'failed' as const
     })
+  )
+  const openMember = (parentId: SessionId, childId: SessionId): void => {
+    void openMemberRequest(parentId, childId)
   }
   const openConsole = (panelId: string): boolean => {
     try {
@@ -85,8 +89,11 @@ export function apply(ctx: ClientContext): void {
   }
   const openConsoleMember = (parentId: SessionId, childId: SessionId, teamKey: string): void => {
     // Remember the exact console page before navigation replaces the main panel.
-    consoleNavigation.remember({ panelId: CONSOLE_PANEL_ID, teamKey, memberSessionId: childId })
-    openMember(parentId, childId)
+    void openMemberFromConsole(
+      consoleNavigation,
+      { panelId: CONSOLE_PANEL_ID, teamKey, memberSessionId: childId },
+      () => openMemberRequest(parentId, childId),
+    )
   }
   const ConsolePanelIcon = ({ size, active }: PropsRuntime<'sidebar.panellist'>) => (
     <IconTeamsConsole size={size} active={active} />

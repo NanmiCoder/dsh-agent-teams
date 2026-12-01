@@ -411,6 +411,10 @@ function validateStagedGraph(team: TeamState, requireRunnable: boolean): void {
     if (task.assignee !== undefined && task.assignee !== CAPTAIN_KEY && !memberNames.has(task.assignee)) {
       throw new Error(`task "${task.id}" assignee "${task.assignee}" is not an active member`)
     }
+    if (task.kind === 'review' && !TERMINAL_TASK_STATUSES.includes(task.status)) {
+      const reviewError = reviewAssigneeError(team.tasks, task.reviewedTaskId, task.assignee)
+      if (reviewError !== undefined) throw new Error(reviewError)
+    }
     for (const dependency of task.dependencies) {
       if (dependency === task.id) throw new Error(`task "${task.id}" cannot depend on itself`)
       if (!taskIds.has(dependency)) throw new Error(`task "${task.id}" depends on unknown task "${dependency}"`)
@@ -1293,7 +1297,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         members: updated.members.length,
         tasks: updated.tasks.length,
         dependencies: updated.tasks.reduce((sum, task) => sum + task.dependencies.length, 0),
-        roster: updated.members.map((member) => `${member.name} (${member.role || 'member'}; ${member.provider ?? ''}/${member.model ?? ''})`),
+        roster: updated.members.map((member) => {
+          const route = effectiveMemberRoute(member)
+          return `${member.name} (${member.role || 'member'}; ${route.provider ?? ''}/${route.model ?? ''})`
+        }),
         graph: updated.tasks.map((task) => `${task.id}: ${task.subject} -> ${task.assignee || 'shared'}${task.dependencies.length === 0 ? '' : `; depends on ${task.dependencies.join(', ')}`}`),
       }
     },

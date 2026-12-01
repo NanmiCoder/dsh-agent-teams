@@ -44,6 +44,7 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 | --- | --- |
 | **Captain-led delegation** | The current session creates the team, assigns roles, and consolidates the final result. |
 | **Durable members** | Members are continuable DSH sub-agents that can be woken for focused follow-up turns. |
+| **Worker handoff** | When a captain reassigns active work to another member, that member receives the progress the previous owner explicitly saved with `agent_teams_update_task(status="in_progress", output=...)`. |
 | **Dependency-aware tasks** | Tasks move through explicit states and cannot be claimed before their dependencies finish. |
 | **Automatic reuse and safe takeover** | Idle members claim the next ready task; reassignment revokes stale attempts before new work starts, and cold recovery retries stranded open attempts. |
 | **Direct messaging** | Members send durable mailbox messages directly to teammates or the captain—no relay required. |

@@ -82,6 +82,7 @@ export interface DispatchTicket {
   readonly previousAttempt?: number
   readonly previousAttemptId?: string
   readonly previousResult?: Pick<TeamTask, 'output' | 'verdict' | 'findings' | 'changedPaths' | 'acceptanceResults' | 'commandsRun'>
+  readonly handoffProgress?: TeamTask['handoffProgress']
   readonly subject: string
   readonly description?: string
   readonly teamDescription?: string
@@ -224,6 +225,7 @@ export function assignmentPrompt(
   const protocol = ticket.profileProtocol?.trim() || '(none)'
   const executionPrompt = ticket.executionPrompt?.trim()
   const kind = ticket.kind?.trim() || 'work'
+  const progress = ticket.handoffProgress
   const staleWorkOrder = workOrderWarnings.length === 0
     ? ''
     : `\nBefore you edit anything: this auto-generated work order was derived from a workspace that has since changed.\n${workOrderWarnings.map((warning) => `- ${warning}`).join('\n')}\nRe-read the cited files first, locate the code by content anchor rather than by any position, and report a blocker instead of editing a target that no longer exists.\n`
@@ -261,7 +263,7 @@ ${executionPrompt}
 Completed dependency results:
 ${formatDependencyOutputs(ticket.dependencyOutputs)}
 
-Task: ${ticket.taskId}${seed} — ${ticket.subject}${description}
+Task: ${ticket.taskId}${seed} — ${ticket.subject}${description}${progress === undefined ? '' : `\n\nPrevious worker ${progress.from}, attempt ${progress.attempt}, reported this progress. Verify it before continuing:\n${progress.text}\n`}
 ${staleWorkOrder}${contract === '' ? '' : `\nContract:\n${contract}\n`}
 ${structuredCompletion}
 Attempt: ${ticket.attempt}
@@ -412,6 +414,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
             attempt: task.attempt ?? 1,
             attemptId,
             previousAssignee,
+            ...task.handoffProgress?.to === currentMember.name ? { handoffProgress: task.handoffProgress } : {},
             recoveredOwned: recoverOwned,
             ...previousResult === undefined ? {} : { previousResult },
             ...previousStatus === undefined ? {} : { previousStatus },

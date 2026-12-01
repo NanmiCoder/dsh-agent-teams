@@ -28,6 +28,7 @@ import {
   archiveTeamDir,
   beginTaskAttempt,
   CAPTAIN_KEY,
+  HANDOFF_PROGRESS_LIMIT,
   createMessage,
   createTeamDir,
   findTeamByCaptain,
@@ -1697,7 +1698,14 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           || task.assignee === undefined || task.assignee === CAPTAIN_KEY
           ? undefined
           : fresh.members.find(member => member.name === task.assignee && member.status !== 'removed')
+        const progress = previousMember !== undefined && previousMember.name !== target && target !== CAPTAIN_KEY
+          ? task.output?.trim() : undefined
         invalidateTaskAttempt(task, target, true)
+        if (progress && previousMember !== undefined) {
+          const text = progress.length <= HANDOFF_PROGRESS_LIMIT ? progress
+            : progress.slice(0, HANDOFF_PROGRESS_LIMIT - 1).replace(/[\uD800-\uDBFF]$/u, '') + '…'
+          task.handoffProgress = { from: previousMember.name, attempt: task.attempt ?? 0, to: target, text }
+        }
         if (previousMember !== undefined) {
           previousMember.stopping = true
           task.handoffFromMemberId = previousMember.id
@@ -1882,7 +1890,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         enum: ['in_progress', 'completed', 'failed', 'cancelled'],
         description: 'New status (in_progress, completed, failed, cancelled).',
       },
-      output: { type: 'string', description: 'Original result summary; immutable after completion/failure.' },
+      output: { type: 'string', description: 'For in_progress, record a short progress note for a replacement worker. The final result is immutable after completion/failure.' },
       evidence_note: { type: 'string', description: 'Append-only supplementary observation on a terminal task. Does not reopen work or change the original result.' },
       verdict: {
         type: 'string',
@@ -2023,7 +2031,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           if (transition !== undefined) throw new Error(transition)
           task.status = args.status
         }
-        if (args.output !== undefined) task.output = args.output
+        if (args.output !== undefined) {
+          task.output = args.output
+          delete task.handoffProgress
+        }
         if (args.verdict !== undefined) task.verdict = args.verdict as ReviewVerdict
         if (findings !== undefined) task.findings = findings
         if (input.changedPaths !== undefined) task.changedPaths = input.changedPaths

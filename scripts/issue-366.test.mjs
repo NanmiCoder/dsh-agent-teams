@@ -165,14 +165,16 @@ test('Harness 0.2.3+ identity-only subagent descriptors validate cold resume aga
   installMemberSelectionRuntime(ctx, '.agent-teams')
   assert.equal(typeof readyHandler, 'function')
 
-  const makeChild = (selectionData) => {
+  const makeChild = (selectionData, descriptorRoute = {}) => {
     const events = [
-      { seq: 0, type: 'subagent/descriptor', data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'agent-teams:demo:worker' } },
+      { seq: 0, type: 'subagent/descriptor', data: { version: 3, mode: 'continuable', provider: 'spawn', label: 'agent-teams:demo:worker', ...descriptorRoute } },
       ...(selectionData === undefined ? [] : [{ seq: 1, type: 'model/selection', data: selectionData }]),
     ]
     const selected = []
+    let disposed = { preStep: 0, restrict: 0, persona: 0 }
     return {
       selected,
+      disposed,
       agent: {
         id: 'member-1',
         status: 'idle',
@@ -185,10 +187,10 @@ test('Harness 0.2.3+ identity-only subagent descriptors validate cold resume aga
         },
         model: { select: value => selected.push(value) },
         ctx: {
-          on: () => () => {},
+          on: (event) => () => { if (event === 'agent/pre-step') disposed.preStep += 1 },
           effect: () => () => {},
-          tools: { restrict: () => () => {} },
-          systemPrompt: { getSectionOrder: () => 10, section: () => () => {} },
+          tools: { restrict: () => () => { disposed.restrict += 1 } },
+          systemPrompt: { getSectionOrder: () => 10, section: () => () => { disposed.persona += 1 } },
         },
       },
     }
@@ -200,12 +202,21 @@ test('Harness 0.2.3+ identity-only subagent descriptors validate cold resume aga
     assert.doesNotThrow(() => readyHandler({ agent: good.agent, source: 'resume' }))
     assert.deepEqual(good.selected, [{ provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' }])
 
-    // Mismatched initial model/selection fails loud.
+    // Mismatched initial model/selection fails loud AND disposes admission listeners.
     const bad = makeChild({ provider: 'other-provider', model: 'other-model' })
     assert.throws(
       () => readyHandler({ agent: bad.agent, source: 'resume' }),
       /saved model route for member "worker" does not match its recorded initial model selection/,
     )
+    assert.equal(bad.disposed.preStep, 1, 'pre-step admission listener must be disposed on initial-selection mismatch')
+
+    // Mismatched descriptor route (0.2.2 style) also fails loud AND disposes admission listeners.
+    const badDescriptor = makeChild(undefined, { agentProvider: 'other-provider', agentModel: 'other-model' })
+    assert.throws(
+      () => readyHandler({ agent: badDescriptor.agent, source: 'resume' }),
+      /saved model route for member "worker" does not match its subagent descriptor/,
+    )
+    assert.equal(badDescriptor.disposed.preStep, 1, 'pre-step admission listener must be disposed on descriptor mismatch')
   } finally {
     rmSync(workspace, { recursive: true, force: true })
   }

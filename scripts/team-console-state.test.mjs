@@ -292,3 +292,35 @@ test('stopping the console discards a late response', async () => {
   assert.deepEqual(published, [])
   assert.deepEqual(statuses, [])
 })
+
+test('failed archive fetch stays in error state and retries on the next tick instead of flipping ready for 30s', async () => {
+  let clock = 1000
+  const archived = team('A', 'old')
+  const scripted = scriptedPoller([
+    jsonResponse({ teams: [] }, '"live-1"'),
+    { ok: false, status: 500, headers: new Headers(), async json() { return {} } },
+    jsonResponse({ teams: [] }, '"live-1"'),
+    { ok: false, status: 500, headers: new Headers(), async json() { return {} } },
+    jsonResponse({ teams: [] }, '"live-1"'),
+    jsonResponse({ teams: [archived] }, '"arch-1"'),
+  ], { now: () => clock })
+
+  await scripted.poll.firstTick
+  assert.equal(scripted.statuses.at(-1), 'error')
+
+  // Next tick (5s later, well inside the 30s archive cadence) must retry archived=1 and remain error.
+  clock += CONSOLE_IDLE_POLL_MS
+  await scripted.advance()
+  assert.deepEqual(scripted.requests.slice(2, 4).map(r => r.url), [
+    '/plugins/dsh-agent-teams/state?summary=1',
+    '/plugins/dsh-agent-teams/state?archived=1',
+  ])
+  assert.equal(scripted.statuses.at(-1), 'error')
+
+  // Once archived=1 succeeds, the console publishes archived teams and transitions to ready.
+  clock += CONSOLE_IDLE_POLL_MS
+  await scripted.advance()
+  assert.deepEqual(scripted.published.at(-1), { archived: [archived] })
+  assert.equal(scripted.statuses.at(-1), 'ready')
+  scripted.poll.stop()
+})

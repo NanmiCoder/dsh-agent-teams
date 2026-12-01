@@ -215,6 +215,17 @@ test('agent_teams_status and assembleTeamSnapshot report the active fallback rou
     const snapPeerTask = snapshot.tasks.find(t => t.assignee === 'peer')
     assert.equal(snapWorkerTask.model, 'backup-provider/backup-model')
     assert.equal(snapPeerTask.model, 'primary-provider/primary-model')
+
+    // 3. agent_teams_edit_plan roster summary on a running team also reflects active fallback route
+    const edited = await fixture.executeTool(captain, 'agent_teams_edit_plan', {
+      operations: [{ action: 'update_task', task_id: team.tasks[1].id, subject: 'Review fix thoroughly', assignee: 'peer', dependencies: [team.tasks[0].id] }],
+    })
+    assert.equal(edited.isError, false, JSON.stringify(edited))
+    const editedWorkerLine = edited.value.roster.find(line => line.startsWith('worker '))
+    const editedPeerLine = edited.value.roster.find(line => line.startsWith('peer '))
+    assert.match(editedWorkerLine, /backup-provider\/backup-model/)
+    assert.doesNotMatch(editedWorkerLine, /primary-provider\/primary-model/)
+    assert.match(editedPeerLine, /primary-provider\/primary-model/)
   } finally {
     await fixture.dispose()
   }

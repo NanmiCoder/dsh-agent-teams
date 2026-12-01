@@ -5,7 +5,7 @@
  * Imports compiled `lib/` exports. Missing functions or old tool behavior
  * must fail the matching label — do not delete or rename these prefixes.
  */
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -224,6 +224,64 @@ function rejectCreate(label, current, input, extraOk) {
       throw new Error('rejected as required')
     }
   })
+}
+
+{
+  const ordinary = task({
+    id: 't1',
+    kind: 'work',
+    status: 'completed',
+    assignee: 'implementer',
+  })
+  rejectCreate('tdd.create.review-target-must-be-implementation-or-repair', team({ tasks: [ordinary], taskSeq: 1 }), {
+    subject: 'review ordinary work',
+    kind: 'review',
+    assignee: 'reviewer',
+    objective: 'Review the ordinary task',
+    acceptance: ['review completed'],
+    reviewedTaskId: 't1',
+  }, (result) => /implementation|repair/i.test(result.error ?? ''))
+
+  const verification = task({
+    id: 't2',
+    kind: 'verification',
+    status: 'completed',
+    assignee: 'implementer',
+    objective: 'Verify build',
+    acceptance: ['verified'],
+  })
+  rejectCreate('tdd.create.review-target-rejects-verification', team({ tasks: [verification], taskSeq: 1 }), {
+    subject: 'review verification',
+    kind: 'review',
+    assignee: 'reviewer',
+    objective: 'Review verification task',
+    acceptance: ['review completed'],
+    reviewedTaskId: 't2',
+  }, (result) => /implementation|repair/i.test(result.error ?? ''))
+
+  const reviewed = task({
+    id: 't3',
+    kind: 'implementation',
+    status: 'completed',
+    assignee: 'implementer',
+    ...implContract(),
+  })
+  rejectCreate('tdd.create.review-cannot-be-assigned-to-implementation-owner', team({ tasks: [reviewed], taskSeq: 1 }), {
+    subject: 'self review',
+    kind: 'review',
+    assignee: 'implementer',
+    objective: 'Review the implementation',
+    acceptance: ['no blocker or high findings'],
+    reviewedTaskId: 't3',
+  }, (result) => /independent|owner|review/i.test(result.error ?? ''))
+  const pooled = api.validateCreateTask?.(team({ tasks: [reviewed], taskSeq: 1 }), {
+    subject: 'pooled review',
+    kind: 'review',
+    objective: 'Review the implementation',
+    acceptance: ['no blocker or high findings'],
+    reviewedTaskId: 't3',
+  })
+  check('tdd.create.unassigned-review-remains-supported', pooled?.ok === true)
 }
 
 rejectCreate('tdd.create.implementation-requires-objective', team(), {
@@ -1063,6 +1121,7 @@ console.log('quality-gates TDD — tool-level closed loop')
     const repair = await call('agent_teams_create_task', {
       subject: 'repair with blank optional',
       kind: 'repair',
+      round: 0,
       sourceTaskId: work.task_id,
       sourceFindingIds: ['F-1'],
       reviewedTaskId: '',
@@ -1071,10 +1130,18 @@ console.log('quality-gates TDD — tool-level closed loop')
       inScope: ['', 'src/repair.ts'],
       verify: ['', 'pnpm verify'],
     })
+    const rawGatesTeam = JSON.parse(await readFile(join(workspace, '.agent-teams', 'gates', 'team.json'), 'utf8'))
+    const rawPersistedRepair = rawGatesTeam.tasks.find((item) => item.id === repair.task_id)
+    check(
+      'tdd.create.sentinel-round-zero-not-persisted-on-disk.tool',
+      rawPersistedRepair !== undefined && !('round' in rawPersistedRepair),
+      JSON.stringify(rawPersistedRepair?.round),
+    )
     const persistedRepair = (await readTeam(join(workspace, '.agent-teams'), 'gates'))?.tasks.find((item) => item.id === repair.task_id)
     check(
       'tdd.create.blank-optional-fields-normalized.tool',
       persistedRepair?.reviewedTaskId === undefined
+        && persistedRepair?.round === undefined
         && persistedRepair?.objective === 'Close F-1'
         && JSON.stringify(persistedRepair?.inScope) === JSON.stringify(['src/repair.ts'])
         && JSON.stringify(persistedRepair?.verify) === JSON.stringify(['pnpm verify']),
@@ -1089,6 +1156,14 @@ console.log('quality-gates TDD — tool-level closed loop')
       objective: 'Review it',
       acceptance: ['pass'],
       reviewedTaskId: '',
+    }))
+
+    await throwsAsync('tdd.create.review-work-target-rejected.tool', () => call('agent_teams_create_task', {
+      subject: 'review ordinary work',
+      kind: 'review',
+      objective: 'Review it',
+      acceptance: ['pass'],
+      reviewedTaskId: work.task_id,
     }))
 
     // Regression for #99: a blank optional profile must be treated as omitted,
@@ -1227,6 +1302,56 @@ console.log('quality-gates TDD — H. generated repair scope (#173)')
       && (repair?.inScope ?? []).every(
         (path) => api.classifyChangedPath?.(path, repair.inScope, repair.outOfScope ?? []) === 'in_scope',
       ),
+  )
+}
+
+console.log('quality-gates TDD — I. contradictory contract (#173)')
+
+{
+  // A hand-written contract can contradict itself the same way the generator
+  // used to: `outOfScope` wins over `inScope`, so the path is rejected as
+  // out_of_scope. The rejection must name the two colliding lists instead of
+  // blaming the path, which sends the member hunting for a scope violation that
+  // is really a contract defect.
+  const contradicted = task(implContract({
+    kind: 'repair',
+    status: 'in_progress',
+    inScope: ['deploy/compose/postfix/master.cf.inc'],
+    outOfScope: ['deploy/compose/postfix/'],
+  }))
+  const result = api.evaluateQualityCompletion?.(contradicted, {
+    status: 'completed',
+    changedPaths: ['deploy/compose/postfix/master.cf.inc'],
+    acceptanceResults: [{ criterion: 'parser accepts empty input', status: 'passed' }],
+    commandsRun: [{ command: 'pnpm test', status: 'passed', exitCode: 0 }],
+  })
+  check(
+    'tdd.scope.contradictory-contract-rejection-explains-itself',
+    result?.ok !== true && /inScope[\s\S]*outOfScope/i.test(String(result?.error ?? '')),
+    String(result?.error ?? ''),
+  )
+
+  // A default-excluded path (like `.env`) listed in `inScope` with an empty
+  // `outOfScope` is rejected via `isDefaultExcluded`, NOT because of a
+  // contradiction with `outOfScope` — it must not falsely blame `outOfScope`.
+  const defaultExcluded = task(implContract({
+    kind: 'repair',
+    status: 'in_progress',
+    inScope: ['.env'],
+    outOfScope: [],
+  }))
+  const excludedResult = api.evaluateQualityCompletion?.(defaultExcluded, {
+    status: 'completed',
+    changedPaths: ['.env'],
+    acceptanceResults: [{ criterion: 'parser accepts empty input', status: 'passed' }],
+    commandsRun: [{ command: 'pnpm test', status: 'passed', exitCode: 0 }],
+  })
+  check(
+    'tdd.scope.default-excluded-with-empty-outOfScope-does-not-blame-outOfScope',
+    excludedResult?.ok !== true
+      && /\.env is out_of_scope/i.test(String(excludedResult?.error ?? ''))
+      && !/outOfScope/i.test(String(excludedResult?.error ?? '')),
+    String(excludedResult?.error ?? ''),
   )
 }
 

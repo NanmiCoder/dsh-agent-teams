@@ -449,3 +449,20 @@ for (const [label, update] of [
     assert.equal((await h.mailbox()).length, 0)
   })
 }
+
+await test('a removed member whose turn dies with agent/error still records a settled captain note without mutating state', async t => {
+  const h = await fixture(t)
+  const team = await h.state()
+  team.members[0].status = 'removed'
+  team.tasks[0].status = 'completed'
+  team.tasks[0].output = 'already landed'
+  await writeTeam(h.stateRoot, team)
+  h.terminal()
+  await eventually(async () => (await h.mailbox()).length === 1 && h.steers.length === 1)
+  const after = await h.state()
+  assert.equal(after.members[0].status, 'removed')
+  assert.equal(after.tasks[0].status, 'completed')
+  assert.equal(after.tasks[0].output, 'already landed')
+  assert.equal(h.deliveries.length, 0)
+  assert.match((await h.mailbox())[0].content, /No open attempt was owned; no task state was changed/)
+})

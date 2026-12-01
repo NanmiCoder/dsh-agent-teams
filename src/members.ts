@@ -743,7 +743,7 @@ export function installMemberSelectionRuntime(
         // can move the member to another task attempt.
         const snapshot = readTeamSync(stateRoot, teamId)
         if (snapshot?.captainSessionId !== parentSessionId) return
-        const member = snapshot.members.find(item => item.id === child.id && item.name === memberName && item.status !== 'removed')
+        const member = snapshot.members.find(item => item.id === child.id && item.name === memberName)
         if (member === undefined) return
         const task = snapshot.tasks.find(item => item.assignee === memberName
           && (item.status === 'claimed' || item.status === 'in_progress'))

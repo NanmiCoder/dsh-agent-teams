@@ -173,8 +173,8 @@ export function apply(ctx) {
     ctx.llm.registerAdapter(['runtime-lab'], new WebApprovalAdapter());
     // The real browser auth service owns token exchange and cookie verification.
     // An index shell is sufficient; the product approval route remains untouched.
-    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/', handler(req, res) {
-        if (!ctx.connection.authorizeIndex(req, res)) return;
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/', auth: 'required', handler(req, res) {
+        if (typeof ctx.connection.authorizeIndex === 'function' && !ctx.connection.authorizeIndex(req, res)) return;
         res.writeHead(200, { 'content-type': 'text/plain' });
         res.end('Web approval fixture');
     } }));
@@ -200,10 +200,30 @@ export function apply(ctx) {
         record({ event: 'web-staged-idle', sessionId: captain.id, status: captain.status, teamId: staged.id });
 
         const baseUrl = `http://127.0.0.1:${ctx.webServer.port}`;
-        const auth = await fetch(ctx.connection.authenticatedUrl(baseUrl), { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+        let authUrl;
+        if (typeof ctx.connection.authenticatedUrl === 'function') {
+            authUrl = ctx.connection.authenticatedUrl(baseUrl);
+        } else {
+            const entries = [];
+            ctx.emit(ctx.webServer, 'webserver/entry-url', baseUrl, entries);
+            authUrl = entries.find(entry => typeof entry?.url === 'string')?.url;
+        }
+        assert.ok(authUrl, 'The real host auth provider must supply a signed browser entry URL');
+        const unauthenticated = await fetch(baseUrl + '/plugins/dsh-agent-teams/state', { signal: AbortSignal.timeout(10000) });
+        assert.equal(unauthenticated.status, 401, 'Unauthenticated /state probe must be rejected');
+        await unauthenticated.arrayBuffer();
+        const auth = await fetch(authUrl, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
         assert.equal(auth.status, 303, 'The real browser token exchange must issue a cookie');
         const cookie = auth.headers.get('set-cookie')?.split(';', 1)[0];
         assert.ok(cookie, 'The real connection must mint a browser cookie');
+        const untrustedOrigin = await fetch(baseUrl + '/plugins/dsh-agent-teams/plan', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', origin: 'https://untrusted.invalid', cookie },
+            body: JSON.stringify({ sessionId: captain.id, teamId: staged.id, action: 'approve' }),
+            signal: AbortSignal.timeout(10000),
+        });
+        assert.equal(untrustedOrigin.status, 403, 'Cross-origin /plan mutation must be rejected');
+        await untrustedOrigin.arrayBuffer();
         const stateUrl = baseUrl + '/plugins/dsh-agent-teams/state';
         const stateQuery = new URLSearchParams({ session: captain.id, summary: '1' });
         const getState = (query = '', tag) => fetch(query ? `${stateUrl}?${query}` : stateUrl, {

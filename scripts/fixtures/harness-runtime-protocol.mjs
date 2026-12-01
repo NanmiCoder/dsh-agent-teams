@@ -66,21 +66,26 @@ class ProtocolAdapter extends LlmAdapter {
             assert.deepEqual(options.tools.map(tool => tool.name).sort(), [...businessNames].sort());
             record({ event: 'protocol-legacy-profile-directory', sessionId: options.sessionId, onlyOriginalTools: true, northPurposeVisible: true, southPurposeVisible: true, north, south });
         }
+        const ptcCode = (body, expr) => {
+            const format = scenario.ptcFormat;
+            const useReturn = format === undefined || format === 'function-body';
+            return useReturn ? `${body}return ${expr};` : `${body}console.log(${expr});`;
+        };
         if (scenario.phase === 'revise') {
             if (scenario.step++ === 0) {
                 const args = { operations: [{ action: 'update_task', task_id: 't1', subject: 'Recovered task' }] };
-                yield* scenario.ptc ? call('run_code', { code: `return await tools.agent_teams_edit_plan(${JSON.stringify(args)});`, description: 'Revise the existing staged task after history compaction' }) : call('agent_teams_edit_plan', args);
+                yield* scenario.ptc ? call('run_code', { code: ptcCode('', `await tools.agent_teams_edit_plan(${JSON.stringify(args)})`), description: 'Revise the existing staged task after history compaction' }) : call('agent_teams_edit_plan', args);
             } else yield* textChunks('EXISTING_PLAN_REVISED');
             return;
         }
         if (scenario.phase === 'archive') {
-            if (scenario.step++ === 0) yield* scenario.ptc ? call('run_code', { code: 'return await tools.agent_teams_delete({});', description: 'Archive the team at the user request' }) : call('agent_teams_delete', {});
+            if (scenario.step++ === 0) yield* scenario.ptc ? call('run_code', { code: ptcCode('', 'await tools.agent_teams_delete({})'), description: 'Archive the team at the user request' }) : call('agent_teams_delete', {});
             else yield* textChunks('TEAM_ARCHIVED');
             return;
         }
         if (scenario.ptc && scenario.step === 1) {
             scenario.step++;
-            yield* call('run_code', { code: 'await tools.agent_teams_status({}); return "STATUS_OUTPUT_DISCARDED\\n" + "historical-output ".repeat(1000);', description: 'Inspect current team status, retaining only a receipt' });
+            yield* call('run_code', { code: ptcCode('await tools.agent_teams_status({}); ', '"STATUS_OUTPUT_DISCARDED\\n" + "historical-output ".repeat(1000)'), description: 'Inspect current team status, retaining only a receipt' });
             return;
         }
         if (scenario.ptc && scenario.step === 2) {
@@ -97,13 +102,15 @@ class ProtocolAdapter extends LlmAdapter {
         ];
         if (step >= actions.length) { yield* textChunks('STAGED_PLAN_READY'); return; }
         const [name, args] = actions[step];
-        yield* scenario.ptc ? call('run_code', { code: `return await tools.${name}(${JSON.stringify(args)});`, description: 'Build the user-reviewable staged plan' }) : call(name, args);
+        yield* scenario.ptc ? call('run_code', { code: ptcCode('', `await tools.${name}(${JSON.stringify(args)})`), description: 'Build the user-reviewable staged plan' }) : call(name, args);
     }
 }
 
 async function enablePtc(agent) {
     if (typeof agent.ctx.tools.presentAs === 'function') return agent.ctx.tools.presentAs('ptc');
-    const ptc = await import('@deepseek-ai/dsh-tool-executor-ptc');
+    let ptc;
+    try { ptc = await import('@deepseek-ai/dsh-tool-registry-ptc'); }
+    catch { ptc = await import('@deepseek-ai/dsh-tool-executor-ptc'); }
     const fork = agent.ctx.plugin({ name: ptc.name, inject: ptc.inject, Config: ptc.Config, apply: ptc.apply });
     return () => fork.dispose();
 }
@@ -125,7 +132,7 @@ export function apply(ctx) {
             let handle = await ctx.agents.create({ sessionId: 'session-' + randomUUID(), meta: { cwd }, agentOptions: { provider: 'runtime-lab', model: 'fixture-model' } });
             ctx.effect(() => () => handle.dispose());
             let agent = handle.agent; await agent.whenIdle();
-            const scenario = { label, ptc, phase: 'plan', step: 0 }; cases.set(agent.id, scenario);
+            const scenario = { label, ptc, ptcFormat: ctx.get('ptcRuntime')?.programFormat, phase: 'plan', step: 0 }; cases.set(agent.id, scenario);
             let restore = ptc ? await enablePtc(agent) : agent.ctx.tools.restrict({ allow: businessNames });
             const beforeUsage = await usage(agent); assertProtocol(beforeUsage);
             if (!ptc) {

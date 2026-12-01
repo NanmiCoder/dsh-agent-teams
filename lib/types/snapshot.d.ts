@@ -97,6 +97,8 @@ export interface TeamSnapshotOptions {
 export declare function memberModelRoute(member: {
     provider?: string;
     model?: string;
+    activeProvider?: string;
+    activeModel?: string;
 } | undefined): string;
 /**
  * Assemble one team snapshot from its durable files plus live activity.

@@ -144,6 +144,13 @@ export interface TeamTask {
     handoffId?: string;
     /** Previous activation retained until a handoff drain succeeds (retryable). */
     handoffFromMemberId?: string;
+    /** Progress reported by the previous worker, kept separate from this attempt's result. */
+    handoffProgress?: {
+        from: string;
+        attempt: number;
+        to: string;
+        text: string;
+    };
     /** A handoff is quiescing the old owner; the scheduler must not dispatch it yet. */
     reassigning?: boolean;
     /** Quality-gate kind. Missing values are treated as `work`. */

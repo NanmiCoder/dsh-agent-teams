@@ -11,7 +11,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { memberActivity } from './members.ts'
+import { effectiveMemberRoute, memberActivity } from './members.ts'
 import { canDeclareDelivery, describeQualityLoop, verdictAuditNotes } from './quality-gates.ts'
 import { workspaceAuditor } from './workspace-audit-service.ts'
 import {
@@ -115,10 +115,12 @@ function currentTaskOf(memberName: string, tasks: readonly TeamTask[]): string {
 }
 
 /** Compact `provider/model` route for the activity panel, or just the model. */
-export function memberModelRoute(member: { provider?: string; model?: string } | undefined): string {
+export function memberModelRoute(
+  member: { provider?: string; model?: string; activeProvider?: string; activeModel?: string } | undefined,
+): string {
   if (member === undefined) return ''
-  const provider = member.provider?.trim() ?? ''
-  const model = member.model?.trim() ?? ''
+  const provider = member.activeProvider?.trim() || member.provider?.trim() || ''
+  const model = member.activeModel?.trim() || member.model?.trim() || ''
   if (provider !== '' && model !== '') return `${provider}/${model}`
   return model
 }
@@ -159,13 +161,14 @@ export async function assembleTeamSnapshot(
   const members: TeamActivityMember[] = roster.map((member) => {
     const owned = tasks.filter((task) => task.assignee === member.name)
     const done = owned.filter((task) => task.status === 'completed').length
+    const route = effectiveMemberRoute(member)
     return {
       id: member.id,
       name: member.name,
       role: member.role ?? '',
-      provider: member.provider?.trim() ?? '',
-      model: member.model?.trim() ?? '',
-      reasoningEffort: member.reasoningEffort?.trim() ?? '',
+      provider: route.provider,
+      model: route.model,
+      reasoningEffort: route.reasoningEffort ?? '',
       ...includePlanText ? { executionPrompt: member.executionPrompt ?? '' } : {},
       status: member.status,
       activity: options.historic === true

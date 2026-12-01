@@ -50,6 +50,7 @@ export interface DispatchTicket {
     readonly previousAttempt?: number;
     readonly previousAttemptId?: string;
     readonly previousResult?: Pick<TeamTask, 'output' | 'verdict' | 'findings' | 'changedPaths' | 'acceptanceResults' | 'commandsRun'>;
+    readonly handoffProgress?: TeamTask['handoffProgress'];
     readonly subject: string;
     readonly description?: string;
     readonly teamDescription?: string;

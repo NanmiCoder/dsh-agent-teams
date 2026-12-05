@@ -164,7 +164,7 @@ dsh plugin --profile web add github:NanmiCoder/dsh-agent-teams
 
 ## 配置
 
-默认配置可以直接使用。受信任的 Profile 可以覆盖成员行为：
+默认配置可以直接使用。受信任的 Profile 可以覆盖 AgentTeams 的行为：
 
 ```yaml
 - id: agent-teams
@@ -197,6 +197,8 @@ dsh plugin --profile web add github:NanmiCoder/dsh-agent-teams
 普通调研、仓库审计可用 `agent_teams_create({name, description, approval:"required", plan:{members:[{name:"researcher"}], tasks:[{id:"audit", subject:"审计现有实现", assignee:"researcher"}]}})` 一次创建完整草案。任务的 `dependencies` 引用同一批中的 `id`，支持前向引用并校验环；结果返回实际任务 ID。`kind=review` 专用于对既有 implementation/repair 任务的质量复审，普通仓库审计使用默认的 `kind=work`。
 
 这里的 `memberProvider` 指子 Agent 的运行后端（`spawn` / `fork`），不是 LLM provider。跨 LLM provider 由 `agent_teams_add_member` 的可选 `provider` + `model` 参数表达；`memberModel` 只是所有成员的模型默认覆盖。成员沿用队长当前 provider/model 时会继承队长的思考强度；provider 或 model 任一改变时会自动使用目标模型的默认档。需要指定特定强度时，可传入可选的 `reasoning_effort` 参数（目标模型支持的档位 id，或 `"default"` 表示强制使用模型自身默认档）。
+
+`autoApproveTeamPlans` 默认是 `false`。如需持久开启，在 Harness profile 的 `cordis.patch.yml` 中找到 `- id: agent-teams`，在其 `config` 下设置 `autoApproveTeamPlans: true`。加载该配置后，使用同一配置的新会话在队长选择 AgentTeams 时（包括 `/agent-teams`）可直接启动**新**团队计划，无须每次另行确认。你仍可要求先审查新计划；已经暂存的计划仍需你批准。此设置不改变何时选择 AgentTeams，也不授予宿主权限。删除该项或设为 `false` 即恢复默认审查流程；当次明确要求立即运行的行为不变。
 
 `slashCommand: false` 可关闭确定性的 `/agent-teams` 激活面（slash 命令与手势边界），仅保留自然语言触发。
 

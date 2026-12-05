@@ -25,6 +25,40 @@ export function apply(ctx) {
             agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }));
             await agent.whenIdle();
         };
+        if (process.env.LAB_SCENARIO === 'auto-approval') {
+            for (const [label, input] of [
+                ['natural', 'Compare a shared calendar and a rotating checklist for a weekly handoff, and have the recommendation independently checked.'],
+                ['command', '/agent-teams plan this task'],
+            ]) {
+                const { agent } = await create(label);
+                if (label === 'command') {
+                    const execution = await ctx.commands.execute(agent, input, [], new AbortController().signal);
+                    assert.equal(execution?.result.kind, 'success');
+                } else await send(agent, input);
+                const events = () => trace().filter(x => x.sessionId === agent.id);
+                // Status can kick the scheduler: wait for the real member report before inspecting.
+                const deadline = Date.now() + 20000;
+                while (!events().some(x => x.event === 'response' && x.text === 'AUTO_ENTRY_REPORTED')) {
+                    assert.ok(Date.now() < deadline, label + ': no automatic member report');
+                    await new Promise(resolve => setTimeout(resolve, 50));
+                }
+                await agent.whenIdle();
+                const requests = events().filter(x => x.event === 'request' && !x.purpose);
+                assert.ok(requests.some(x => x.called.includes('agent_teams_create')));
+                assert.ok(requests.every(x => !x.called.includes('agent_teams_approve')));
+                if (label === 'command') assert.ok(requests[0].userMessages.some(text => /create with approval="automatic" unless/.test(text)));
+                const status = await executeTool(ctx.tools, { name: 'agent_teams_status', arguments: {},
+                    callId: ToolCallId('auto-entry-status-' + label), agent, signal: new AbortController().signal });
+                assert.equal(status.isError, false, JSON.stringify(status));
+                const text = status.content.filter(x => x.type === 'text').map(x => x.text).join('\n');
+                assert.match(text, /t1 \[completed\][^\n]*Entry task → worker/);
+                assert.match(text, /output: MEMBER_TASK_DONE/);
+                appendFileSync(process.env.LAB_TRACE, JSON.stringify({ event: 'auto-approval-entry-passed', label, captain: agent.id }) + '\n');
+            }
+            process.stdout.write('AUTO_APPROVAL_ENTRY_OK\n');
+            ctx.get('appExit')(0);
+            return;
+        }
         const teamNames = async agent => (await ctx.systemPrompt.assemble({ agent, scope: agent })).tools.map(t => t.name).filter(n => n.startsWith('agent_teams_'));
         const measure = async (agent, role) => {
             const assembly = await ctx.systemPrompt.assemble({ agent, scope: agent });
@@ -73,7 +107,7 @@ export function apply(ctx) {
             assert.equal(requests[1].called[0], 'agent_teams_create');
             assert.ok(requests.every(request => !request.toolNames.includes('agent_teams_open')));
             assert.equal(requests[1].toolNames.filter(n => n.startsWith('agent_teams_')).length, 14);
-            if (input.startsWith('/')) assert.match(requests[0].userText, /Inspect existing team state with agent_teams_status/);
+            if (input.startsWith('/')) assert.ok(requests[0].userMessages.some(text => text.includes('Inspect existing team state with agent_teams_status')));
             assert.equal((await teamNames(ordinary.agent)).length, 14);
             await measure(agent, label.startsWith('profile') ? 'captain-profile' : 'captain');
             await send(agent, 'REOPEN_ENTRY: inspect the existing AgentTeams plan.');

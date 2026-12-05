@@ -84,8 +84,10 @@ export interface Config {
      * Disable to keep the natural-language trigger as the only entry point.
      */
     slashCommand?: boolean;
+    /** Allow new plans to run immediately without a separate review (default `false`). */
+    autoApproveTeamPlans?: boolean;
 }
 export declare const Config: z<Config>;
 /** The model-facing usage policy: when and how to drive AgentTeams. */
-export declare function usageSectionText(toolNames: string, profilesText?: string): string;
+export declare function usageSectionText(toolNames: string, profilesText?: string, autoApproveTeamPlans?: boolean): string;
 export declare function apply(ctx: Context, config: Config): void;

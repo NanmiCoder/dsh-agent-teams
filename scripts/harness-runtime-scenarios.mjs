@@ -21,7 +21,7 @@ export const linkDirectory = (target, path) => {
     symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir');
 };
 
-export const runtimeScenarios = ['lifecycle', 'fallback', 'failure', 'captain-idle-wakeup', 'progressive-entry', 'web-approval', 'protocol-compatibility', 'stability'];
+export const runtimeScenarios = ['lifecycle', 'fallback', 'failure', 'captain-idle-wakeup', 'progressive-entry', 'auto-approval', 'web-approval', 'protocol-compatibility', 'stability'];
 
 /** The direct fixture link cannot prove that a user's plugin install is accepted. */
 export async function runPluginInstallation({ version, pluginVersion, artifact, runtime, report, command, environment }) {
@@ -63,15 +63,16 @@ for (const scenario of selectedScenarios) {
         copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/harness-runtime-idle.mjs'), join(profile, 'fixture-idle.mjs'));
         writeFileSync(join(profile, 'cordis.patch.yml'), readFileSync(join(profile, 'cordis.patch.yml'), 'utf8') + '- id: headless-runner\n  disabled: true\n- insert:\n    - id: runtime-lab-idle-captain\n      name: ./fixture-idle.mjs\n');
     }
-    if (scenario === 'progressive-entry' || scenario === 'stability')
+    const entry = scenario === 'progressive-entry' || scenario === 'auto-approval';
+    if (entry || scenario === 'stability')
         copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/harness-runtime-tools.mjs'), join(profile, 'fixture-tools.mjs'));
-    if (scenario === 'progressive-entry') {
+    if (entry) {
         copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/harness-runtime-entry.mjs'), join(profile, 'fixture-entry.mjs'));
         writeFileSync(join(profile, 'cordis.patch.yml'), readFileSync(join(profile, 'cordis.patch.yml'), 'utf8') + `- id: headless-runner
   disabled: true
 - id: agent-teams
   config:
-    profiles:
+${scenario === 'auto-approval' ? '    autoApproveTeamPlans: true\n' : ''}    profiles:
       demo-profile:
         description: Entry benchmark roster
         taskPlanning: captain
@@ -169,6 +170,12 @@ ${hasAuthToken ? `    - id: runtime-lab-auth-token
     if (scenario === 'protocol-compatibility') {
         const cases = trace.filter(x => x.event === 'protocol-case-passed');
         const assertions = { exit0: result.code === 0 && !result.timedOut, productMarker: result.stdout.includes('PROTOCOL_COMPATIBILITY_OK'), legacyAllowlistAndColdRestore: cases.some(x => x.label === 'legacy-allowlist-cold-compact') && trace.some(x => x.event === 'protocol-cold-restored'), legacyProfileDirectory: trace.some(x => x.event === 'protocol-legacy-profile-directory' && x.onlyOriginalTools === true && x.northPurposeVisible && x.southPurposeVisible) && cases.some(x => x.label === 'legacy-allowlist-cold-compact' && x.profile === 'north'), actualPtcDiscard: cases.some(x => x.label === 'ptc-discard-and-compact') && trace.some(x => x.event === 'protocol-ptc-output-discarded' && x.tool === 'agent_teams_status'), actualPruning: trace.some(x => x.event === 'protocol-pruned'), actualCompaction: trace.filter(x => x.event === 'protocol-compacted').length === 2, existingPlanRevised: cases.length === 2 && cases.every(x => x.persistedSubject === 'Recovered task'), lifecycleArchived: cases.length === 2 && cases.every(x => x.archived === true) };
+        runs.push({ scenario, passed: Object.values(assertions).every(Boolean), assertions, cases, exit: { code: result.code, signal: result.signal, timedOut: result.timedOut } });
+        continue;
+    }
+    if (scenario === 'auto-approval') {
+        const cases = trace.filter(x => x.event === 'auto-approval-entry-passed');
+        const assertions = { exit0: result.code === 0 && !result.timedOut, productMarker: result.stdout.includes('AUTO_APPROVAL_ENTRY_OK'), natural: cases.some(x => x.label === 'natural'), command: cases.some(x => x.label === 'command') };
         runs.push({ scenario, passed: Object.values(assertions).every(Boolean), assertions, cases, exit: { code: result.code, signal: result.signal, timedOut: result.timedOut } });
         continue;
     }

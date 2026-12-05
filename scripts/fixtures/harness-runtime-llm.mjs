@@ -113,12 +113,27 @@ class FixtureAdapter extends LlmAdapter {
                 chunks = textChunks('INSPECTED_ENDED_ENTRY_OK');
             }
         }
+        else if (process.env.LAB_SCENARIO === 'auto-approval') {
+            const failed = blocks.find(b => b.type === 'tool-result' && b.isError);
+            if (failed) throw Error('Automatic entry tool failed: ' + JSON.stringify(failed));
+            if (!names.includes('agent_teams_create')) {
+                const guidance = userText.includes('The user invoked an AgentTeams slash command.') ? userText : system;
+                const approval = guidance?.includes('approval="automatic" unless') ? 'automatic' : 'required';
+                chunks = call('agent_teams_create', { name: 'runtime-lab', description: 'Entry workflow', approval, plan: {
+                    members: [{ name: 'worker', role: 'MEMBER_FIXTURE', executionPrompt: 'MEMBER_FIXTURE: complete the assigned task and report.' }],
+                    tasks: [{ id: 'work', subject: 'Entry task', assignee: 'worker' }],
+                } });
+            } else chunks = textChunks((toolText + userText).includes('MEMBER_REPORT_OK') ? 'AUTO_ENTRY_REPORTED' : 'AUTO_ENTRY_YIELDED');
+        }
         else if (process.env.LAB_SCENARIO === 'progressive-entry') {
             const failed = blocks.find(b => b.type === 'tool-result' && b.isError);
             if (failed) throw Error('Entry workflow tool failed: ' + JSON.stringify(failed));
             const profile = userText.includes('demo-profile');
-            if (!names.includes('agent_teams_create'))
+            if (!names.includes('agent_teams_create')) {
+                const guidance = userText.includes('The user invoked an AgentTeams slash command.') ? userText : system;
+                if (!guidance?.includes('approval="required"')) throw Error('Missing staged-entry default approval guidance');
                 chunks = call('agent_teams_create', { name: 'runtime-lab', description: 'Entry workflow', approval: 'required', ...(profile ? { profile: 'demo-profile' } : {}) });
+            }
             else if (!profile && !names.includes('agent_teams_add_member'))
                 chunks = call('agent_teams_add_member', { name: 'worker', role: 'MEMBER_FIXTURE', executionPrompt: 'MEMBER_FIXTURE: complete the assigned task and report.', reasoning_effort: 'high' });
             else if (!names.includes('agent_teams_create_task'))

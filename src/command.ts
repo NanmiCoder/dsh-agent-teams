@@ -63,17 +63,19 @@ export function invokedAgentTeamsGoal(messages: readonly UserMessage[]): string 
   return invokedAgentTeamsInvocation(messages)?.goal
 }
 
-export function buildActivationDirective(goal: string, profile?: string, taskPlanning: 'captain' | 'seed' = 'seed'): string {
+export function buildActivationDirective(goal: string, profile?: string, taskPlanning: 'captain' | 'seed' = 'seed', autoApproveTeamPlans = false): string {
   const lines = [
     'The user invoked an AgentTeams slash command. Follow the AgentTeams protocol already in your system instructions. Inspect existing team state with agent_teams_status when needed.',
-    'Respect the current team state. Continue an existing plan or team without recreating it. Only when no current team exists, call agent_teams_create with approval="required". Build the complete staged roster and DAG, then stop and ask the user to review the Web plan. Do not approve or start it in this same turn.',
+    autoApproveTeamPlans
+      ? 'Respect the current team state. Continue an existing plan or team without recreating it; do not start an existing staged plan without later explicit user approval or the Web action. Only when no current team exists, create with approval="automatic" unless the user asks to review the plan first; in that case use approval="required". The plugin configuration grants this opt-in for new plans without a separate request to run immediately.'
+      : 'Respect the current team state. Continue an existing plan or team without recreating it. Only when no current team exists, call agent_teams_create with approval="required". Build the complete staged roster and DAG, then stop and ask the user to review the Web plan. Do not approve or start it in this same turn.',
   ]
   if (profile !== undefined) {
     lines.push(`Use profile="${profile}" when creating a new team.`)
     if (taskPlanning === 'captain') {
       lines.push(
         'This profile supplies the roster and guardrails. After create, do not recreate members.',
-        'Derive the smallest useful task graph from the goal while the team is staged; do not ask the user whether to split, merge, serialize, or parallelize.',
+        `Derive the smallest useful task graph from the goal${autoApproveTeamPlans ? '' : ' while the team is staged'}; do not ask the user whether to split, merge, serialize, or parallelize.`,
         'Independent supplemental work must become separate ready tasks so idle members can run in parallel. Add dependencies only for genuine prerequisites and later synthesis.',
       )
     } else {
@@ -121,7 +123,7 @@ export function registerAgentTeamsCommand(ctx: Context, getProfiles: () => Recor
   }, 'agent-teams: slash commands')
 }
 
-export function installAgentTeamsGestureBoundary(ctx: Context, getProfiles: () => Record<string, TeamProfileConfig> = () => ({})): void {
+export function installAgentTeamsGestureBoundary(ctx: Context, getProfiles: () => Record<string, TeamProfileConfig> = () => ({}), autoApproveTeamPlans = false): void {
   ctx.on('agent/pre-step', async ({ agent, messages, signal }, next): Promise<PreStepDecision> => {
     const decision = await next()
     if (decision.kind === 'reject') return decision
@@ -139,7 +141,7 @@ export function installAgentTeamsGestureBoundary(ctx: Context, getProfiles: () =
     const known = invocation.profile === undefined || matched !== undefined
     const text = !known
       ? `AgentTeams profile "${invocation.profile}" does not exist. Available profiles: ${Object.keys(profiles).join(', ') || '(none)'}. Do not create a team.`
-      : buildActivationDirective(invocation.goal, invocation.profile, resolveProfileTaskPlanning(matched?.[1]))
+      : buildActivationDirective(invocation.goal, invocation.profile, resolveProfileTaskPlanning(matched?.[1]), autoApproveTeamPlans)
     return { kind: 'enter', messages: [...decision.messages, createUserMessage({ content: [{ type: 'text', text }], source: agentTeamsSource({ kind: 'agent-teams-command', ...invocation.goal === '' ? {} : { goal: invocation.goal }, ...invocation.profile === undefined ? {} : { profile: invocation.profile } }, observed) })] }
   })
 }

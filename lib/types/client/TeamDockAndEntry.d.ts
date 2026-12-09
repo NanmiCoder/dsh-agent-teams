@@ -11,7 +11,7 @@ import { subscribeActivitySnapshots, type ActivityLiveCoverage, type ActivitySna
 import type { TeamConsoleStore } from './team-console-state.ts';
 import type { AgentTeamsTranslate } from './locales.ts';
 export declare const COST_NOTICE_STORAGE_KEY = "dsh-agent-teams:cost-notice-v1";
-/** Compact above-composer control dock for active/staged/paused teams. */
+/** Compact above-composer control dock for active/paused/partial running teams. */
 export declare function TeamInputDock({ sessionId, remote, t, }: {
     readonly sessionId: string;
     readonly remote?: unknown;

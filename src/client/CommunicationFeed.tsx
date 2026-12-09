@@ -6,8 +6,10 @@
 
 import { useState } from 'react'
 import type { ActivityFeedMessage } from './activity-monitor.ts'
+import { LEAD_ART, memberArtUrl } from './artwork.ts'
 import type { AgentTeamsTranslate } from './locales.ts'
 import { collapseFeedMessages, type FeedMessageCategory } from './team-running.ts'
+import theme from './ThemeTokens.module.css'
 import css from './MemberInspector.module.css'
 
 const PAGE_SIZE = 40
@@ -40,9 +42,9 @@ export function CommunicationFeed({
   const remaining = Math.max(0, reversed.length - visible.length)
 
   return (
-    <section className={css.feed} data-communication-feed aria-label={t('feed.title')}>
+    <section className={`${css.feed} ${theme.porcelainScope}`} data-communication-feed aria-label={t('feed.title')}>
       <header className={css.feedHead}>
-        <h4 className={css.sectionTitle} style={{ margin: 0 }}>{t('feed.title')} ({collapsed.length})</h4>
+        <h4 className={css.feedTitle}>{t('feed.title')} ({collapsed.length})</h4>
         <div className={css.filterRow} role="group" aria-label={t('feed.title')}>
           {FILTERS.map((entry) => (
             <button
@@ -64,6 +66,9 @@ export function CommunicationFeed({
         <div className={css.msgList}>
           {visible.map((entry) => {
             const linkedTask = entry.message.sourceTaskId ?? entry.message.taskId
+            const senderArt = entry.message.from === 'captain'
+              ? LEAD_ART
+              : memberArtUrl(entry.message.from, '')
             return (
               <div
                 key={entry.message.id}
@@ -72,15 +77,22 @@ export function CommunicationFeed({
                 onMouseEnter={() => { if (linkedTask) onFocusTask?.(linkedTask) }}
                 onMouseLeave={() => { if (linkedTask) onFocusTask?.(null) }}
               >
-                <div className={css.msgMeta}>
-                  <span>
-                    <strong>{entry.message.from}</strong> → <strong>{entry.message.to}</strong>
-                    {linkedTask ? ` · #${linkedTask}` : ''}
-                    {entry.repeats > 1 ? ` ${t('feed.repeats', { count: entry.repeats })}` : ''}
-                  </span>
-                  <span>{new Date(entry.message.ts).toLocaleTimeString()}</span>
+                <span className={css.feedAvatar} aria-hidden>
+                  {senderArt !== null
+                    ? <img src={senderArt} alt="" />
+                    : <span>{entry.message.from.slice(0, 1).toUpperCase()}</span>}
+                </span>
+                <div className={css.feedContent}>
+                  <div className={css.msgMeta}>
+                    <span>
+                      <strong>{entry.message.from}</strong> → <strong>{entry.message.to}</strong>
+                      {linkedTask ? ` · #${linkedTask}` : ''}
+                      {entry.repeats > 1 ? ` ${t('feed.repeats', { count: entry.repeats })}` : ''}
+                    </span>
+                    <span>{new Date(entry.message.ts).toLocaleTimeString()}</span>
+                  </div>
+                  <div className={css.msgBody}>{entry.message.content}</div>
                 </div>
-                <div className={css.msgBody}>{entry.message.content}</div>
               </div>
             )
           })}

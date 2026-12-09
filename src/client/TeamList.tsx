@@ -19,12 +19,13 @@ function teamStatusLabel(row: ConsoleTeamRow, t: AgentTeamsTranslate): string {
   return t('console.running')
 }
 
-function statusTone(row: ConsoleTeamRow): 'history' | 'halted' | 'planning' | 'running' {
+function statusTone(row: ConsoleTeamRow): 'history' | 'halted' | 'paused' | 'planning' | 'running' {
   if (row.historic) return 'history'
   if (row.team.halted === true) return 'halted'
   if (row.team.phase === 'staged') return 'planning'
   const rc = row.team.runtimeControl?.status
-  if (rc === 'paused' || rc === 'pausing' || rc === 'partial') return 'halted'
+  if (rc === 'paused' || rc === 'pausing') return 'paused'
+  if (rc === 'partial') return 'halted'
   return 'running'
 }
 
@@ -97,7 +98,9 @@ export function TeamList({ rows, selectedKey, onSelect, t }: {
           <div className={css.teamList}>
             {group.rows.map((row) => {
               const selected = row.key === selectedKey
+              const done = completedTasks(row)
               const total = row.team.tasks.length
+              const pct = total > 0 ? Math.round((done / total) * 100) : 0
               return (
                 <button
                   key={row.key}
@@ -117,8 +120,13 @@ export function TeamList({ rows, selectedKey, onSelect, t }: {
                   </span>
                   <span className={css.teamMeta}>
                     <span>{t('console.members', { count: row.team.members.length })}</span>
-                    <span>{t('console.progress', { completed: completedTasks(row), total })}</span>
+                    <span>{t('console.progress', { completed: done, total })}</span>
                   </span>
+                  {total > 0 && (
+                    <span className={css.teamProgressTrack} aria-hidden>
+                      <span className={css.teamProgressFill} style={{ width: `${pct}%` }} />
+                    </span>
+                  )}
                 </button>
               )
             })}

@@ -168,6 +168,8 @@ export declare function compactDagLayout<T extends RelationshipTask>(tasks: read
     readonly nodeHeight: number;
     readonly columnGap: number;
     readonly rowGap: number;
+    readonly centerColumns?: boolean;
+    readonly curveOffset?: number;
 }): CompactDagLayout<T>;
 /**
  * Return the complete upstream/downstream chain around one task.

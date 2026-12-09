@@ -201,6 +201,11 @@ const teamConsoleStateSource = await readFile(new URL('../src/client/team-consol
 const teamListSource = await readFile(new URL('../src/client/TeamList.tsx', import.meta.url), 'utf8')
 const sessionNavigationSource = await readFile(new URL('../src/client/session-navigation.ts', import.meta.url), 'utf8')
 const agentTeamsCardCss = await readFile(new URL('../src/client/AgentTeamsCard.module.css', import.meta.url), 'utf8')
+const teamDockCss = await readFile(new URL('../src/client/TeamDockAndEntry.module.css', import.meta.url), 'utf8')
+const runtimeControlsCss = await readFile(new URL('../src/client/RuntimeControls.module.css', import.meta.url), 'utf8')
+const memberInspectorCss = await readFile(new URL('../src/client/MemberInspector.module.css', import.meta.url), 'utf8')
+const workspaceActivityCss = await readFile(new URL('../src/client/WorkspaceActivity.module.css', import.meta.url), 'utf8')
+const themeTokensCss = await readFile(new URL('../src/client/ThemeTokens.module.css', import.meta.url), 'utf8')
 const agentTeamsCardSource = await readFile(new URL('../src/client/AgentTeamsCard.tsx', import.meta.url), 'utf8')
 const artworkSource = await readFile(new URL('../src/client/artwork.ts', import.meta.url), 'utf8')
 const hostSource = await readFile(new URL('../src/index.ts', import.meta.url), 'utf8')
@@ -417,11 +422,29 @@ check(
 )
 check(
   'all client surfaces consume host semantic colors without redefining the host palette',
-  [activityPanelCss, agentTeamsCardCss].every(css =>
+  [
+    activityPanelCss,
+    agentTeamsCardCss,
+    teamDockCss,
+    runtimeControlsCss,
+    memberInspectorCss,
+    workspaceActivityCss,
+    teamConsoleCss,
+    themeTokensCss,
+  ].every(css =>
     !/--dsw-[a-z0-9-]+\s*:/.test(css)
     && !/--dsw-static-/.test(css)
+    && !/--dsh-(?:border|surface|accent|text)-/.test(css)
     && !/--dsw-alias-(?:line-|bg-fill-|bg-module[),]|label-on-fill|state-(?:danger|warning)[),]|state-success[),])/.test(css)),
-  'light-only palette bridges or undefined legacy tokens break dark mode and portaled surfaces',
+  'light-only palette bridges, invented --dsh-* color tokens, or undefined legacy tokens break dark mode and portaled surfaces',
+)
+check(
+  'staged plan checkboxes are excluded from full-width input rules and dock follows composer width',
+  !/\.planCard\s+input\s*[,{]/.test(activityPanelCss)
+    && activityPanelCss.includes(".planCard input:not([type='checkbox'])")
+    && teamDockCss.includes('--dsh-composer-side-clearance')
+    && teamDockCss.includes('--dsh-composer-dock-inset'),
+  'broad .planCard input rules crush member rows when checkboxes are present, and composer docks must stay inside DSH composer inset geometry',
 )
 check(
   'working member and captain states use the host semantic business color',

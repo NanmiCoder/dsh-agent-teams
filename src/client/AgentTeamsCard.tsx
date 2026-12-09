@@ -20,6 +20,8 @@ import {
 } from './activity-monitor.ts'
 import type { AgentTeamsCardData } from './agent-teams-card-definition.ts'
 import { LEAD_ART, memberArtUrl } from './artwork.ts'
+import { effectiveControlStatus } from './team-running.ts'
+import theme from './ThemeTokens.module.css'
 import css from './AgentTeamsCard.module.css'
 
 /** Window event name the floater listens for to open itself. */
@@ -84,12 +86,42 @@ export function AgentTeamsSummary({ data, openMember, sessionId, t }: AgentTeams
     teamName: snapshot?.name ?? data.teamName,
     members: snapshot?.members.map((member) => ({ id: member.id, name: member.name, role: member.role })) ?? data.members,
   }), [data, owner, snapshot])
+  const liveTone = snapshot === undefined
+    ? undefined
+    : snapshot.phase === 'staged'
+      ? 'staged'
+      : snapshot.halted === true
+        ? 'halted'
+        : effectiveControlStatus(snapshot) === 'paused' || effectiveControlStatus(snapshot) === 'pausing'
+          ? 'paused'
+          : effectiveControlStatus(snapshot) === 'partial'
+            ? 'partial'
+            : 'running'
+  const liveProgress = snapshot !== undefined && snapshot.tasks.length > 0
+    ? `${snapshot.tasks.filter((task) => task.status === 'completed').length}/${snapshot.tasks.length}`
+    : null
   return (
-    <section className={css.root} data-agent-teams-card data-team-id={resolved.teamId}>
+    <section className={`${css.root} ${theme.porcelainScope}`} data-agent-teams-card data-team-id={resolved.teamId}>
       <header className={css.head}>
         <img className={css.leadAvatar} src={LEAD_ART} alt="" aria-hidden />
         <span className={css.teamName} title={resolved.teamName}>{resolved.teamName}</span>
-        <span className={css.memberCount}>{t('card.memberCount', { count: resolved.members.length })}</span>
+        {liveTone !== undefined && (
+          <span className={css.statusPill} data-tone={liveTone}>
+            {t(liveTone === 'staged'
+              ? 'dock.staged'
+              : liveTone === 'paused'
+                ? 'dock.paused'
+                : liveTone === 'halted'
+                  ? 'dock.halted'
+                  : liveTone === 'partial'
+                    ? 'dock.partial'
+                    : 'dock.running')}
+          </span>
+        )}
+        <span className={css.memberCount}>
+          {t('card.memberCount', { count: resolved.members.length })}
+          {liveProgress !== null ? ` · ${liveProgress}` : ''}
+        </span>
         <button
           type="button"
           className={css.panelButton}

@@ -121,7 +121,9 @@ export function stalledTaskState(
 
 /** Count of members ready to be woken on Resume (prefer server-computed count). */
 export function resumeEligibleCount(team: Pick<ActivityTeam, 'runtimeControl' | 'members' | 'tasks'>): number {
-  if (team.runtimeControl !== undefined) return team.runtimeControl.resumeEligibleCount
+  if (typeof team.runtimeControl?.resumeEligibleCount === 'number' && Number.isFinite(team.runtimeControl.resumeEligibleCount)) {
+    return team.runtimeControl.resumeEligibleCount
+  }
   const doneIds = new Set(team.tasks.filter((task) => task.status === 'completed').map((task) => task.id))
   const eligible = new Set<string>()
   for (const task of team.tasks) {
@@ -203,7 +205,10 @@ export function formatTokenCount(count: number): string {
 export function totalTokensOf(telemetry: ActivitySessionTelemetry | undefined): number {
   const u = telemetry?.tokenUsage
   if (u === undefined) return 0
-  return u.uncachedInputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens
+  return (u.uncachedInputTokens ?? 0)
+    + (u.outputTokens ?? 0)
+    + (u.cacheReadTokens ?? 0)
+    + (u.cacheWriteTokens ?? 0)
 }
 
 /** Context window fill percentage (`0..100`), or `undefined` if unknown. */

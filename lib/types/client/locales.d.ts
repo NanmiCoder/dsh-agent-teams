@@ -354,6 +354,22 @@ export declare const zh: {
     'sessionPanel.title': string;
     'sessionPanel.openWorkspace': string;
     'sidebar.teamBadgeTitle': string;
+    'hero.kpi.progress': string;
+    'hero.kpi.members': string;
+    'hero.kpi.tokens': string;
+    'hero.kpi.messages': string;
+    'hero.kpi.cache': string;
+    'hero.kpi.cacheSub': string;
+    'hero.kpi.tokenSub': string;
+    'hero.kpi.memberSub': string;
+    'hero.kpi.messageSub': string;
+    'hero.kpi.dispatch': string;
+    'hero.kpi.dispatchSub': string;
+    'dag.collapse': string;
+    'dag.expand': string;
+    'dag.legend.done': string;
+    'dag.legend.running': string;
+    'dag.legend.waiting': string;
 };
 /** AgentTeams namespace key union. */
 export type AgentTeamsLocaleKey = keyof typeof zh;
@@ -710,6 +726,22 @@ export declare const en: {
     'sessionPanel.title': string;
     'sessionPanel.openWorkspace': string;
     'sidebar.teamBadgeTitle': string;
+    'hero.kpi.progress': string;
+    'hero.kpi.members': string;
+    'hero.kpi.tokens': string;
+    'hero.kpi.messages': string;
+    'hero.kpi.cache': string;
+    'hero.kpi.cacheSub': string;
+    'hero.kpi.tokenSub': string;
+    'hero.kpi.memberSub': string;
+    'hero.kpi.messageSub': string;
+    'hero.kpi.dispatch': string;
+    'hero.kpi.dispatchSub': string;
+    'dag.collapse': string;
+    'dag.expand': string;
+    'dag.legend.done': string;
+    'dag.legend.running': string;
+    'dag.legend.waiting': string;
 };
 /** Translation function consumed by pure view helpers. */
 export type AgentTeamsTranslate = (key: AgentTeamsLocaleKey, params?: Record<string, unknown>) => string;

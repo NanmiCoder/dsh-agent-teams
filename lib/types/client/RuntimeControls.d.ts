@@ -5,10 +5,11 @@
  */
 import { type ActivityTeam } from './activity-monitor.ts';
 import type { AgentTeamsTranslate } from './locales.ts';
-export declare function RuntimeControls({ team, remote, onRefresh, compact, t, }: {
+export declare function RuntimeControls({ team, remote, onRefresh, compact, embedded, t, }: {
     readonly team: ActivityTeam;
     readonly remote?: unknown;
     readonly onRefresh?: () => void;
     readonly compact?: boolean;
+    readonly embedded?: boolean;
     readonly t: AgentTeamsTranslate;
 }): import("react").JSX.Element;

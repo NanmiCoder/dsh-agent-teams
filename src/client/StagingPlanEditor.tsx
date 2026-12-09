@@ -10,6 +10,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 import type { ModelDirectory } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { requestActivityRefresh, type ActivityMember, type ActivityTask, type ActivityTeam } from './activity-monitor.ts'
+import { memberArtUrl } from './artwork.ts'
 import type { AgentTeamsTranslate } from './locales.ts'
 import { filterReasoningEfforts, reapplyStagedMemberDraft, type StagedMemberDraftFields } from './team-running.ts'
 import css from './ActivityPanel.module.css'
@@ -398,24 +399,28 @@ function StagedBatchModelBar({ team, modelDirectory, selectedNames, onToggleAll,
   }
 
   return (
-    <div className={css.planCard} data-staged-batch-models style={{ padding: '8px 10px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', cursor: 'pointer' }}>
+    <div className={`${css.planCard} ${css.planBatchBar}`} data-staged-batch-models>
+      <div className={css.planBatchTop}>
+        <label className={css.planBatchSelectAll}>
           <input
             type="checkbox"
+            className={css.planCheckbox}
             checked={allChecked}
             onChange={(event) => { onToggleAll(event.target.checked) }}
           />
           <span>{t('plan.batch.selectAll', { selected: checked.length, total: team.members.length })}</span>
         </label>
-        <button
-          type="button"
-          disabled={applying || checked.length === 0 || selection.provider === '' || selection.model === ''}
-          onClick={() => { void applyAll() }}
-        >
-          {applying ? t('plan.saving') : t('plan.batch.apply', { count: checked.length })}
-        </button>
-        <Feedback value={feedback} />
+        <div className={css.planBatchActions}>
+          <Feedback value={feedback} />
+          <button
+            type="button"
+            className={css.planBatchApply}
+            disabled={applying || checked.length === 0 || selection.provider === '' || selection.model === ''}
+            onClick={() => { void applyAll() }}
+          >
+            {applying ? t('plan.saving') : t('plan.batch.apply', { count: checked.length })}
+          </button>
+        </div>
       </div>
       <StagedModelPicker
         directory={modelDirectory}
@@ -563,27 +568,32 @@ function StagedMemberEditor({ team, member, modelDirectory, selectable, selected
   }
 
   const route = `${provider}/${model}`.replace(/^\//u, '')
+  const artUrl = memberArtUrl(member.name, role)
   return (
     <article className={css.planCard} data-plan-member={member.name} data-open={open}>
-      <div style={{ display: 'flex', alignItems: 'center' }}>
+      <div className={css.planMemberRow}>
         {selectable && (
           <input
             type="checkbox"
+            className={`${css.planCheckbox} ${css.planMemberCheck}`}
             data-plan-member-select={member.name}
             aria-label={member.name}
             checked={selected}
-            style={{ marginLeft: '9px', flex: '0 0 auto', cursor: 'pointer' }}
             onChange={(event) => { onToggleSelect(event.target.checked) }}
           />
         )}
         <button
           type="button"
-          className={css.planCardHeader}
-          style={{ flex: 1, minWidth: 0 }}
+          className={`${css.planCardHeader} ${css.planMemberHeader}`}
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => { setOpen((current) => !current) }}
         >
+          {artUrl !== null ? (
+            <img className={css.planMemberArt} src={artUrl} alt="" aria-hidden />
+          ) : (
+            <span className={css.planMemberInitial} aria-hidden>{member.name.trim().slice(0, 1).toUpperCase() || '?'}</span>
+          )}
           <span className={css.planCardIdentity}>
             <strong>{member.name}</strong>
             <span>{role || t('plan.member.roleFallback')}</span>
@@ -713,7 +723,7 @@ function StagedTaskEditor({ team, task, onPendingChange, t }: {
     <article className={css.planCard} data-plan-task={task.id} data-open={open}>
       <button
         type="button"
-        className={css.planCardHeader}
+        className={`${css.planCardHeader} ${css.planTaskHeader}`}
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={() => { setOpen((current) => !current) }}

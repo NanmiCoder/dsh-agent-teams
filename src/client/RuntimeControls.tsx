@@ -22,6 +22,8 @@ import {
   resumeEligibleCount,
   type ClientModelCatalog,
 } from './team-running.ts'
+import { LEAD_ART, memberArtUrl } from './artwork.ts'
+import theme from './ThemeTokens.module.css'
 import css from './RuntimeControls.module.css'
 
 const PAUSE_WATCHDOG_MS = 15_000
@@ -140,12 +142,14 @@ export function RuntimeControls({
   remote,
   onRefresh,
   compact = false,
+  embedded = false,
   t,
 }: {
   readonly team: ActivityTeam
   readonly remote?: unknown
   readonly onRefresh?: () => void
   readonly compact?: boolean
+  readonly embedded?: boolean
   readonly t: AgentTeamsTranslate
 }) {
   const [pauseRequestedAt, setPauseRequestedAt] = useState<number | null>(null)
@@ -416,17 +420,25 @@ export function RuntimeControls({
 
   return (
     <>
-      <div className={css.bar} data-runtime-controls data-runtime-status={effectiveStatus}>
+      <div
+        className={`${css.bar} ${theme.porcelainScope}`}
+        data-runtime-controls
+        data-runtime-status={effectiveStatus}
+        data-compact={compact ? 'true' : undefined}
+        data-embedded={embedded ? 'true' : undefined}
+      >
         <div className={css.row}>
-          <span className={css.statusPill} data-tone={effectiveStatus}>
-            <i className={css.dot} aria-hidden />
-            {t(statusKey)}
-          </span>
+          {!compact && !embedded && (
+            <span className={css.statusPill} data-tone={effectiveStatus}>
+              <i className={css.dot} aria-hidden />
+              {t(statusKey)}
+            </span>
+          )}
           <div className={css.actions}>
             {canPause && (
               <button
                 type="button"
-                className={css.btn}
+                className={`${css.btn} ${css.btnWarn}`}
                 data-runtime-pause
                 disabled={effectiveStatus === 'pausing'}
                 onClick={() => { void handlePause() }}
@@ -492,8 +504,9 @@ export function RuntimeControls({
         title={t('runtime.modal.title', { team: team.name })}
         closeLabel={t('plan.cancel')}
         description={t('runtime.modal.description')}
+        className={`${css.modelModal} ${theme.porcelainScope}`}
         footer={(
-          <span className={css.modalFooter}>
+          <span className={`${css.modalFooter} ${theme.porcelainScope}`}>
             <button type="button" className={css.btn} disabled={savingModels} onClick={() => { setModalOpen(false) }}>
               {t('plan.cancel')}
             </button>
@@ -509,17 +522,20 @@ export function RuntimeControls({
           </span>
         )}
       >
-        <div className={css.modalBody}>
-          {catalogLoading && <p>{t('runtime.modal.loadingCatalog')}</p>}
+        <div className={`${css.modalBody} ${theme.porcelainScope}`}>
+          {catalogLoading && <p className={css.loadingHint}>{t('runtime.modal.loadingCatalog')}</p>}
           {catalogError !== '' && <div className={css.alert} role="alert">{catalogError}</div>}
           {modalFeedback !== '' && <div className={css.alert} role="alert">{modalFeedback}</div>}
 
           {captainDraft !== null && (
-            <section>
+            <section className={css.modalSection}>
               <h4 className={css.sectionTitle}>{t('runtime.modal.captainSection')}</h4>
-              <div className={css.memberCard} data-model-row="captain">
+              <div className={`${css.memberCard} ${css.captainModalCard}`} data-model-row="captain" data-modified={captainTouched || undefined}>
                 <div className={css.memberCardHead}>
-                  <span>{t('runtime.modal.captainLabel')}</span>
+                  <span className={css.memberIdentity}>
+                    <img className={css.modalAvatar} src={LEAD_ART} alt="" aria-hidden />
+                    <span>{t('runtime.modal.captainLabel')}</span>
+                  </span>
                   {team.captainModel !== undefined && (
                     <span className={css.currentTag}>
                       {t('runtime.modal.currentRoute', { route: `${team.captainModel.provider}/${team.captainModel.model}` })}
@@ -541,7 +557,7 @@ export function RuntimeControls({
           )}
 
           {activeMembers.length > 0 && (
-            <section>
+            <section className={css.modalSection}>
               <h4 className={css.sectionTitle}>{t('runtime.modal.membersSection')}</h4>
               {activeMembers.length > 1 && (
                 <div className={css.batchBar}>
@@ -585,8 +601,12 @@ export function RuntimeControls({
                     reasoningEffort: member.reasoningEffort ?? '',
                   }
                   const currentRoute = member.provider && member.model ? `${member.provider}/${member.model}` : (member.model ?? '')
+                  const artUrl = memberArtUrl(member.name, member.role)
+                  const modified = draft.provider !== (member.provider ?? '')
+                    || draft.model !== (member.model ?? '')
+                    || draft.reasoningEffort !== (member.reasoningEffort ?? '')
                   return (
-                    <div key={member.name} className={css.memberCard} data-model-row={member.name}>
+                    <div key={member.name} className={css.memberCard} data-model-row={member.name} data-modified={modified || undefined}>
                       <div className={css.memberCardHead}>
                         <label>
                           {activeMembers.length > 1 && (
@@ -598,6 +618,7 @@ export function RuntimeControls({
                               }}
                             />
                           )}
+                          {artUrl !== null && <img className={css.modalAvatar} src={artUrl} alt="" aria-hidden />}
                           <span>{member.name}</span>
                         </label>
                         {currentRoute !== '' && (
@@ -628,8 +649,9 @@ export function RuntimeControls({
         title={t('runtime.archiveConfirmTitle', { team: team.name })}
         closeLabel={t('plan.cancel')}
         description={t('runtime.archiveConfirmBody')}
+        className={theme.porcelainScope}
         footer={(
-          <span className={css.modalFooter}>
+          <span className={`${css.modalFooter} ${theme.porcelainScope}`}>
             <button type="button" className={css.btn} disabled={archiving} onClick={() => { setArchiveOpen(false) }}>
               {t('plan.cancel')}
             </button>
@@ -639,7 +661,7 @@ export function RuntimeControls({
           </span>
         )}
       >
-        {localError !== '' && <div className={css.alert} role="alert">{localError}</div>}
+        {localError !== '' && <div className={`${css.alert} ${theme.porcelainScope}`} role="alert">{localError}</div>}
       </Modal>
     </>
   )

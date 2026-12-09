@@ -33,13 +33,13 @@
 在侧栏打开 **插件 → 添加插件**，输入下面的 npm 精确版本（**推荐**：安装后可直接在插件页开启原生**检查更新与一键在线升级**），安装后点击 **立即启用**，提示重启时重启应用即可：
 
 ```text
-@nanmicoder/dsh-agent-teams@0.1.32
+@nanmicoder/dsh-agent-teams@0.1.33
 ```
 
-已通过 npm 安装的老用户，在 **插件** 页点 **刷新** 检查更新，选择 **0.1.32** 即可一键升级。
+已通过 npm 安装的老用户，在 **插件** 页点 **刷新** 检查更新，选择 **0.1.33** 即可一键升级。
 
 > [!IMPORTANT]
-> - 首次从 npm 安装时请写明精确版本（`@0.1.32`）：桌面端自带的 pnpm 11 默认启用 24 小时发布等待期，新版发布首日不带版本号会装到上一个版本。桌面端内置独立的 Harness 内核，不受全局 CLI 影响。
+> - 首次从 npm 安装时请写明精确版本（`@0.1.33`）：桌面端自带的 pnpm 11 默认启用 24 小时发布等待期，新版发布首日不带版本号会装到上一个版本。桌面端内置独立的 Harness 内核，不受全局 CLI 影响。
 > - 如需尝鲜仓库最新代码或暂无法访问 npm 镜像，也可粘贴 `https://github.com/NanmiCoder/dsh-agent-teams` 安装；注意未固定 commit 的 Git 安装**不支持** DSH 原生在线更新（之前用 GitHub 地址安装的老用户，卸载后改用上方 npm 精确版本重装即可获得后续一键更新）。
 
 ### CLI / Web
@@ -49,7 +49,7 @@
 npm install --global @deepseek-ai/dsh@0.2.2-rc.5
 
 # 2. 为对应 profile 安装插件（将 `web` 换成你实际使用的 profile）
-dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.32
+dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.33
 # 或直接从 GitHub 安装：
 # dsh plugin --profile web add github:NanmiCoder/dsh-agent-teams
 ```

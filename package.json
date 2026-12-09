@@ -2,6 +2,7 @@
   "name": "@nanmicoder/dsh-agent-teams",
   "version": "0.1.32",
   "description": "AgentTeams for DeepSeek Harness: multi-agent team collaboration (captain, members, tasks with dependencies, messaging) driven by natural language, with a tree monitor in the web GUI",
+  "icon": "./assets/icon.png",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -15,13 +16,16 @@
       "default": "./lib/client.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "lib",
     "assets/agent-teams",
+    "assets/icon.png",
     "assets/readme",
     "assets/ui.png",
+    "locale/*.json",
     "cordis.patch.yml",
     "release-notes",
     "README.md",
@@ -91,7 +95,7 @@
     "test:skills-updater": "node --test scripts/update-skills.test.mjs",
     "verify:skill": "node scripts/sync-skill.mjs --check",
     "verify:events": "node scripts/verify-events.mjs",
-    "verify": "node scripts/verify.mjs && pnpm verify:events && node scripts/fallback-tdd.mjs && node scripts/member-failure-tdd.mjs && pnpm verify:issue-regressions && pnpm verify:quality-gates && node scripts/lifecycle-verify.mjs && node scripts/stress-verify.mjs && node --test scripts/issue-159.test.mjs && pnpm verify:issue-203 && pnpm verify:corrupt-state && pnpm verify:web-routes && pnpm verify:team-console && pnpm verify:runtime-control && pnpm verify:runtime-e2e && pnpm verify:release && pnpm verify:readme && pnpm verify:skill && pnpm verify:harness-contract && pnpm verify:http-body && pnpm verify:compatibility && pnpm verify:capabilities && pnpm verify:tool-policies && pnpm verify:member-spawn-recovery && pnpm verify:member-delegation-depth && pnpm verify:active-route-reporting && pnpm test:git-install && pnpm verify:source-runner && pnpm verify:lineage-identity && pnpm verify:legacy-session-repair && pnpm verify:git-artifact",
+    "verify": "node scripts/verify.mjs && pnpm verify:events && node scripts/fallback-tdd.mjs && node scripts/member-failure-tdd.mjs && pnpm verify:issue-regressions && pnpm verify:quality-gates && node scripts/lifecycle-verify.mjs && node scripts/stress-verify.mjs && node --test scripts/issue-159.test.mjs && pnpm verify:issue-203 && pnpm verify:corrupt-state && pnpm verify:web-routes && pnpm verify:team-console && pnpm verify:runtime-control && pnpm verify:runtime-e2e && pnpm verify:release && pnpm verify:plugin-meta && pnpm verify:readme && pnpm verify:skill && pnpm verify:harness-contract && pnpm verify:http-body && pnpm verify:compatibility && pnpm verify:capabilities && pnpm verify:tool-policies && pnpm verify:member-spawn-recovery && pnpm verify:member-delegation-depth && pnpm verify:active-route-reporting && pnpm test:git-install && pnpm verify:source-runner && pnpm verify:lineage-identity && pnpm verify:legacy-session-repair && pnpm verify:git-artifact",
     "prepublishOnly": "pnpm build && pnpm verify",
     "verify:runtime-control": "node --test scripts/runtime-control.test.mjs",
     "verify:runtime-e2e": "node scripts/verify-runtime-e2e.mjs",
@@ -102,6 +106,7 @@
     "verify:web-routes": "node scripts/web-routes-verify.mjs",
     "verify:team-console": "node --test scripts/team-console-state.test.mjs scripts/team-console-ui.test.mjs",
     "verify:release": "node --test scripts/release-metadata.test.mjs",
+    "verify:plugin-meta": "node --test scripts/plugin-meta.test.mjs",
     "verify:readme": "node scripts/readme-version.mjs && node --test scripts/readme-version.test.mjs",
     "verify:harness-contract": "node scripts/harness-compat-tdd.mjs && node scripts/stability-tdd.mjs && node scripts/lifecycle-verify.mjs --modern-harness && node scripts/member-failure-tdd.mjs --modern-harness && node scripts/lifecycle-verify.mjs --delivery-harness && node scripts/member-failure-tdd.mjs --delivery-harness && node --test scripts/client-harness-migration.test.mjs scripts/workspace-activity.test.mjs scripts/workspace-summary.test.mjs",
     "check:upstream": "node scripts/upgrade-status.mjs",

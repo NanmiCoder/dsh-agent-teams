@@ -675,6 +675,13 @@ test('client pure helpers & UI components render paused controls, inspector, fee
   const dockHtml = renderToStaticMarkup(React.createElement(TeamInputDock, { sessionId: 'cap-1', t }))
   assert.match(dockHtml, /data-agent-teams-input-dock/)
   assert.match(dockHtml, /data-tone="paused"/)
+  assert.match(dockHtml, /data-compact="true"/)
+  // Staged and halted teams do not render a redundant duplicate dock strip above the composer.
+  updateActivitySnapshots({ teams: [{ ...pausedTeam, phase: 'staged' }] })
+  assert.equal(renderToStaticMarkup(React.createElement(TeamInputDock, { sessionId: 'cap-1', t })), '')
+  updateActivitySnapshots({ teams: [{ ...pausedTeam, halted: true }] })
+  assert.equal(renderToStaticMarkup(React.createElement(TeamInputDock, { sessionId: 'cap-1', t })), '')
+  updateActivitySnapshots({ teams: [pausedTeam] })
 
   const panelHtml = renderToStaticMarkup(React.createElement(SessionPanelTeamSection, {
     sessionId: 'cap-1',

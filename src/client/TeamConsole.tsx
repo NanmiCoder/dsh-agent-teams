@@ -13,6 +13,7 @@ import { TeamList, WorkspaceFilter, consoleWorkspaceLabel } from './TeamList.tsx
 import { IconPanelLeftOutline16, IconWarningOutline16 } from './icons.tsx'
 import { LEAD_ART } from './artwork.ts'
 import { startConsolePolling } from './team-console-state.ts'
+import theme from './ThemeTokens.module.css'
 import css from './TeamConsole.module.css'
 
 /** Sidebar list id and main-panel key; they must stay identical. */
@@ -113,7 +114,7 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
 
   return (
     <div
-      className={css.root}
+      className={`${css.root} ${theme.porcelainScope}`}
       data-agent-teams-console
       data-console-status={snapshot.status}
       data-console-active={active || undefined}
@@ -271,7 +272,7 @@ export function ConsoleReturnButton({ sessionId, navigation, state, openConsole,
   return (
     <button
       type="button"
-      className={css.returnButton}
+      className={`${css.returnButton} ${theme.porcelainScope}`}
       data-console-return
       title={t('console.returnHint')}
       onClick={() => {

@@ -9,6 +9,7 @@ import { currentSessionId } from './session-navigation.ts'
 import { getActivityMonitorTargetsSnapshot, getActivitySnapshotsSnapshot, getPublishedActivityRows, startActivityPolling, subscribeActivityMonitorTargets, subscribeActivitySnapshots, updateActivitySnapshots } from './activity-monitor.ts'
 import { createTeamDiscovery, type WorkspaceActivityState } from './workspace-state.ts'
 import { LEAD_ART } from './artwork.ts'
+import theme from './ThemeTokens.module.css'
 import css from './WorkspaceActivity.module.css'
 
 export const TEAM_TAB_KIND = 'agent-teams'
@@ -113,7 +114,7 @@ export function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirect
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-composer-card] [contenteditable="true"][role="textbox"], [data-composer-card] textarea')?.focus())
   }
   return (
-    <div className={css.root} data-agent-teams-workspace data-session-id={sessionId}>
+    <div className={`${css.root} ${theme.porcelainScope}`} data-agent-teams-workspace data-session-id={sessionId}>
       <div className={css.content}>
         <header className={css.heading}>
           <img src={LEAD_ART} alt="" aria-hidden />

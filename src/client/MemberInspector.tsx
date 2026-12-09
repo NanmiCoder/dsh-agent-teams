@@ -23,6 +23,8 @@ import {
   hasSwitchedMemberRoute,
   totalTokensOf,
 } from './team-running.ts'
+import { memberArtUrl } from './artwork.ts'
+import theme from './ThemeTokens.module.css'
 import css from './MemberInspector.module.css'
 
 async function postMemberAction(url: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -156,10 +158,13 @@ export function MemberInspector({
     }
   }
 
+  const artUrl = memberArtUrl(member.name, member.role)
+
   return (
-    <section className={css.inspector} data-member-inspector={member.name} aria-label={t('inspector.title')}>
+    <section className={`${css.inspector} ${theme.porcelainScope}`} data-member-inspector={member.name} aria-label={t('inspector.title')}>
       <header className={css.header}>
         <div className={css.identity}>
+          {artUrl !== null && <img className={css.avatar} src={artUrl} alt="" aria-hidden />}
           <span className={css.name}>{member.name}</span>
           {member.role !== '' && <span className={css.role}>{member.role}</span>}
         </div>

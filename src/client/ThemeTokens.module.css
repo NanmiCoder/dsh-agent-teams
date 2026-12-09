@@ -1,0 +1,149 @@
+/*
+ * Theme A — Porcelain Mist Glass (清透冰雾玻璃)
+ * Strictly scoped to `@nanmicoder/dsh-agent-teams` mount surfaces via `.porcelainScope`.
+ * Zero `:global(body)` overrides, zero `--dsw-*` redefinitions, zero hardcoded hex colors:
+ * every tint derives dynamically from DeepSeek Harness host `--dsw-alias-*` tokens so both
+ * Light mode (Porcelain Mist Daylight) and Dark mode (Deep Frost Slate) stay crisp and native.
+ */
+
+.porcelainScope {
+  /* Ice-mist ambient daylight canvas */
+  --at-canvas-bg:
+    radial-gradient(ellipse 82% 52% at 86% 4%, color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent) 0%, transparent 52%),
+    radial-gradient(ellipse 74% 48% at 10% 88%, color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, transparent) 0%, transparent 56%),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, var(--dsw-alias-bg-base)) 0%,
+      color-mix(in srgb, var(--dsw-alias-state-business-primary) 5%, var(--dsw-alias-bg-base)) 48%,
+      color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, var(--dsw-alias-bg-base)) 100%
+    );
+
+  /* Frosted porcelain glass tiers (no per-card backdrop-filter needed) */
+  --at-surface-card: color-mix(in srgb, var(--dsw-alias-bg-base) 82%, transparent);
+  --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-base) 92%, transparent);
+  --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-base) 62%, transparent);
+  --at-surface-recessed: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 5%,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 74%, var(--dsw-alias-bg-module-platform))
+  );
+  --at-surface-sticky: color-mix(in srgb, var(--dsw-alias-bg-base) 84%, transparent);
+  --at-surface-hero: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 94%, transparent) 0%,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, var(--dsw-alias-bg-base)) 100%
+  );
+
+  /* Specular glass rims & cobalt-tinted ambient diffusion */
+  --at-border-glass: color-mix(in srgb, var(--dsw-alias-label-primary-inverted) 92%, var(--dsw-alias-border-l2));
+  --at-border-subtle: color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, var(--dsw-alias-border-l2));
+  --at-border-focus: color-mix(in srgb, var(--dsw-alias-state-business-primary) 48%, transparent);
+  --at-specular-top: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary-inverted) 96%, transparent);
+
+  --at-shadow-card:
+    0 12px 30px -12px color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent),
+    0 2px 6px -1px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent),
+    var(--at-specular-top);
+  --at-shadow-sm:
+    0 6px 18px -8px color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, transparent),
+    0 1px 3px color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent),
+    var(--at-specular-top);
+  --at-shadow-hover:
+    0 16px 36px -12px color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent),
+    0 3px 8px -2px color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent),
+    var(--at-specular-top);
+  --at-shadow-hero:
+    0 14px 34px -12px color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent),
+    0 2px 8px -2px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent),
+    var(--at-specular-top);
+
+  /* Signature Royal Blue CTA & soft accent washes */
+  --at-accent-grad: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 78%, var(--dsw-alias-label-primary-inverted)) 0%,
+    var(--dsw-alias-state-business-primary) 100%
+  );
+  --at-accent-soft: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, var(--dsw-alias-bg-base));
+  --at-accent-soft-hover: color-mix(in srgb, var(--dsw-alias-state-business-primary) 17%, var(--dsw-alias-bg-base));
+  --at-accent-border: color-mix(in srgb, var(--dsw-alias-state-business-primary) 26%, transparent);
+  --at-accent-shadow: 0 8px 20px -6px color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent);
+
+  /* Soft tinted semantic pills */
+  --at-pill-running-bg: color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, var(--dsw-alias-bg-base));
+  --at-pill-running-border: color-mix(in srgb, var(--dsw-alias-state-business-primary) 26%, transparent);
+  --at-pill-success-bg: color-mix(in srgb, var(--dsw-alias-state-success-primary) 11%, var(--dsw-alias-bg-base));
+  --at-pill-success-border: color-mix(in srgb, var(--dsw-alias-state-success-primary) 28%, transparent);
+  --at-pill-warn-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, var(--dsw-alias-bg-base));
+  --at-pill-warn-border: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, transparent);
+  --at-pill-error-bg: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, var(--dsw-alias-bg-base));
+  --at-pill-error-border: color-mix(in srgb, var(--dsw-alias-state-error-primary) 28%, transparent);
+  --at-pill-muted-bg: color-mix(in srgb, var(--dsw-alias-label-tertiary) 10%, var(--dsw-alias-bg-base));
+  --at-pill-muted-border: color-mix(in srgb, var(--dsw-alias-label-tertiary) 20%, transparent);
+
+  /* Radii, typography & motion */
+  --at-radius-card: 18px;
+  --at-radius-md: 12px;
+  --at-radius-sm: 10px;
+  --at-radius-pill: 999px;
+  --at-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --at-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  font-variant-numeric: tabular-nums;
+}
+
+:global(body[data-ds-dark-theme]) .porcelainScope {
+  --at-canvas-bg:
+    radial-gradient(ellipse 80% 50% at 84% 4%, color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent) 0%, transparent 52%),
+    radial-gradient(ellipse 70% 45% at 12% 88%, color-mix(in srgb, var(--dsw-alias-state-business-primary) 9%, transparent) 0%, transparent 56%),
+    var(--dsw-alias-bg-base);
+
+  --at-surface-card: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
+  --at-surface-strong: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, var(--dsw-alias-bg-module-platform));
+  --at-surface-soft: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 82%, transparent);
+  --at-surface-recessed: color-mix(in srgb, var(--dsw-alias-bg-base) 76%, var(--dsw-alias-bg-module-platform));
+  --at-surface-sticky: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 86%, transparent);
+  --at-surface-hero: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--dsw-alias-bg-layer-1) 92%, transparent) 0%,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, var(--dsw-alias-bg-layer-1)) 100%
+  );
+
+  --at-border-glass: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, var(--dsw-alias-border-l2));
+  --at-border-subtle: var(--dsw-alias-border-l2);
+  --at-specular-top: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+
+  --at-shadow-card:
+    0 12px 30px -12px color-mix(in srgb, var(--dsw-alias-bg-mask-3) 44%, transparent),
+    0 2px 6px -1px color-mix(in srgb, var(--dsw-alias-bg-mask-3) 28%, transparent),
+    var(--at-specular-top);
+  --at-shadow-sm:
+    0 6px 18px -8px color-mix(in srgb, var(--dsw-alias-bg-mask-3) 34%, transparent),
+    var(--at-specular-top);
+  --at-shadow-hover:
+    0 16px 34px -10px color-mix(in srgb, var(--dsw-alias-bg-mask-3) 56%, transparent),
+    var(--at-specular-top);
+  --at-shadow-hero:
+    0 14px 34px -10px color-mix(in srgb, var(--dsw-alias-bg-mask-3) 50%, transparent),
+    var(--at-specular-top);
+
+  --at-accent-grad: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 86%, var(--dsw-alias-label-primary)) 0%,
+    var(--dsw-alias-state-business-primary) 100%
+  );
+  --at-accent-soft: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
+  --at-accent-soft-hover: color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
+  --at-accent-border: color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, transparent);
+  --at-accent-shadow: 0 8px 20px -6px color-mix(in srgb, var(--dsw-alias-state-business-primary) 36%, transparent);
+
+  --at-pill-running-bg: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
+  --at-pill-running-border: color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, transparent);
+  --at-pill-success-bg: color-mix(in srgb, var(--dsw-alias-state-success-primary) 16%, transparent);
+  --at-pill-success-border: color-mix(in srgb, var(--dsw-alias-state-success-primary) 32%, transparent);
+  --at-pill-warn-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 17%, transparent);
+  --at-pill-warn-border: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 34%, transparent);
+  --at-pill-error-bg: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent);
+  --at-pill-error-border: color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, transparent);
+  --at-pill-muted-bg: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);
+  --at-pill-muted-border: color-mix(in srgb, var(--dsw-alias-label-tertiary) 24%, transparent);
+}

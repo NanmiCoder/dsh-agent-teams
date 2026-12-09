@@ -61,7 +61,7 @@ import {
 import { RuntimeControls } from './RuntimeControls.tsx'
 import { MemberInspector } from './MemberInspector.tsx'
 import { CommunicationFeed } from './CommunicationFeed.tsx'
-import { isTeamPaused, stalledTaskState } from './team-running.ts'
+import { contextPressurePercent, formatTokenCount, isTeamPaused, stalledTaskState, totalTokensOf } from './team-running.ts'
 import { ACTION_ART, LEAD_ART, memberArtUrl } from './artwork.ts'
 import { OPEN_PANEL_EVENT } from './AgentTeamsCard.tsx'
 import { StagingPlanEditor } from './StagingPlanEditor.tsx'
@@ -83,6 +83,7 @@ import {
   type PanelLayout,
   type PanelResizeEdge,
 } from './panel-geometry.ts'
+import theme from './ThemeTokens.module.css'
 import css from './ActivityPanel.module.css'
 
 /** Grace before the panel collapses once no team remains. */
@@ -212,7 +213,7 @@ function CollapsedBadge({ count, busy, onClick, t }: {
   readonly t: AgentTeamsTranslate
 }) {
   return (
-    <button type="button" className={css.badge} data-agent-teams-collapsed data-busy={busy} onClick={onClick} aria-label={t('activity.badgeAria', { count })}>
+    <button type="button" className={`${css.badge} ${theme.porcelainScope}`} data-agent-teams-collapsed data-busy={busy} onClick={onClick} aria-label={t('activity.badgeAria', { count })}>
       <span className={css.badgeDot} data-busy={busy} aria-hidden />
       <span className={css.badgeCount}>{count}</span>
     </button>
@@ -401,15 +402,24 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusedTaskId = dependencyFocusTaskId(pinnedTaskId, keyboardTaskId, hoverTaskId ?? externalFocusTaskId)
-  const nodeWidth = workspace ? 164 : COMPACT_DAG_NODE_WIDTH
-  const nodeHeight = workspace ? 76 : COMPACT_DAG_NODE_HEIGHT
+  const nodeWidth = workspace ? 232 : COMPACT_DAG_NODE_WIDTH
+  const nodeHeight = workspace ? 106 : COMPACT_DAG_NODE_HEIGHT
   const layout = useMemo(() => compactDagLayout(tasks, workspace
-    ? { nodeWidth: 164, nodeHeight: 76, columnGap: 36, rowGap: 16 } : undefined), [tasks, workspace])
+    ? { nodeWidth: 232, nodeHeight: 106, columnGap: 108, rowGap: 18, centerColumns: true, curveOffset: 48 } : undefined), [tasks, workspace])
   const parallel = useMemo(() => usesParallelTaskGrid(tasks), [tasks])
   const related = useMemo(
     () => focusedTaskId === null ? null : relatedTaskIds(focusedTaskId, tasks),
     [focusedTaskId, tasks],
   )
+  const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks])
+  const memberByName = useMemo(() => new Map(members.map((member) => [member.name, member])), [members])
+  const hasDependentsSet = useMemo(() => {
+    const set = new Set<string>()
+    for (const task of tasks) {
+      for (const dep of task.dependencies) set.add(dep)
+    }
+    return set
+  }, [tasks])
   const scheduleHover = (id: string | null): void => {
     if (hoverTimer.current !== null) {
       clearTimeout(hoverTimer.current)
@@ -441,6 +451,10 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
     ?? tasks[0]!
   const detailTask = tasks.find((task) => task.id === focusedTaskId) ?? fallbackTask
   const detailModel = taskModelLabel(detailTask, members)
+  const detailMember = memberByName.get(detailTask.assignee)
+  const detailArt = detailTask.assignee === CAPTAIN_ASSIGNEE
+    ? LEAD_ART
+    : detailTask.assignee !== '' ? memberArtUrl(detailTask.assignee, detailMember?.role ?? '') : null
   const waitingOn = detailTask.dependencies.filter((dependency) => (
     tasks.find((task) => task.id === dependency)?.status !== 'completed'
   ))
@@ -448,30 +462,84 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
   return (
     <section className={css.dependencySection} aria-label={t('dependency.aria')} data-dependency-map>
       <header className={css.sectionHead}>
-        <button type="button" className={css.sectionToggleTitle} onClick={() => { setOpen((current) => !current) }} aria-expanded={open}>
-          <Chevron open={open} /><IconBranchOutline16 /> {t(parallel ? 'dependency.parallel' : 'dependency.title')}
-        </button>
-        <span className={css.sectionHint}>{pinnedTaskId === null
-          ? t(parallel ? 'dependency.hint.parallel' : workspace ? 'workspace.dependencies' : 'dependency.hint.chain')
-          : t('dependency.hint.pinned', { taskId: pinnedTaskId })}</span>
+        <div className={css.sectionHeadCopy}>
+          <button type="button" className={css.sectionToggleTitle} onClick={() => { setOpen((current) => !current) }} aria-expanded={open}>
+            <Chevron open={open} /><IconBranchOutline16 /> {t(parallel ? 'dependency.parallel' : 'dependency.title')}
+          </button>
+          <span className={css.sectionHint}>{pinnedTaskId === null
+            ? t(parallel ? 'dependency.hint.parallel' : workspace ? 'workspace.dependencies' : 'dependency.hint.chain')
+            : t('dependency.hint.pinned', { taskId: pinnedTaskId })}</span>
+        </div>
+        {workspace && (
+          <div className={css.dagHeadRight}>
+            <span className={css.dagLegendPill} data-tone="completed"><i />{t('dag.legend.done')}</span>
+            <span className={css.dagLegendPill} data-tone="running"><i />{t('dag.legend.running')}</span>
+            <span className={css.dagLegendPill} data-tone="waiting"><i />{t('dag.legend.waiting')}</span>
+            <button type="button" className={css.sectionCollapseBtn} onClick={() => { setOpen((current) => !current) }} aria-expanded={open}>
+              {t(open ? 'dag.collapse' : 'dag.expand')}
+            </button>
+          </div>
+        )}
       </header>
       {open && (
         <>
-          <div className={css.dagViewport}>
+          <div className={workspace ? `${css.dagViewport} ${css.dagStage}` : css.dagViewport}>
             <div
               className={css.dagCanvas}
               data-layout={parallel ? 'parallel' : 'dependency'}
               style={parallel ? undefined : { width: layout.width, height: layout.height }}
             >
               {!parallel && <svg className={css.dagEdges} width={layout.width} height={layout.height} aria-hidden>
+                {workspace && (
+                  <defs>
+                    <marker id="at-dag-arrow-running" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                      <path d="M1 1.5L7 4L1 6.5" fill="none" stroke="var(--dsw-alias-state-business-primary)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </marker>
+                    <marker id="at-dag-arrow-completed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                      <path d="M1 1.5L7 4L1 6.5" fill="none" stroke="var(--dsw-alias-state-success-primary)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </marker>
+                    <marker id="at-dag-arrow-waiting" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                      <path d="M1 1.5L7 4L1 6.5" fill="none" stroke="var(--dsw-alias-label-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </marker>
+                    <marker id="at-dag-arrow-paused" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                      <path d="M1 1.5L7 4L1 6.5" fill="none" stroke="var(--dsw-alias-state-warn-primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </marker>
+                  </defs>
+                )}
                 {layout.edges.map((edge) => {
                   const active = related !== null && related.has(edge.from) && related.has(edge.to)
-                  return <path key={`${edge.from}:${edge.to}`} d={edge.path} data-active={active} data-dimmed={related !== null && !active} />
+                  const srcTask = taskById.get(edge.from)
+                  const srcStalled = srcTask !== undefined && team !== undefined ? stalledTaskState(srcTask, team) : null
+                  const edgeState = discarded
+                    ? 'waiting'
+                    : srcStalled !== null
+                      ? 'paused'
+                      : srcTask?.status === 'completed'
+                        ? 'completed'
+                        : srcTask?.state === 'running'
+                          ? 'running'
+                          : 'waiting'
+                  return (
+                    <path
+                      key={`${edge.from}:${edge.to}`}
+                      d={edge.path}
+                      data-edge-state={edgeState}
+                      data-active={active}
+                      data-dimmed={related !== null && !active}
+                      markerEnd={workspace ? `url(#at-dag-arrow-${active ? 'running' : edgeState})` : undefined}
+                    />
+                  )
                 })}
               </svg>}
               {layout.nodes.map(({ task, x, y }) => {
                 const model = taskModelLabel(task, members)
+                const shortModel = compactModelLabel(model)
                 const stalled = team !== undefined ? stalledTaskState(task, team) : null
+                const tone = discarded ? 'cancelled' : taskTone(task.state, task.status)
+                const ownerMember = memberByName.get(task.assignee)
+                const ownerArt = task.assignee === CAPTAIN_ASSIGNEE
+                  ? LEAD_ART
+                  : task.assignee !== '' ? memberArtUrl(task.assignee, ownerMember?.role ?? '') : null
                 return (
                   <button
                     key={task.id}
@@ -481,11 +549,12 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
                       ? { height: nodeHeight }
                       : { left: x, top: y, width: nodeWidth, height: nodeHeight }}
                     data-task-id={task.id}
-                    data-state={discarded ? 'cancelled' : taskTone(task.state, task.status)}
+                    data-state={tone}
                     data-stalled={stalled ?? undefined}
                     data-verdict-stale={task.verdictStale === undefined ? undefined : 'true'}
                     data-task-model={model || undefined}
                     data-focused={related?.has(task.id) ?? false}
+                    data-selected={pinnedTaskId === task.id || undefined}
                     data-dimmed={related !== null && !related.has(task.id)}
                     aria-pressed={pinnedTaskId === task.id}
                     title={taskTitle(task, model)}
@@ -495,17 +564,50 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
                     onFocus={() => { setKeyboardTaskId(task.id) }}
                     onBlur={() => { setKeyboardTaskId(null) }}
                   >
-                    <span className={css.dagNodeHead}><span className={css.dagNodeDot} />{task.id}{workspace && <span className={css.dagOwner}>{task.assignee || t('task.assignee.unclaimed')}</span>}</span>
+                    {workspace && !parallel && task.dependencies.length > 0 && <span className={`${css.dagPort} ${css.dagPortLeft}`} aria-hidden />}
+                    {workspace && !parallel && hasDependentsSet.has(task.id) && <span className={`${css.dagPort} ${css.dagPortRight}`} aria-hidden />}
+                    <span className={css.dagNodeHead}>
+                      {!workspace && <span className={css.dagNodeDot} />}
+                      <span className={css.dagNodeId}>{task.id}</span>
+                      {workspace && !discarded && stalled !== null && (
+                        <span className={css.dagClaimedState} data-stalled-label={stalled}>
+                          {t(stalled === 'paused' ? 'stalled.paused' : stalled === 'halted' ? 'stalled.halted' : stalled === 'retrying' ? 'stalled.retrying' : 'stalled.error')}
+                        </span>
+                      )}
+                      {workspace && !discarded && stalled === null && task.state === 'claimed' && (
+                        <span className={css.dagClaimedState}>{t('task.status.claimed')}</span>
+                      )}
+                      {workspace && stalled === null && task.state === 'running' && (
+                        <span className={css.dagRunningState} aria-label={t('task.runningAria')}>
+                          <WorkGlyph active />
+                          <span>{t('dag.legend.running')}</span>
+                        </span>
+                      )}
+                      {workspace && (discarded || (stalled === null && task.state !== 'claimed' && task.state !== 'running')) && (
+                        <span className={css.dagStatusPill} data-state={tone}>
+                          {discarded ? t('task.status.notRun') : taskStatusLabel(task.status, t)}
+                        </span>
+                      )}
+                    </span>
                     <span className={css.dagNodeLabel}>
                       {workspace ? task.subject : compactTaskLabel(task.subject)}
                     </span>
-                    {!discarded && stalled !== null && (
+                    {workspace && (
+                      <span className={css.dagNodeFoot}>
+                        <span className={css.dagAssignee}>
+                          {ownerArt !== null && <img src={ownerArt} alt="" aria-hidden />}
+                          <span className={css.dagOwner}>{task.assignee || t('task.assignee.unclaimed')}</span>
+                        </span>
+                        {shortModel !== '' && <span className={css.dagModelMini} title={model}>{shortModel}</span>}
+                      </span>
+                    )}
+                    {!workspace && !discarded && stalled !== null && (
                       <span className={css.dagClaimedState} data-stalled-label={stalled}>
                         {t(stalled === 'paused' ? 'stalled.paused' : stalled === 'halted' ? 'stalled.halted' : stalled === 'retrying' ? 'stalled.retrying' : 'stalled.error')}
                       </span>
                     )}
-                    {!discarded && stalled === null && task.state === 'claimed' && <span className={css.dagClaimedState}>{t('task.status.claimed')}</span>}
-                    {stalled === null && task.state === 'running' && (
+                    {!workspace && !discarded && stalled === null && task.state === 'claimed' && <span className={css.dagClaimedState}>{t('task.status.claimed')}</span>}
+                    {!workspace && stalled === null && task.state === 'running' && (
                       <span className={css.dagRunningState} aria-label={t('task.runningAria')}>
                         <WorkGlyph active />
                       </span>
@@ -522,30 +624,38 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
               <span className={css.taskDetailBadge} data-state={discarded ? 'cancelled' : taskTone(detailTask.state, detailTask.status)}>
                 {discarded ? t('task.status.notRun') : taskStatusLabel(detailTask.status, t)}
               </span>
+              {workspace && detailTask.assignee !== '' && (
+                <span className={css.taskDetailOwner}>
+                  {detailArt !== null && <img src={detailArt} alt="" aria-hidden />}
+                  <span>{detailTask.assignee}</span>
+                </span>
+              )}
             </span>
-            <span className={css.taskDetailLine}>
-              {detailTask.assignee || t('task.assignee.unclaimed')} · {discarded
-                ? t('task.detail.notRun')
-                : detailTask.status === 'completed'
-                ? t('task.detail.completed')
-                : detailTask.status === 'cancelled'
-                  ? t('task.detail.cancelled')
-                : detailTask.status === 'failed'
-                  ? t('task.detail.failed')
-                : detailTask.dependencies.length === 0
-                ? t('task.detail.noPrerequisite')
-                : waitingOn.length === 0
-                  ? t('task.detail.ready')
-                  : t('task.detail.waitingOn', { tasks: formatTaskIds(waitingOn, t) })}
-            </span>
-            {detailModel !== '' && (
-              <span className={css.taskDetailModel} data-task-model={detailModel}>
-                {t('task.model', { model: detailModel })}
+            <span className={css.taskDetailFoot}>
+              <span className={css.taskDetailLine}>
+                {detailTask.assignee || t('task.assignee.unclaimed')} · {discarded
+                  ? t('task.detail.notRun')
+                  : detailTask.status === 'completed'
+                  ? t('task.detail.completed')
+                  : detailTask.status === 'cancelled'
+                    ? t('task.detail.cancelled')
+                  : detailTask.status === 'failed'
+                    ? t('task.detail.failed')
+                  : detailTask.dependencies.length === 0
+                  ? t('task.detail.noPrerequisite')
+                  : waitingOn.length === 0
+                    ? t('task.detail.ready')
+                    : t('task.detail.waitingOn', { tasks: formatTaskIds(waitingOn, t) })}
               </span>
-            )}
-            <span className={css.taskDetailMeta}>{dependents.length === 0
-              ? t('task.detail.noDownstream')
-              : t('task.detail.unlocks', { tasks: formatTaskIds(dependents.map((task) => task.id), t) })}</span>
+              {detailModel !== '' && (
+                <span className={css.taskDetailModel} data-task-model={detailModel}>
+                  {t('task.model', { model: detailModel })}
+                </span>
+              )}
+              <span className={css.taskDetailMeta}>{dependents.length === 0
+                ? t('task.detail.noDownstream')
+                : t('task.detail.unlocks', { tasks: formatTaskIds(dependents.map((task) => task.id), t) })}</span>
+            </span>
           </section>
         </>
       )}
@@ -572,8 +682,17 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [feedFocusTaskId, setFeedFocusTaskId] = useState<string | null>(null)
   const [inspectedMemberName, setInspectedMemberName] = useState<string | null>(null)
+  const teamSectionRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (inspectedMemberName === null) return
+    const target = teamSectionRef.current?.querySelector<HTMLElement>('[data-member-inspector]')
+    if (typeof target?.scrollIntoView === 'function') {
+      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [inspectedMemberName])
   const selectedAssignee = team.tasks.find(task => task.id === selectedTaskId)?.assignee
-  const [membersOpen, setMembersOpen] = useState(workspace)
+  const [membersMode, setMembersMode] = useState<'all' | 'running' | 'none'>(workspace ? 'all' : 'running')
+  const membersOpen = membersMode === 'all'
   const [stopOpen, setStopOpen] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [stopError, setStopError] = useState('')
@@ -624,118 +743,162 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
       setStopping(false)
     }
   }
-  return (
-    <>
-      <section className={css.team} data-team-id={team.teamId} data-workspace-team={workspace || undefined}>
-        <header className={css.teamHead}>
-          <span className={css.teamName} title={team.name}>{team.name}</span>
-          {historic && <span className={css.historicPill}>{t(discarded ? 'team.discarded' : 'team.ended')}</span>}
-          {stopped && <span className={css.historicPill}>{t('team.stopped')}</span>}
-          {paused && <span className={css.historicPill}>{t('runtime.status.paused')}</span>}
-          <span className={css.teamStats}>
-            <span data-stat="members">{t('team.stats.members', { count: team.members.length })}</span>
-            <span data-stat="tasks">{t('team.stats.completed', { completed: completedCount, total: team.tasks.length })}</span>
-            <span data-stat="messages">{t('team.stats.messages', { count: team.messageCount })}</span>
-          </span>
-          {canStop && (
-            <button
-              type="button"
-              className={css.teamStopButton}
-              aria-label={t('team.stop')}
-              title={t('team.stop')}
-              onClick={() => { setStopError(''); setStopOpen(true) }}
-            >
-              <IconStopFill16 />
-            </button>
-          )}
-        </header>
+  // Aggregate live member telemetry for the Hero KPI tiles (honest real values only).
+  let aggInput = 0
+  let aggOutput = 0
+  let aggCache = 0
+  let aggTokens = 0
+  for (const member of team.members) {
+    const usage = member.telemetry?.tokenUsage
+    if (usage !== undefined) {
+      aggInput += usage.uncachedInputTokens ?? 0
+      aggOutput += usage.outputTokens ?? 0
+      aggCache += usage.cacheReadTokens ?? 0
+      aggTokens += totalTokensOf(member.telemetry)
+    }
+  }
+  const cacheDenom = aggInput + aggCache
+  const cacheHitPct = cacheDenom > 0 ? Math.round((aggCache / cacheDenom) * 1000) / 10 : null
+  const progressPct = team.tasks.length === 0 ? 0 : Math.round((completedCount / team.tasks.length) * 100)
+  const runningTaskCount = discarded ? 0 : team.tasks.filter((task) => task.state === 'running').length
+  const waitingTaskCount = discarded ? 0 : team.tasks.filter((task) => task.state === 'blocked' || task.state === 'open').length
+  const idleMemberCount = Math.max(0, team.members.length - busyCount)
+  const captainSummaryText = discarded
+    ? t('captain.summary.discarded', { tasks: team.tasks.length, members: team.members.length })
+    : captainBusy
+      ? t('captain.summary.withTakeover', { tasks: assignedCount, captainTasks: captainTaskIds })
+    : team.phase === 'staged'
+      ? t(team.planReviewState === 'awaiting_feedback'
+        ? 'captain.summary.awaitingFeedback'
+        : 'captain.summary.staged', { tasks: team.tasks.length, members: team.members.length })
+      : t('captain.summary', { tasks: assignedCount, members: team.members.length })
+  const captainStateText = discarded
+    ? t('captain.state.discarded')
+    : paused
+      ? t('runtime.status.paused')
+    : captainBusy
+      ? t('captain.state.takeover', { tasks: captainTaskIds })
+    : team.phase === 'staged'
+      ? t(team.planReviewState === 'awaiting_feedback'
+        ? 'captain.state.awaitingFeedback'
+        : 'captain.state.staged')
+    : busyCount > 0
+      ? t('captain.state.working', { count: busyCount })
+      : t(allCompleted
+        ? 'captain.state.collected'
+        : allSettled
+          ? 'captain.state.settled'
+          : 'captain.state.waiting')
+  const heroTone = discarded || stopped
+    ? 'halted'
+    : historic
+      ? 'history'
+      : paused
+        ? 'paused'
+        : team.phase === 'staged'
+          ? 'staged'
+          : allCompleted
+            ? 'completed'
+            : 'running'
+  const heroStatusText = historic
+    ? t(discarded ? 'team.discarded' : 'team.ended')
+    : stopped
+      ? t('team.stopped')
+      : paused
+        ? t('runtime.status.paused')
+        : team.phase === 'staged'
+          ? t('dock.staged')
+          : allCompleted
+            ? t('captain.state.collected')
+            : t('dock.running')
 
-        {team.phase === 'running' && !historic && !readOnly && (
-          <RuntimeControls team={team} remote={remote} onRefresh={onRefresh} t={t} />
-        )}
+  const orderedMembers = orderDelegationMembers(team.members, team.tasks)
+  const runningMembers = orderedMembers.filter((member) => (
+    member.activity === 'working' || member.status === 'working'
+    || team.tasks.some((task) => task.assignee === member.name
+      && (task.status === 'pending' || task.status === 'claimed' || task.status === 'in_progress'))
+  ))
+  const finishedMemberCount = orderedMembers.length - runningMembers.length
+  // Issue #192: legacy floater starts in 'running' mode (hiding finished rows);
+  // clicking toggle always produces a visible fold/unfold transition even when
+  // all members are currently active (folding to 'none' so "收起" always responds).
+  const visibleMembers = membersMode === 'all'
+    ? orderedMembers
+    : membersMode === 'running'
+      ? runningMembers
+      : []
+  const hiddenFinishedCount = membersMode === 'running' ? finishedMemberCount : 0
+  const expandLabel = membersOpen
+    ? t('members.collapse')
+    : hiddenFinishedCount > 0
+      ? t('members.expandFinished', { count: hiddenFinishedCount })
+      : t('members.expand')
+  const toggleMembers = (): void => {
+    setMembersMode((current) => {
+      if (current === 'all') {
+        return finishedMemberCount > 0 && runningMembers.length > 0 ? 'running' : 'none'
+      }
+      return 'all'
+    })
+  }
 
-        {team.phase === 'staged' && !historic && !readOnly && modelDirectory !== undefined && onContinuePlanning !== undefined && onDiscarded !== undefined && (
-          <StagingPlanEditor
-            team={team}
-            modelDirectory={modelDirectory}
-            onContinuePlanning={onContinuePlanning}
-            onDiscarded={onDiscarded}
-            t={t}
-          />
-        )}
-
-      <section className={css.delegationSection} aria-label={t('delegation.aria')} data-delegation-map>
-        <div className={css.captainNode}>
-          <span className={css.captainAvatar}>
-            <img className={css.leadAvatar} src={LEAD_ART} alt="" aria-hidden />
-          </span>
-          <span className={css.captainInfo}>
-            <span className={css.captainLine}>
-              <span className={css.captainName}>{t('captain.name')}</span>
-              <span className={css.captainRole}>{t('captain.role')}</span>
+  const delegationBlock = (
+    <section className={css.delegationSection} aria-label={t('delegation.aria')} data-delegation-map>
+      {!workspace && (
+        <>
+          <div className={css.captainNode}>
+            <span className={css.captainAvatar}>
+              <img className={css.leadAvatar} src={LEAD_ART} alt="" aria-hidden />
             </span>
-            <span className={css.captainSummary}>{discarded
-              ? t('captain.summary.discarded', { tasks: team.tasks.length, members: team.members.length })
-              : captainBusy
-                ? t('captain.summary.withTakeover', { tasks: assignedCount, captainTasks: captainTaskIds })
-              : team.phase === 'staged'
-                ? t(team.planReviewState === 'awaiting_feedback'
-                  ? 'captain.summary.awaitingFeedback'
-                  : 'captain.summary.staged', { tasks: team.tasks.length, members: team.members.length })
-                : t('captain.summary', { tasks: assignedCount, members: team.members.length })}</span>
-          </span>
-          <span className={css.captainState} data-busy={!paused && !stopped && (captainBusy || busyCount > 0)}>
-            <WorkGlyph active={!paused && !stopped && (captainBusy || busyCount > 0)} />
-            {discarded
-              ? t('captain.state.discarded')
-              : paused
-                ? t('runtime.status.paused')
-              : captainBusy
-                ? t('captain.state.takeover', { tasks: captainTaskIds })
-              : team.phase === 'staged'
-                ? t(team.planReviewState === 'awaiting_feedback'
-                  ? 'captain.state.awaitingFeedback'
-                  : 'captain.state.staged')
-              : busyCount > 0
-                ? t('captain.state.working', { count: busyCount })
-                : t(allCompleted
-                  ? 'captain.state.collected'
-                  : allSettled
-                    ? 'captain.state.settled'
-                    : 'captain.state.waiting')}
-          </span>
-        </div>
+            <span className={css.captainInfo}>
+              <span className={css.captainLine}>
+                <span className={css.captainName}>{t('captain.name')}</span>
+                <span className={css.captainRole}>{t('captain.role')}</span>
+              </span>
+              <span className={css.captainSummary}>{captainSummaryText}</span>
+            </span>
+            <span className={css.captainState} data-busy={!paused && !stopped && (captainBusy || busyCount > 0)}>
+              <WorkGlyph active={!paused && !stopped && (captainBusy || busyCount > 0)} />
+              {captainStateText}
+            </span>
+          </div>
+          <ProgressOverview team={team} t={t} discarded={discarded} />
+        </>
+      )}
 
-        <ProgressOverview team={team} t={t} discarded={discarded} />
+      <button type="button" className={css.membersToggle} onClick={toggleMembers} aria-expanded={membersOpen} data-members-toggle>
+        <span className={css.membersToggleLeft}>
+          <Chevron open={membersOpen} />
+          <strong>{t('members.toggle', { count: team.members.length })}</strong>
+          {workspace && <span className={css.membersCaptainChip}>{t('captain.name')} · {captainStateText}</span>}
+        </span>
+        <span className={css.membersToggleAction}>{expandLabel}</span>
+      </button>
 
-        {(() => {
-          const orderedMembers = orderDelegationMembers(team.members, team.tasks)
-          const runningMembers = orderedMembers.filter((member) => (
-            member.activity === 'working' || member.status === 'working'
-            || team.tasks.some((task) => task.assignee === member.name
-              && (task.status === 'pending' || task.status === 'claimed' || task.status === 'in_progress'))
-          ))
-          const visibleMembers = membersOpen ? orderedMembers : runningMembers
-          const hiddenFinishedCount = orderedMembers.length - visibleMembers.length
-          const expandLabel = membersOpen
-            ? t('members.collapse')
-            : hiddenFinishedCount > 0
-              ? t('members.expandFinished', { count: hiddenFinishedCount })
-              : t('members.expand')
-          return (
-            <>
-              <button type="button" className={css.membersToggle} onClick={() => { setMembersOpen((current) => !current) }} aria-expanded={membersOpen} data-members-toggle>
-                <span><Chevron open={membersOpen} />{t('members.toggle', { count: team.members.length })}</span>
-                <span>{expandLabel}</span>
-              </button>
-
-              {(membersOpen || visibleMembers.length > 0) && <div className={css.delegationTree}>
-                {team.members.length === 0 && <span className={css.emptyHint}>{t('members.empty')}</span>}
-                {visibleMembers.map((member) => {
-                  const owned = team.tasks.filter((task) => task.assignee === member.name)
-                  const memberModel = memberRouteLabel(member)
-                  return (
-              <div key={member.id || member.name} className={css.memberBlock} data-activity={member.activity} data-selected-member={workspace && selectedAssignee === member.name || undefined}>
+      {(membersOpen || visibleMembers.length > 0) && (
+        <div className={css.delegationTree}>
+          {team.members.length === 0 && <span className={css.emptyHint}>{t('members.empty')}</span>}
+          {visibleMembers.map((member) => {
+            const owned = team.tasks.filter((task) => task.assignee === member.name)
+            const memberModel = memberRouteLabel(member)
+            const pressurePct = contextPressurePercent(member.telemetry)
+            const taskPct = member.total > 0 ? Math.round((member.done / member.total) * 100) : 0
+            const barPct = pressurePct ?? (member.activity === 'working' && taskPct === 0 ? 42 : taskPct)
+            const barTone = pressurePct !== undefined && pressurePct >= 80
+              ? 'error'
+              : member.total > 0 && member.done === member.total
+                ? 'success'
+                : paused
+                  ? 'warn'
+                  : 'running'
+            return (
+              <div
+                key={member.id || member.name}
+                className={css.memberBlock}
+                data-activity={member.activity}
+                data-selected-member={workspace && selectedAssignee === member.name || undefined}
+                data-inspected={inspectedMemberName === member.name || undefined}
+              >
                 <span className={css.memberBranch} aria-hidden><span /></span>
                 <button
                   type="button"
@@ -798,16 +961,20 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                   </span>
                   <span className={css.memberCount}>{member.done}/{member.total}</span>
                 </button>
+                {workspace && (
+                  <div className={css.memberProgressTrack} aria-hidden>
+                    <span className={css.memberProgressFill} data-tone={barTone} style={{ width: `${Math.min(100, Math.max(0, barPct))}%` }} />
+                  </div>
+                )}
                 <div className={css.assignmentLine}>
                   <button
                     type="button"
-                    className={css.assignmentLabel}
+                    className={`${css.assignmentLabel} ${css.inspectToggleBtn}`}
                     data-member-inspect-toggle={member.name}
                     aria-pressed={inspectedMemberName === member.name}
                     onClick={() => {
                       setInspectedMemberName((current) => current === member.name ? null : member.name)
                     }}
-                    style={{ cursor: 'pointer', border: 'none', background: 'transparent', padding: 0, textDecoration: 'underline' }}
                   >
                     {t('inspector.title')}
                   </button>
@@ -832,47 +999,220 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                         })}
                   </span>
                 </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+
+  return (
+    <>
+      <section ref={teamSectionRef} className={`${css.team} ${theme.porcelainScope}`} data-team-id={team.teamId} data-workspace-team={workspace || undefined}>
+        {workspace ? (
+          <header className={css.heroCard}>
+            <div className={css.heroTop}>
+              <div className={css.heroIdentity}>
+                <span className={css.heroMascot}>
+                  <img className={css.leadAvatar} src={LEAD_ART} alt="" aria-hidden />
+                </span>
+                <div className={css.heroCopy}>
+                  <div className={css.heroTitleRow}>
+                    <span className={css.teamName} title={team.name}>{team.name}</span>
+                    <span className={css.heroStatusPill} data-tone={heroTone}>
+                      <i aria-hidden />
+                      {heroStatusText}
+                    </span>
                   </div>
-                )
-              })}
-                </div>}
-            </>
-          )
-        })()}
-      </section>
+                  <span className={css.captainSummary}>{captainSummaryText}</span>
+                </div>
+              </div>
+              <div className={css.heroControls}>
+                {team.phase === 'running' && !historic && !readOnly && (
+                  <RuntimeControls team={team} remote={remote} onRefresh={onRefresh} embedded t={t} />
+                )}
+                {canStop && (
+                  <button
+                    type="button"
+                    className={css.teamStopButton}
+                    aria-label={t('team.stop')}
+                    title={t('team.stop')}
+                    onClick={() => { setStopError(''); setStopOpen(true) }}
+                  >
+                    <IconStopFill16 />
+                  </button>
+                )}
+              </div>
+            </div>
 
-      <DependencyMap
-        tasks={team.tasks}
-        members={team.members}
-        team={team}
-        t={t}
-        discarded={discarded}
-        workspace={workspace}
-        externalFocusTaskId={feedFocusTaskId}
-        onSelectTask={setSelectedTaskId}
-      />
+            <div className={css.heroKpiGrid}>
+              <div className={css.kpiTile}>
+                <div className={css.kpiBody}>
+                  <span className={css.kpiLabel}>
+                    <span className={css.kpiDot} data-tone="success" aria-hidden />
+                    {t('hero.kpi.progress')}
+                  </span>
+                  <strong className={css.kpiValue}>{completedCount}/{team.tasks.length}</strong>
+                  <span className={css.kpiSub}>
+                    {t('progress.running', { count: runningTaskCount }).replace(/^■\s*/u, '')}
+                    {' · '}
+                    {t('progress.blocked', { count: waitingTaskCount }).replace(/^■\s*/u, '')}
+                  </span>
+                </div>
+                <div className={css.kpiRing} aria-hidden>
+                  <svg viewBox="0 0 44 44">
+                    <circle className={css.kpiRingTrack} cx="22" cy="22" r="18" />
+                    <circle
+                      className={css.kpiRingFill}
+                      data-done={allCompleted || undefined}
+                      cx="22"
+                      cy="22"
+                      r="18"
+                      pathLength="100"
+                      strokeDasharray={`${progressPct} 100`}
+                    />
+                  </svg>
+                  <span>{progressPct}%</span>
+                </div>
+              </div>
 
-      {inspectedMember !== undefined && (
-        <MemberInspector
-          team={team}
-          member={inspectedMember}
-          readOnly={readOnly}
-          historic={historic}
-          onClose={() => { setInspectedMemberName(null) }}
-          onNavigate={onNavigate}
-          onOpenSidePane={onOpenSidePane}
-          onRefresh={onRefresh}
-          t={t}
-        />
-      )}
-      {workspace && (team.messages?.length ?? 0) > 0 && (
-        <CommunicationFeed
-          messages={team.messages!}
-          onFocusTask={setFeedFocusTaskId}
-          t={t}
-        />
-      )}
-      {workspace && <WorkspaceSummary team={team} t={t} discarded={discarded} />}
+              <div className={css.kpiTile}>
+                <div className={css.kpiBody}>
+                  <span className={css.kpiLabel}>
+                    <span className={css.kpiDot} data-tone="running" aria-hidden />
+                    {t('hero.kpi.members')}
+                  </span>
+                  <strong className={css.kpiValue}>{busyCount}/{team.members.length}</strong>
+                  <span className={css.kpiSub}>{t('hero.kpi.memberSub', { active: busyCount, idle: idleMemberCount })}</span>
+                </div>
+              </div>
+
+              <div className={css.kpiTile}>
+                <div className={css.kpiBody}>
+                  <span className={css.kpiLabel}>
+                    <span className={css.kpiDot} data-tone="indigo" aria-hidden />
+                    {aggTokens > 0 ? t('hero.kpi.tokens') : t('hero.kpi.messages')}
+                  </span>
+                  <strong className={css.kpiValue}>{aggTokens > 0 ? formatTokenCount(aggTokens) : team.messageCount}</strong>
+                  <span className={css.kpiSub}>
+                    {aggTokens > 0
+                      ? t('hero.kpi.tokenSub', { in: formatTokenCount(aggInput), out: formatTokenCount(aggOutput) })
+                      : t('hero.kpi.messageSub')}
+                  </span>
+                </div>
+              </div>
+
+              <div className={css.kpiTile}>
+                <div className={css.kpiBody}>
+                  <span className={css.kpiLabel}>
+                    <span className={css.kpiDot} data-tone="sky" aria-hidden />
+                    {cacheHitPct !== null ? t('hero.kpi.cache') : t('hero.kpi.dispatch')}
+                  </span>
+                  <strong className={css.kpiValue}>{cacheHitPct !== null ? `${cacheHitPct}%` : assignedCount}</strong>
+                  <span className={css.kpiSub} data-ok={cacheHitPct !== null || undefined}>
+                    {cacheHitPct !== null
+                      ? t('hero.kpi.cacheSub', { cache: formatTokenCount(aggCache) })
+                      : t('hero.kpi.dispatchSub', { assigned: assignedCount, total: team.tasks.length })}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <ProgressOverview team={team} t={t} discarded={discarded} />
+          </header>
+        ) : (
+          <>
+            <header className={css.teamHead}>
+              <span className={css.teamName} title={team.name}>{team.name}</span>
+              {historic && <span className={css.historicPill}>{t(discarded ? 'team.discarded' : 'team.ended')}</span>}
+              {stopped && <span className={css.historicPill}>{t('team.stopped')}</span>}
+              {paused && <span className={css.historicPill}>{t('runtime.status.paused')}</span>}
+              <span className={css.teamStats}>
+                <span data-stat="members">{t('team.stats.members', { count: team.members.length })}</span>
+                <span data-stat="tasks">{t('team.stats.completed', { completed: completedCount, total: team.tasks.length })}</span>
+                <span data-stat="messages">{t('team.stats.messages', { count: team.messageCount })}</span>
+              </span>
+              {canStop && (
+                <button
+                  type="button"
+                  className={css.teamStopButton}
+                  aria-label={t('team.stop')}
+                  title={t('team.stop')}
+                  onClick={() => { setStopError(''); setStopOpen(true) }}
+                >
+                  <IconStopFill16 />
+                </button>
+              )}
+            </header>
+
+            {team.phase === 'running' && !historic && !readOnly && (
+              <RuntimeControls team={team} remote={remote} onRefresh={onRefresh} t={t} />
+            )}
+          </>
+        )}
+
+        {team.phase === 'staged' && !historic && !readOnly && modelDirectory !== undefined && onContinuePlanning !== undefined && onDiscarded !== undefined && (
+          <StagingPlanEditor
+            team={team}
+            modelDirectory={modelDirectory}
+            onContinuePlanning={onContinuePlanning}
+            onDiscarded={onDiscarded}
+            t={t}
+          />
+        )}
+
+        {workspace ? (
+          <>
+            <DependencyMap
+              tasks={team.tasks}
+              members={team.members}
+              team={team}
+              t={t}
+              discarded={discarded}
+              workspace={workspace}
+              externalFocusTaskId={feedFocusTaskId}
+              onSelectTask={setSelectedTaskId}
+            />
+            {delegationBlock}
+          </>
+        ) : (
+          <>
+            {delegationBlock}
+            <DependencyMap
+              tasks={team.tasks}
+              members={team.members}
+              team={team}
+              t={t}
+              discarded={discarded}
+              workspace={workspace}
+              externalFocusTaskId={feedFocusTaskId}
+              onSelectTask={setSelectedTaskId}
+            />
+          </>
+        )}
+
+        {inspectedMember !== undefined && (
+          <MemberInspector
+            team={team}
+            member={inspectedMember}
+            readOnly={readOnly}
+            historic={historic}
+            onClose={() => { setInspectedMemberName(null) }}
+            onNavigate={onNavigate}
+            onOpenSidePane={onOpenSidePane}
+            onRefresh={onRefresh}
+            t={t}
+          />
+        )}
+        {workspace && (team.messages?.length ?? 0) > 0 && (
+          <CommunicationFeed
+            messages={team.messages!}
+            onFocusTask={setFeedFocusTaskId}
+            t={t}
+          />
+        )}
+        {workspace && <WorkspaceSummary team={team} t={t} discarded={discarded} />}
       </section>
       <Modal
         open={stopOpen}
@@ -881,7 +1221,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
         closeLabel={t('plan.cancel')}
         description={t('team.stopDescription', { tasks: unfinishedCount, members: busyCount })}
         footer={(
-          <span className={css.stopModalActions}>
+          <span className={`${css.stopModalActions} ${theme.porcelainScope}`}>
             <button type="button" disabled={stopping} onClick={() => { setStopOpen(false) }}>{t('team.stopCancel')}</button>
             <button type="button" data-danger disabled={stopping} onClick={() => { void stopTeam() }}>
               <IconStopFill16 />
@@ -890,7 +1230,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
           </span>
         )}
       >
-        {stopError !== '' && <p className={css.stopModalError} role="alert"><IconWarningOutline16 />{stopError}</p>}
+        {stopError !== '' && <p className={`${css.stopModalError} ${theme.porcelainScope}`} role="alert"><IconWarningOutline16 />{stopError}</p>}
       </Modal>
     </>
   )
@@ -1345,7 +1685,7 @@ export function ActivityPanel({ sessionsList, modelDirectories, openMember, t, c
       {expanded && (
         <aside
           ref={panelRef}
-          className={css.panel}
+          className={`${css.panel} ${theme.porcelainScope}`}
           style={panelStyle}
           data-agent-teams-activity
           data-panel-mode={geometry.mode}

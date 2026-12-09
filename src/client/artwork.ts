@@ -18,7 +18,7 @@ const ROLE_ART: ReadonlyArray<readonly [RegExp, string]> = [
   [/engineer|dev\b|server|backend|\bapi\b|runtime|watcher|contract|工程|后端|服务|接口|开发|代码|编程/, 'member-engineer-v2.png'],
   [/design|\bui\b|\bux\b|front|theme|accessib|设计|前端|主题|无障碍/, 'member-designer-v2.png'],
   [/secur|audit|risk|threat|review|安全|审计|审查|风险/, 'member-security-v2.png'],
-  [/docs|writer|product|spec|撰写|文案|写作|文档|规范/, 'member-docs-v2.png'],
+  [/docs|writer|product|spec|report|summar|撰写|文案|写作|文档|规范|汇报|总结|汇总/, 'member-docs-v2.png'],
   [/release|\bbuild\b|deploy|\bops\b|\bci\b|ship|coordin|发布|构建|部署|运维|协调/, 'member-operator-v2.png'],
 ]
 

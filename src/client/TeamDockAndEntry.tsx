@@ -23,6 +23,7 @@ import { RuntimeControls } from './RuntimeControls.tsx'
 import type { TeamConsoleStore } from './team-console-state.ts'
 import type { AgentTeamsTranslate } from './locales.ts'
 import { effectiveControlStatus, isTeamPaused, isTeamRunning } from './team-running.ts'
+import theme from './ThemeTokens.module.css'
 import css from './TeamDockAndEntry.module.css'
 
 export const COST_NOTICE_STORAGE_KEY = 'dsh-agent-teams:cost-notice-v1'
@@ -53,7 +54,7 @@ function openTeamSurface(team: ActivityTeam): void {
   }))
 }
 
-/** Compact above-composer control dock for active/staged/paused teams. */
+/** Compact above-composer control dock for active/paused/partial running teams. */
 export function TeamInputDock({
   sessionId,
   remote,
@@ -65,49 +66,46 @@ export function TeamInputDock({
 }) {
   const snapshots = useSyncExternalStore(subscribeActivitySnapshots, getActivitySnapshotsSnapshot, getActivitySnapshotsSnapshot)
   const team = snapshots.teams.find((candidate) => candidate.captainSessionId === sessionId)
-  if (team === undefined) return null
+  if (team === undefined || team.phase !== 'running' || team.halted === true) return null
+
+  const status = effectiveControlStatus(team)
+  const allTasksTerminal = team.tasks.length > 0 && team.tasks.every((task) => (
+    task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled'
+  ))
+  if (allTasksTerminal && status === 'running') return null
 
   const completed = team.tasks.filter((task) => task.status === 'completed').length
   const total = team.tasks.length
-  const status = effectiveControlStatus(team)
-  const tone = team.phase === 'staged'
-    ? 'staged'
-    : team.halted === true
-      ? 'halted'
-      : status === 'paused' || status === 'pausing'
-        ? 'paused'
-        : status === 'partial'
-          ? 'partial'
-          : 'running'
-  const pillKey = tone === 'staged'
-    ? 'dock.staged'
-    : tone === 'halted'
-      ? 'dock.halted'
-      : tone === 'paused'
-        ? 'dock.paused'
-        : tone === 'partial'
-          ? 'dock.partial'
-          : 'dock.running'
+  const tone = status === 'paused' || status === 'pausing'
+    ? 'paused'
+    : status === 'partial'
+      ? 'partial'
+      : 'running'
+  const pillKey = tone === 'paused'
+    ? 'dock.paused'
+    : tone === 'partial'
+      ? 'dock.partial'
+      : 'dock.running'
 
   return (
-    <div className={css.dock} data-agent-teams-input-dock data-team-id={team.teamId} data-tone={tone}>
+    <div className={`${css.dock} ${theme.porcelainScope}`} data-agent-teams-input-dock data-team-id={team.teamId} data-tone={tone}>
       <div className={css.dockHead}>
         <div className={css.dockInfo}>
           <span className={css.dockTitle} title={team.name}>{team.name}</span>
           <span className={css.dockPill} data-tone={tone}>{t(pillKey)}</span>
           <span className={css.dockMeta}>{completed}/{total}</span>
         </div>
-        <button
-          type="button"
-          className={css.dockBtn}
-          onClick={() => { openTeamSurface(team) }}
-        >
-          {team.phase === 'staged' ? t('dock.reviewPlan') : t('dock.openPanel')}
-        </button>
+        <div className={css.dockControls}>
+          <RuntimeControls team={team} remote={remote} compact t={t} />
+          <button
+            type="button"
+            className={css.dockBtn}
+            onClick={() => { openTeamSurface(team) }}
+          >
+            {t('dock.openPanel')}
+          </button>
+        </div>
       </div>
-      {team.phase === 'running' && (
-        <RuntimeControls team={team} remote={remote} compact t={t} />
-      )}
     </div>
   )
 }
@@ -184,18 +182,19 @@ export function AgentTeamsComposerToggle({ t }: { readonly t: AgentTeamsTranslat
         title={t('entry.costTitle')}
         closeLabel={t('entry.costCancel')}
         description={t('entry.costBody')}
+        className={theme.porcelainScope}
         footer={(
-          <span className={css.costActions}>
+          <span className={`${css.costActions} ${theme.porcelainScope}`}>
             <button type="button" className={css.dockBtn} onClick={() => { setCostOpen(false) }}>
               {t('entry.costCancel')}
             </button>
-            <button type="button" className={css.dockBtn} data-agent-teams-cost-confirm onClick={handleConfirm}>
+            <button type="button" className={`${css.dockBtn} ${css.dockBtnPrimary}`} data-agent-teams-cost-confirm onClick={handleConfirm}>
               {t('entry.costConfirm')}
             </button>
           </span>
         )}
       >
-        <label className={css.costCheck}>
+        <label className={`${css.costCheck} ${theme.porcelainScope}`}>
           <input
             type="checkbox"
             checked={dontRemind}
@@ -237,7 +236,7 @@ export function SessionPanelTeamSection({
   if (teams.length === 0) return null
 
   return (
-    <div data-agent-teams-session-panel>
+    <div className={theme.porcelainScope} data-agent-teams-session-panel>
       {teams.map((team) => {
         const done = team.tasks.filter((task) => task.status === 'completed').length
         const tone = team.phase === 'staged'

@@ -10,8 +10,8 @@ const hook = registerHooks({
   resolve(specifier, context, next) {
     let source
     if (specifier.endsWith('.module.css')) source = 'export default new Proxy({}, { get: (_, key) => key })'
+    if (specifier === '@deepseek-ai/dsh-client-ui-primitives') source = 'export const Modal = () => null'
     if (context.parentURL?.endsWith('/client/ActivityPanel.js')) {
-      if (specifier === '@deepseek-ai/dsh-client-ui-primitives') source = 'export const Modal = () => null'
       if (specifier === './AgentTeamsCard.js') source = 'export const OPEN_PANEL_EVENT = "test-open"'
       if (specifier === './StagingPlanEditor.js') {
         source = `import React from ${JSON.stringify(reactUrl)}; export const StagingPlanEditor = () => React.createElement("div", { "data-staging-editor-stub": "true" }, "staging-stub")`

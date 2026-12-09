@@ -13,6 +13,9 @@ function teamStatusLabel(row: ConsoleTeamRow, t: AgentTeamsTranslate): string {
   if (row.historic) return t('console.history')
   if (row.team.halted === true) return t('console.halted')
   if (row.team.phase === 'staged') return t('console.planning')
+  const rc = row.team.runtimeControl?.status
+  if (rc === 'paused' || rc === 'pausing') return t('console.paused')
+  if (rc === 'partial') return t('console.partial')
   return t('console.running')
 }
 
@@ -20,6 +23,8 @@ function statusTone(row: ConsoleTeamRow): 'history' | 'halted' | 'planning' | 'r
   if (row.historic) return 'history'
   if (row.team.halted === true) return 'halted'
   if (row.team.phase === 'staged') return 'planning'
+  const rc = row.team.runtimeControl?.status
+  if (rc === 'paused' || rc === 'pausing' || rc === 'partial') return 'halted'
   return 'running'
 }
 

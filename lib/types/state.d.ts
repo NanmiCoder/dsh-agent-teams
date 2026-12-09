@@ -12,12 +12,46 @@
  * `fs` service offers no directory deletion.
  * @module dsh-agent-teams/state
  */
-import { type TaskStatus, type TeamMessage, type TeamState, type TeamTask } from './types.ts';
+import { type TaskStatus, type TeamMessage, type TeamRuntimeControl, type TeamState, type TeamTask } from './types.ts';
 import { type LeadIdentity } from './lineage.ts';
 export { amendTaskContract, buildCoverageMatrix, canDeclareDelivery, classifyChangedPath, collectChangedPaths, defaultQualityDeliveryGraph, describeQualityLoop, evaluateQualityCompletion, hasValidQualityTaskFields, isQualityKind, isTaskRevision, isValidFindingLine, normalizeBlankOptionalTaskFields, normalizeSentinelNumericTaskFields, pathMatchesScope, planQualityFollowUp, qualityPlanningPrompt, resumeTeamState, reviewAssigneeError, sanitizeReviewAcceptance, sanitizeReviewObjective, taskKindOf, validateCreateTask, } from './quality-gates.ts';
 export type { ContractAmendmentInput } from './quality-gates.ts';
 /** Mailbox key of the captain. */
 export declare const CAPTAIN_KEY = "captain";
+/** Process-scoped runtime owner identifier; changes across host restarts. */
+export declare const PROCESS_RUNTIME_OWNER_ID: `${string}-${string}-${string}-${string}-${string}`;
+/**
+ * Whether raw file bytes are empty or zero-filled (`\0`) as left by an unsynced
+ * rename interrupted by power loss or OS crash.
+ */
+export declare function isZeroFilledContent(raw: string): boolean;
+/** Error raised when a team state file is completely zero-filled or blank (power-loss signature). */
+export declare class ZeroFilledTeamStateError extends Error {
+    readonly name = "ZeroFilledTeamStateError";
+}
+/**
+ * Quarantine a zero-filled `team.json` file into `team.json.zero-filled-<ts>`
+ * so operators can diagnose a power-loss crash without losing evidence.
+ * Non-blank corrupted files are never touched.
+ */
+export declare function quarantineZeroFilledTeamFile(file: string): Promise<string | undefined>;
+/** Initial durable runtime-control block stamped when a team enters `running`. */
+export declare function initialRunningRuntimeControl(now?: number, ownerId?: `${string}-${string}-${string}-${string}-${string}`): TeamRuntimeControl;
+/** Whether a team is currently paused/pausing via the soft runtime-control plane. */
+export declare function isTeamPaused(team: (Pick<TeamState, 'runtimeControl'> & Partial<Pick<TeamState, 'tasks' | 'members'>>) | undefined, ownerId?: `${string}-${string}-${string}-${string}-${string}`): boolean;
+/** Whether automatic bulk scheduling is currently suspended (halted, paused, or partial). */
+export declare function isTeamSuspended(team: (Pick<TeamState, 'halted' | 'runtimeControl'> & Partial<Pick<TeamState, 'tasks' | 'members'>>) | undefined, ownerId?: `${string}-${string}-${string}-${string}-${string}`): boolean;
+/**
+ * Whether a specific member is currently admitted to run a turn.
+ * During `partial` state, bulk scheduling stays suspended while ONLY explicitly
+ * selectively-woken members (`activeMemberNames`) or already-started partial-resume
+ * members (`resume.startedMemberNames`) remain admitted.
+ */
+export declare function isMemberAdmitted(team: (Pick<TeamState, 'phase' | 'halted' | 'runtimeControl'> & Partial<Pick<TeamState, 'tasks' | 'members'>>) | undefined, memberName: string, ownerId?: `${string}-${string}-${string}-${string}-${string}`): boolean;
+/** Effective runtime control view accounting for process restart ownership. */
+export declare function effectiveRuntimeControl(team: Pick<TeamState, 'phase' | 'halted' | 'runtimeControl' | 'createdAt'> & Partial<Pick<TeamState, 'tasks' | 'members'>>, ownerId?: `${string}-${string}-${string}-${string}-${string}`): TeamRuntimeControl & {
+    readonly ownerRestarted?: boolean;
+};
 /**
  * Serialize mutations of one team across the whole process.
  * @param key - the team id (or any mutation scope).
@@ -119,6 +153,13 @@ export declare function readRetiredMemberIdsSync(stateRoot: string): Set<string>
 export declare function readRetiredMemberIds(stateRoot: string): Promise<Set<string>>;
 /** Atomically add session ids to the durable retired-member deny-list. */
 export declare function recordRetiredMemberIds(stateRoot: string, memberIds: readonly string[]): Promise<void>;
+/**
+ * Read one team record during workspace directory scans, automatically
+ * quarantining a power-loss zero-filled `team.json` so one crashed team file
+ * cannot brick discovery for the whole workspace. Non-blank corrupt JSON still
+ * surfaces to the caller so corruption diagnostics are never silently hidden.
+ */
+export declare function readTeamOrQuarantineZeroFilled(stateRoot: string, teamId: string, onQuarantine?: (backupPath: string) => void): Promise<TeamState | undefined>;
 /**
  * Find the team owned by one captain session (at most one per captain).
  * @param stateRoot - resolved absolute state root directory.

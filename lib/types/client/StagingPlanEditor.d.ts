@@ -6,7 +6,7 @@
  * @module dsh-agent-teams/client/staging-plan
  */
 import type { ModelDirectory } from '@deepseek-ai/dsh-client-ui-model-selection/client';
-import type { ActivityTeam } from './activity-monitor.ts';
+import { type ActivityTeam } from './activity-monitor.ts';
 import type { AgentTeamsTranslate } from './locales.ts';
 export declare function StagingPlanEditor({ team, modelDirectory, onContinuePlanning, onDiscarded, t }: {
     readonly team: ActivityTeam;

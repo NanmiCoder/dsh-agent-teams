@@ -10,6 +10,8 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import { type MemberModelChangeInput, type PauseTeamResult, type ResumeTeamResult, type SwitchTeamModelsResult } from './runtime-control.ts';
+import type { ModelSwitchRequest } from './members.ts';
 import { type MemberToolPolicy } from './tool-policies.ts';
 import type { ArtifactSnapshot } from './types.ts';
 import { type TeamState, type TeamTask } from './types.ts';
@@ -68,7 +70,7 @@ export type StagedPlanMutation = {
     action: 'remove_member';
     memberName: string;
 };
-/** Runtime bridge shared by model-facing tools and the Web staging surface. */
+/** Runtime bridge shared by model-facing tools and the Web staging/control surfaces. */
 export interface AgentTeamsRuntime {
     isPendingMember(agent: Agent): boolean;
     updateStagedPlan(captain: Agent, teamId: string, mutation: StagedPlanMutation, signal?: AbortSignal): Promise<TeamState>;
@@ -84,6 +86,80 @@ export interface AgentTeamsRuntime {
     }>;
     discardStagedTeam(captain: Agent, teamId: string): Promise<{
         teamId: string;
+    }>;
+    pauseTeam(input: {
+        workspace: string;
+        teamId: string;
+        captain?: Agent;
+        expectedRevision?: number;
+        signal?: AbortSignal;
+    }): Promise<PauseTeamResult>;
+    resumeTeam(input: {
+        workspace: string;
+        teamId: string;
+        captain?: Agent;
+        expectedRevision?: number;
+        requestId?: string;
+        reason?: string;
+        signal?: AbortSignal;
+    }): Promise<ResumeTeamResult>;
+    switchModels(input: {
+        workspace: string;
+        teamId: string;
+        captain?: Agent;
+        expectedRevision?: number;
+        captainModel?: ModelSwitchRequest;
+        members?: readonly MemberModelChangeInput[];
+        signal?: AbortSignal;
+    }): Promise<SwitchTeamModelsResult>;
+    sendDirectMessage(input: {
+        workspace: string;
+        teamId: string;
+        captain?: Agent;
+        to: string;
+        content: string;
+        signal?: AbortSignal;
+    }): Promise<{
+        readonly ok: true;
+        readonly messageId: string;
+        readonly delivered: boolean;
+        readonly selectiveWake: boolean;
+    }>;
+    compactMember(input: {
+        workspace: string;
+        teamId: string;
+        memberName: string;
+        signal?: AbortSignal;
+    }): Promise<{
+        readonly ok: true;
+        readonly compacted: boolean;
+        readonly sessionId: string;
+        readonly memberName: string;
+    }>;
+    reassignTask(input: {
+        workspace: string;
+        teamId: string;
+        captain?: Agent;
+        taskId: string;
+        assignee: string;
+        reason?: string;
+        signal?: AbortSignal;
+    }): Promise<{
+        readonly ok: true;
+        readonly taskId: string;
+        readonly previousAssignee: string;
+        readonly assignee: string;
+        readonly status: string;
+    }>;
+    archiveTeam(input: {
+        workspace: string;
+        teamId: string;
+        captain?: Agent;
+        signal?: AbortSignal;
+    }): Promise<{
+        readonly ok: true;
+        readonly teamId: string;
+        readonly teamName: string;
     }>;
 }
 export declare function haltTeamWork(input: {

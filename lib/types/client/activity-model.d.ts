@@ -93,6 +93,9 @@ export declare function orderDelegationMembers<TMember extends MemberListEntry>(
 export declare function teamIsActive(team: {
     readonly phase?: string;
     readonly halted?: boolean;
+    readonly runtimeControl?: {
+        readonly status?: string;
+    };
     readonly members: readonly {
         readonly status?: string;
         readonly activity?: string;

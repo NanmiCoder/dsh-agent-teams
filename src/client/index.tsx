@@ -27,6 +27,17 @@ import { agentTeamsCardDefinition } from './agent-teams-card-definition.ts'
 import { ConsoleReturnButton, TeamConsole, CONSOLE_PANEL_ID, type ConsoleReturnInjected, type TeamConsoleInjected } from './TeamConsole.tsx'
 import { createTeamConsoleState } from './team-console-state.ts'
 import { createConsoleReturnTarget, openMemberFromConsole } from './session-navigation.ts'
+import {
+  AgentTeamsComposerToggle,
+  ConsoleNavBadge,
+  createTeamSessionActivitySource,
+  SessionPanelTeamActions,
+  SessionPanelTeamSection,
+  SessionRowTeamBadge,
+  SessionRowTeamHover,
+  TeamActivityIcon,
+  TeamInputDock,
+} from './TeamDockAndEntry.tsx'
 import { IconTeamsConsole } from './icons.tsx'
 import {
   AGENT_TEAMS_LOCALE_NAMESPACE, en, zh, type AgentTeamsLocaleKey,
@@ -77,6 +88,20 @@ export function apply(ctx: ClientContext): void {
   const openMember = (parentId: SessionId, childId: SessionId): void => {
     void openMemberRequest(parentId, childId)
   }
+  const openMemberInSidebar = (parentId: SessionId, childId: SessionId): void => {
+    const sidebar = bridge.getSnapshot() as unknown as {
+      openResource?: (address: string, options?: Record<string, unknown>) => void
+    } | undefined
+    if (typeof sidebar?.openResource === 'function') {
+      try {
+        const address = `dsh-resource://subagentchat/session/${encodeURIComponent(childId)}?parent=${encodeURIComponent(parentId)}&mode=continuable`
+        sidebar.openResource(address, { kind: 'subagentchat', preferNewPane: true })
+        return
+      } catch { /* fall through to main navigation */ }
+    }
+    openMember(parentId, childId)
+  }
+  const remoteClient = (): unknown => ctx.get('remote' as never)
   const openConsole = (panelId: string): boolean => {
     try {
       if (typeof ctx.layout.selectPanel !== 'function') return false
@@ -135,7 +160,13 @@ export function apply(ctx: ClientContext): void {
       const dispose = native.slots.register({
         name: 'sidebar.right.pane.tab', key: TEAM_TAB_ID,
         locale: AGENT_TEAMS_LOCALE_NAMESPACE,
-        inject: () => ({ state, modelDirectories: native.modelDirectories, openMember }),
+        inject: () => ({
+          state,
+          modelDirectories: native.modelDirectories,
+          openMember,
+          openMemberInSidebar,
+          remote: remoteClient(),
+        }),
       }, WorkspaceActivity)
       bridge.set(native.sidebarRight)
       return () => { bridge.set(undefined); dispose() }
@@ -163,6 +194,9 @@ export function apply(ctx: ClientContext): void {
       inject: (): TeamConsoleInjected => ({
         state: consoleState,
         openMember: openConsoleMember,
+        openMemberInSidebar,
+        modelDirectories: ctx.modelDirectories,
+        remote: remoteClient(),
         navigation: consoleNavigation,
       }),
     }, TeamConsole)
@@ -206,4 +240,97 @@ export function apply(ctx: ClientContext): void {
       openMember, workspaceBridge: bridge,
     }),
   }, AgentTeamsCard))
+
+  // Additive Harness 0.2.2+ & 0.2.3-alpha.4 surfaces: registered strictly
+  // behind optional slot/service guards so 0.2.1-rc.2 and 0.2.2-rc.5 hosts
+  // ignore any seam they do not declare.
+  const dynamicSlots = ctx.slots as unknown as {
+    inject(name: string, setup: () => unknown): () => void
+    register(spec: Record<string, unknown>, component: unknown): () => void
+  }
+
+  // Above-composer control dock (0.2.2+ & 0.2.3+): Pause / Switch Models / Resume / Staged review.
+  dynamicSlots.inject('conversation.input.dock', () => dynamicSlots.register({
+    name: 'conversation.input.dock',
+    id: 'agent-teams-dock',
+    order: 15,
+    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+  }, ({ sessionId, t }: { sessionId: string; t: PropsLocale<'agentTeams'>['t'] }) => (
+    <TeamInputDock sessionId={sessionId} remote={remoteClient()} t={t} />
+  )))
+
+  // Composer toolbar AgentTeams launcher with dismissible cost notice (0.2.2+ & 0.2.3+).
+  dynamicSlots.inject('conversation.input.left', () => dynamicSlots.register({
+    name: 'conversation.input.left',
+    id: 'agent-teams-toggle',
+    order: 40,
+    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+  }, ({ t }: PropsLocale<'agentTeams'>) => (
+    <AgentTeamsComposerToggle t={t} />
+  )))
+
+  // Left sidebar Console active-team badge (0.2.3-alpha.1+).
+  dynamicSlots.inject('sidebar.panellist.trailing', () => dynamicSlots.register({
+    name: 'sidebar.panellist.trailing',
+    id: CONSOLE_PANEL_ID,
+  }, () => <ConsoleNavBadge state={consoleState} />))
+
+  // Captain session row team indicator & hover summary (0.2.2-rc.5+ & 0.2.3+).
+  dynamicSlots.inject('sidebar.session.row.trailing', () => dynamicSlots.register({
+    name: 'sidebar.session.row.trailing',
+    id: 'agent-teams-row',
+    order: 20,
+    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+  }, ({ sessionId, t }: { sessionId: string; t: PropsLocale<'agentTeams'>['t'] }) => (
+    <SessionRowTeamBadge sessionId={sessionId} consoleState={consoleState} t={t} />
+  )))
+  dynamicSlots.inject('sidebar.session.row.hover', () => dynamicSlots.register({
+    name: 'sidebar.session.row.hover',
+    id: 'agent-teams-row-hover',
+    order: 20,
+    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+  }, ({ sessionId, t }: { sessionId: string; t: PropsLocale<'agentTeams'>['t'] }) => (
+    <SessionRowTeamHover sessionId={sessionId} consoleState={consoleState} t={t} />
+  )))
+
+  // DSH 0.2.3-alpha.4 Session Panel & Session Island (PR #9408).
+  const optionalInject = ctx.inject as unknown as (
+    deps: readonly string[],
+    setup: (scope: ClientContext & {
+      sessionActivities?: { registerSource(source: ReturnType<typeof createTeamSessionActivitySource>): () => void }
+    }) => void,
+  ) => void
+  optionalInject.call(ctx, ['sessionActivities'], (panelCtx) => {
+    const tPanel = panelCtx.locale.bind(AGENT_TEAMS_LOCALE_NAMESPACE)
+    if (panelCtx.sessionActivities !== undefined) {
+      panelCtx.effect(
+        () => panelCtx.sessionActivities!.registerSource(createTeamSessionActivitySource(() => tPanel('sessionPanel.title'))),
+        'agent-teams: session island activity source',
+      )
+    }
+  })
+  dynamicSlots.inject('conversation.session.panel.activity.icon', () => dynamicSlots.register({
+    name: 'conversation.session.panel.activity.icon',
+    key: 'agent-teams',
+  }, TeamActivityIcon))
+  dynamicSlots.inject('conversation.session.panel.section', () => dynamicSlots.register({
+    name: 'conversation.session.panel.section',
+    id: 'agent-teams',
+    order: 260,
+    label: () => ctx.locale.bind(AGENT_TEAMS_LOCALE_NAMESPACE)('sessionPanel.title'),
+    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+  }, ({ sessionId, dismissOverlay, t }: { sessionId: string; dismissOverlay?: () => void; t: PropsLocale<'agentTeams'>['t'] }) => (
+    <SessionPanelTeamSection
+      sessionId={sessionId}
+      dismissOverlay={dismissOverlay}
+      openWorkspace={() => { bridge.getSnapshot()?.openTab(TEAM_TAB_KIND) }}
+      t={t}
+    />
+  )))
+  dynamicSlots.inject('conversation.session.panel.section.actions', () => dynamicSlots.register({
+    name: 'conversation.session.panel.section.actions',
+    key: 'agent-teams',
+  }, ({ sessionId }: { sessionId: string }) => (
+    <SessionPanelTeamActions sessionId={sessionId} />
+  )))
 }

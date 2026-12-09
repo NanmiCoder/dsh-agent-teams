@@ -15,10 +15,15 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MemberToolFilter } from './tool-policies.ts'
-import { FINDING_SEVERITIES, REVIEW_VERDICTS, TASK_KINDS, TERMINAL_TASK_STATUSES, type ReviewFinding, type TaskStatus, type TeamMember, type TeamMessage, type TeamProfileSnapshot, type TeamState, type TeamTask } from './types.ts'
+import {
+  FINDING_SEVERITIES, REVIEW_VERDICTS, TASK_KINDS, TERMINAL_TASK_STATUSES,
+  type ReviewFinding, type TaskStatus, type TeamMember, type TeamMessage,
+  type TeamProfileSnapshot, type TeamRuntimeControl, type TeamRuntimeControlStatus,
+  type TeamRuntimeResumeState, type TeamState, type TeamTask,
+} from './types.ts'
 import { hasValidQualityTaskFields, isReviewPolicy, isValidFindingLine, normalizeBlankOptionalTaskFields } from './quality-gates.ts'
 import { teamLeadMatch, type LeadIdentity } from './lineage.ts'
 
@@ -55,6 +60,150 @@ export const CAPTAIN_KEY = 'captain'
 const MAILBOX_DELIVERY_LEASE_MS = 60_000
 /** Durable deny-list for AgentTeams members that must never be resumed. */
 const RETIRED_MEMBERS_FILE = 'retired-members.json'
+
+/** Process-scoped runtime owner identifier; changes across host restarts. */
+export const PROCESS_RUNTIME_OWNER_ID = randomUUID()
+
+const RUNTIME_CONTROL_STATUSES: readonly TeamRuntimeControlStatus[] = ['running', 'pausing', 'paused', 'resuming', 'partial']
+
+/**
+ * Whether raw file bytes are empty or zero-filled (`\0`) as left by an unsynced
+ * rename interrupted by power loss or OS crash.
+ */
+export function isZeroFilledContent(raw: string): boolean {
+  if (raw.length === 0) return true
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    if (code !== 0 && code !== 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d && code !== 0xfeff) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Error raised when a team state file is completely zero-filled or blank (power-loss signature). */
+export class ZeroFilledTeamStateError extends Error {
+  override readonly name = 'ZeroFilledTeamStateError'
+}
+
+/**
+ * Quarantine a zero-filled `team.json` file into `team.json.zero-filled-<ts>`
+ * so operators can diagnose a power-loss crash without losing evidence.
+ * Non-blank corrupted files are never touched.
+ */
+export async function quarantineZeroFilledTeamFile(file: string): Promise<string | undefined> {
+  try {
+    const raw = await readFile(file, 'utf8')
+    if (!isZeroFilledContent(raw)) return undefined
+    const backup = `${file}.zero-filled-${Date.now()}`
+    await rename(file, backup)
+    return backup
+  } catch {
+    return undefined
+  }
+}
+
+/** Initial durable runtime-control block stamped when a team enters `running`. */
+export function initialRunningRuntimeControl(now = Date.now(), ownerId = PROCESS_RUNTIME_OWNER_ID): TeamRuntimeControl {
+  return {
+    status: 'running',
+    revision: 0,
+    epoch: 0,
+    ownerId,
+    updatedAt: now,
+  }
+}
+
+/**
+ * Whether a team had already finished all recorded tasks and settled idle
+ * before a process restart. Finished teams have no in-flight work to pause on
+ * restart, so a post-restart user follow-up to the captain can still reach
+ * members without being treated as an interrupted mid-flight run.
+ */
+function isSettledCompletedTeam(
+  team: Partial<Pick<TeamState, 'tasks' | 'members'>> | undefined,
+): boolean {
+  if (team === undefined || !Array.isArray(team.tasks) || team.tasks.length === 0) return false
+  return team.tasks.every(task => TERMINAL_TASK_STATUSES.includes(task.status))
+}
+
+/** Whether a team is currently paused/pausing via the soft runtime-control plane. */
+export function isTeamPaused(
+  team: (Pick<TeamState, 'runtimeControl'> & Partial<Pick<TeamState, 'tasks' | 'members'>>) | undefined,
+  ownerId = PROCESS_RUNTIME_OWNER_ID,
+): boolean {
+  const control = team?.runtimeControl
+  if (control === undefined) return false
+  if (control.status === 'pausing' || control.status === 'paused') return true
+  // A team whose runtimeControl was owned by a previous process and was mid-flight
+  // (running with unfinished work, resuming, or partially woken) stays paused on
+  // restart until explicitly resumed, preventing silent token spend.
+  if (control.ownerId !== '' && control.ownerId !== ownerId) {
+    if (control.status === 'resuming' || control.status === 'partial') return true
+    if (control.status === 'running' && !isSettledCompletedTeam(team)) return true
+  }
+  return false
+}
+
+/** Whether automatic bulk scheduling is currently suspended (halted, paused, or partial). */
+export function isTeamSuspended(
+  team: (Pick<TeamState, 'halted' | 'runtimeControl'> & Partial<Pick<TeamState, 'tasks' | 'members'>>) | undefined,
+  ownerId = PROCESS_RUNTIME_OWNER_ID,
+): boolean {
+  return team?.halted === true || isTeamPaused(team, ownerId) || team?.runtimeControl?.status === 'partial'
+}
+
+/**
+ * Whether a specific member is currently admitted to run a turn.
+ * During `partial` state, bulk scheduling stays suspended while ONLY explicitly
+ * selectively-woken members (`activeMemberNames`) or already-started partial-resume
+ * members (`resume.startedMemberNames`) remain admitted.
+ */
+export function isMemberAdmitted(
+  team: (Pick<TeamState, 'phase' | 'halted' | 'runtimeControl'> & Partial<Pick<TeamState, 'tasks' | 'members'>>) | undefined,
+  memberName: string,
+  ownerId = PROCESS_RUNTIME_OWNER_ID,
+): boolean {
+  if (team === undefined || team.halted === true || team.phase === 'staged') return false
+  if (isTeamPaused(team, ownerId)) return false
+  const control = team.runtimeControl
+  if (control?.status === 'partial') {
+    return control.activeMemberNames?.includes(memberName) === true
+      || control.resume?.startedMemberNames.includes(memberName) === true
+  }
+  return true
+}
+
+/** Effective runtime control view accounting for process restart ownership. */
+export function effectiveRuntimeControl(
+  team: Pick<TeamState, 'phase' | 'halted' | 'runtimeControl' | 'createdAt'> & Partial<Pick<TeamState, 'tasks' | 'members'>>,
+  ownerId = PROCESS_RUNTIME_OWNER_ID,
+): TeamRuntimeControl & { readonly ownerRestarted?: boolean } {
+  const existing = team.runtimeControl
+  if (existing === undefined) {
+    return {
+      status: team.halted === true ? 'paused' : 'running',
+      revision: 0,
+      epoch: 0,
+      ownerId,
+      updatedAt: team.createdAt,
+    }
+  }
+  if (existing.ownerId !== '' && existing.ownerId !== ownerId) {
+    const restartedMidFlight = existing.status === 'pausing'
+      || existing.status === 'resuming'
+      || existing.status === 'partial'
+      || (existing.status === 'running' && !isSettledCompletedTeam(team))
+    if (restartedMidFlight) {
+      return {
+        ...existing,
+        status: 'paused',
+        ownerRestarted: true,
+      }
+    }
+  }
+  return existing
+}
 
 /** In-process per-team mutation queues (promise chains). */
 const locks = new Map<string, Promise<unknown>>()
@@ -245,8 +394,12 @@ export async function createTeamDir(stateRoot: string, state: TeamState): Promis
  * @param teamId - the team's sanitized id.
  */
 export async function readTeam(stateRoot: string, teamId: string): Promise<TeamState | undefined> {
+  const file = join(stateRoot, teamId, 'team.json')
   try {
-    const raw = await readFile(join(stateRoot, teamId, 'team.json'), 'utf8')
+    const raw = await readFile(file, 'utf8')
+    if (isZeroFilledContent(raw)) {
+      throw new ZeroFilledTeamStateError(`zero-filled or empty AgentTeams state in team "${teamId}" (possible power-loss crash during write)`)
+    }
     const value: unknown = JSON.parse(stripLeadingBom(raw))
     const team = coerceTeamState(value, teamId)
     if (team === undefined) {
@@ -273,6 +426,9 @@ export async function readTeam(stateRoot: string, teamId: string): Promise<TeamS
 export function readTeamSync(stateRoot: string, teamId: string): TeamState | undefined {
   try {
     const raw = readFileSync(join(stateRoot, teamId, 'team.json'), 'utf8')
+    if (isZeroFilledContent(raw)) {
+      throw new ZeroFilledTeamStateError(`zero-filled or empty AgentTeams state in team "${teamId}" (possible power-loss crash during write)`)
+    }
     const value: unknown = JSON.parse(stripLeadingBom(raw))
     const team = coerceTeamState(value, teamId)
     if (team === undefined) {
@@ -347,6 +503,29 @@ export async function recordRetiredMemberIds(stateRoot: string, memberIds: reado
 }
 
 /**
+ * Read one team record during workspace directory scans, automatically
+ * quarantining a power-loss zero-filled `team.json` so one crashed team file
+ * cannot brick discovery for the whole workspace. Non-blank corrupt JSON still
+ * surfaces to the caller so corruption diagnostics are never silently hidden.
+ */
+export async function readTeamOrQuarantineZeroFilled(
+  stateRoot: string,
+  teamId: string,
+  onQuarantine?: (backupPath: string) => void,
+): Promise<TeamState | undefined> {
+  try {
+    return await readTeam(stateRoot, teamId)
+  } catch (error: unknown) {
+    if (error instanceof ZeroFilledTeamStateError) {
+      const backup = await quarantineZeroFilledTeamFile(join(stateRoot, teamId, 'team.json'))
+      if (backup !== undefined) onQuarantine?.(backup)
+      return undefined
+    }
+    throw error
+  }
+}
+
+/**
  * Find the team owned by one captain session (at most one per captain).
  * @param stateRoot - resolved absolute state root directory.
  * @param captainSessionId - the owning session id.
@@ -371,7 +550,7 @@ export async function findTeamByCaptain(
   let found: TeamState | undefined
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
-    const team = await readTeam(stateRoot, entry.name)
+    const team = await readTeamOrQuarantineZeroFilled(stateRoot, entry.name)
     if (team !== undefined && (team.captainSessionId === captainSessionId
       || (lead !== undefined && teamLeadMatch(team, lead)))) {
       if (found !== undefined && found.id !== team.id) {
@@ -410,7 +589,7 @@ export async function findTeamByParticipant(
   let found: TeamState | undefined
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
-    const team = await readTeam(stateRoot, entry.name)
+    const team = await readTeamOrQuarantineZeroFilled(stateRoot, entry.name)
     const participates = team !== undefined && (team.captainSessionId === agentSessionId
       || (lead !== undefined && teamLeadMatch(team, lead))
       || team.members.some((member) => member.id === agentSessionId && member.status !== 'removed'))
@@ -712,7 +891,15 @@ export async function replaceFileAtomicOrDirect(
 async function atomicWriteText(file: string, content: string, commit?: TeamWriteCommit): Promise<void> {
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
   try {
-    await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' })
+    await writeFile(temporary, content, 'utf8')
+    if (commit?.signal.aborted !== true) {
+      const handle = await open(temporary, 'r+')
+      try {
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
+    }
   } catch (error: unknown) {
     await rm(temporary, { force: true }).catch(() => undefined)
     throw error
@@ -812,7 +999,11 @@ function isTeamMember(value: unknown): value is TeamMember {
     && isOptionalString(value['reasoningEffort'])
     && isOptionalString(value['activeProvider'])
     && isOptionalString(value['activeModel'])
+    && isOptionalString(value['activeReasoningEffort'])
+    && (value['routeSource'] === undefined || value['routeSource'] === 'fallback' || value['routeSource'] === 'manual')
+    && (value['activeModelSwitchedAt'] === undefined || isFiniteNumber(value['activeModelSwitchedAt']))
     && isOptionalString(value['spawnError'])
+    && isOptionalString(value['lastError'])
     && (value['executionPrompt'] === undefined || typeof value['executionPrompt'] === 'string')
     && (value['fallback'] === undefined || (isRecord(value['fallback']) && typeof value['fallback']['provider'] === 'string' && typeof value['fallback']['model'] === 'string'))
     && (value['fallbackActive'] === undefined || typeof value['fallbackActive'] === 'boolean')
@@ -956,6 +1147,7 @@ export function describeTeamStateDefect(raw: unknown, expectedId: string): strin
     if (raw[key] !== undefined && !isFiniteNumber(raw[key])) return `${key} must be a finite number`
   }
   if (raw['halted'] !== undefined && typeof raw['halted'] !== 'boolean') return 'halted must be a boolean'
+  if (raw['runtimeControl'] !== undefined && !isTeamRuntimeControl(raw['runtimeControl'])) return 'runtimeControl is invalid'
   if (raw['reviewPolicy'] !== undefined && !isReviewPolicy(raw['reviewPolicy'])) return 'reviewPolicy is invalid'
   if (raw['escalated'] !== undefined && typeof raw['escalated'] !== 'boolean') return 'escalated must be a boolean'
   return 'record does not satisfy the durable team contract'
@@ -1090,6 +1282,39 @@ export function isTeamTask(value: unknown): value is TeamTask {
     && hasValidQualityTaskFields(value)
 }
 
+function isTeamRuntimeResumeState(value: unknown): value is TeamRuntimeResumeState {
+  return isRecord(value)
+    && typeof value['requestId'] === 'string' && value['requestId'].trim() !== ''
+    && Number.isSafeInteger(value['epoch']) && (value['epoch'] as number) >= 0
+    && isFiniteNumber(value['createdAt'])
+    && Array.isArray(value['eligibleMemberNames']) && value['eligibleMemberNames'].every(item => typeof item === 'string')
+    && Array.isArray(value['startedMemberNames']) && value['startedMemberNames'].every(item => typeof item === 'string')
+}
+
+function isTeamRuntimeControl(value: unknown): value is TeamRuntimeControl {
+  if (!isRecord(value)) return false
+  if (!RUNTIME_CONTROL_STATUSES.includes(value['status'] as TeamRuntimeControlStatus)) return false
+  if (!Number.isSafeInteger(value['revision']) || (value['revision'] as number) < 0) return false
+  if (!Number.isSafeInteger(value['epoch']) || (value['epoch'] as number) < 0) return false
+  if (typeof value['ownerId'] !== 'string') return false
+  if (!isFiniteNumber(value['updatedAt'])) return false
+  if (value['pausedAt'] !== undefined && !isFiniteNumber(value['pausedAt'])) return false
+  if (!isOptionalString(value['error'])) return false
+  if (value['memberErrors'] !== undefined) {
+    if (!isRecord(value['memberErrors'])) return false
+    for (const entry of Object.values(value['memberErrors'])) {
+      if (typeof entry !== 'string') return false
+    }
+  }
+  if (value['activeMemberNames'] !== undefined) {
+    if (!Array.isArray(value['activeMemberNames']) || !value['activeMemberNames'].every(item => typeof item === 'string')) {
+      return false
+    }
+  }
+  if (value['resume'] !== undefined && !isTeamRuntimeResumeState(value['resume'])) return false
+  return true
+}
+
 /** Validate the full team record before it can participate in authorization. */
 function isTeamState(value: unknown, expectedId: string): value is TeamState {
   if (!isRecord(value)) return false
@@ -1114,6 +1339,7 @@ function isTeamState(value: unknown, expectedId: string): value is TeamState {
     && (value['approvedAt'] === undefined || isFiniteNumber(value['approvedAt']))
     && (value['halted'] === undefined || typeof value['halted'] === 'boolean')
     && (value['haltedAt'] === undefined || isFiniteNumber(value['haltedAt']))
+    && (value['runtimeControl'] === undefined || isTeamRuntimeControl(value['runtimeControl']))
     && (value['reviewPolicy'] === undefined || isReviewPolicy(value['reviewPolicy']))
     && (value['escalated'] === undefined || typeof value['escalated'] === 'boolean')
   if (!validShape) return false

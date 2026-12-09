@@ -58,6 +58,10 @@ import {
   type ActivityTask,
   type ActivityTeam,
 } from './activity-monitor.ts'
+import { RuntimeControls } from './RuntimeControls.tsx'
+import { MemberInspector } from './MemberInspector.tsx'
+import { CommunicationFeed } from './CommunicationFeed.tsx'
+import { isTeamPaused, stalledTaskState } from './team-running.ts'
 import { ACTION_ART, LEAD_ART, memberArtUrl } from './artwork.ts'
 import { OPEN_PANEL_EVENT } from './AgentTeamsCard.tsx'
 import { StagingPlanEditor } from './StagingPlanEditor.tsx'
@@ -381,12 +385,14 @@ function WorkspaceSummary({ team, t, discarded }: { readonly team: ActivityTeam;
   )
 }
 
-function DependencyMap({ tasks, members, t, discarded = false, workspace = false, onSelectTask }: {
+function DependencyMap({ tasks, members, team, t, discarded = false, workspace = false, externalFocusTaskId = null, onSelectTask }: {
   readonly tasks: readonly ActivityTask[]
   readonly members: readonly ActivityMember[]
+  readonly team?: ActivityTeam
   readonly t: AgentTeamsTranslate
   readonly discarded?: boolean
   readonly workspace?: boolean
+  readonly externalFocusTaskId?: string | null
   readonly onSelectTask?: (id: string | null) => void
 }) {
   const [open, setOpen] = useState(true)
@@ -394,7 +400,7 @@ function DependencyMap({ tasks, members, t, discarded = false, workspace = false
   const [keyboardTaskId, setKeyboardTaskId] = useState<string | null>(null)
   const [pinnedTaskId, setPinnedTaskId] = useState<string | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const focusedTaskId = dependencyFocusTaskId(pinnedTaskId, keyboardTaskId, hoverTaskId)
+  const focusedTaskId = dependencyFocusTaskId(pinnedTaskId, keyboardTaskId, hoverTaskId ?? externalFocusTaskId)
   const nodeWidth = workspace ? 164 : COMPACT_DAG_NODE_WIDTH
   const nodeHeight = workspace ? 76 : COMPACT_DAG_NODE_HEIGHT
   const layout = useMemo(() => compactDagLayout(tasks, workspace
@@ -465,6 +471,7 @@ function DependencyMap({ tasks, members, t, discarded = false, workspace = false
               </svg>}
               {layout.nodes.map(({ task, x, y }) => {
                 const model = taskModelLabel(task, members)
+                const stalled = team !== undefined ? stalledTaskState(task, team) : null
                 return (
                   <button
                     key={task.id}
@@ -475,6 +482,7 @@ function DependencyMap({ tasks, members, t, discarded = false, workspace = false
                       : { left: x, top: y, width: nodeWidth, height: nodeHeight }}
                     data-task-id={task.id}
                     data-state={discarded ? 'cancelled' : taskTone(task.state, task.status)}
+                    data-stalled={stalled ?? undefined}
                     data-verdict-stale={task.verdictStale === undefined ? undefined : 'true'}
                     data-task-model={model || undefined}
                     data-focused={related?.has(task.id) ?? false}
@@ -491,8 +499,13 @@ function DependencyMap({ tasks, members, t, discarded = false, workspace = false
                     <span className={css.dagNodeLabel}>
                       {workspace ? task.subject : compactTaskLabel(task.subject)}
                     </span>
-                    {!discarded && task.state === 'claimed' && <span className={css.dagClaimedState}>{t('task.status.claimed')}</span>}
-                    {task.state === 'running' && (
+                    {!discarded && stalled !== null && (
+                      <span className={css.dagClaimedState} data-stalled-label={stalled}>
+                        {t(stalled === 'paused' ? 'stalled.paused' : stalled === 'halted' ? 'stalled.halted' : stalled === 'retrying' ? 'stalled.retrying' : 'stalled.error')}
+                      </span>
+                    )}
+                    {!discarded && stalled === null && task.state === 'claimed' && <span className={css.dagClaimedState}>{t('task.status.claimed')}</span>}
+                    {stalled === null && task.state === 'running' && (
                       <span className={css.dagRunningState} aria-label={t('task.runningAria')}>
                         <WorkGlyph active />
                       </span>
@@ -540,9 +553,12 @@ function DependencyMap({ tasks, members, t, discarded = false, workspace = false
   )
 }
 
-export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscarded, onNavigate, t, historic = false, workspace = false, readOnly = false }: {
+export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSidePane, onContinuePlanning, onDiscarded, onNavigate, t, historic = false, workspace = false, readOnly = false }: {
   readonly team: ActivityTeam
   readonly modelDirectory?: ModelDirectory
+  readonly remote?: unknown
+  readonly onRefresh?: () => void
+  readonly onOpenSidePane?: (parentId: SessionId, childId: SessionId) => void
   readonly onContinuePlanning?: () => void
   readonly onDiscarded?: () => void
   /** Navigate to a member transcript (floater hides immediately). */
@@ -550,10 +566,12 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
   readonly t: AgentTeamsTranslate
   readonly historic?: boolean
   readonly workspace?: boolean
-  /** Console mode: reuse every read surface without stop, edit, or approval. */
+  /** Read-only mode: reuse every read surface without stop, pause, edit, or approval. */
   readonly readOnly?: boolean
 }) {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [feedFocusTaskId, setFeedFocusTaskId] = useState<string | null>(null)
+  const [inspectedMemberName, setInspectedMemberName] = useState<string | null>(null)
   const selectedAssignee = team.tasks.find(task => task.id === selectedTaskId)?.assignee
   const [membersOpen, setMembersOpen] = useState(workspace)
   const [stopOpen, setStopOpen] = useState(false)
@@ -561,6 +579,10 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
   const [stopError, setStopError] = useState('')
   const discarded = historic && team.phase === 'staged'
   const stopped = !historic && team.halted === true
+  const paused = !historic && isTeamPaused(team)
+  const inspectedMember = inspectedMemberName === null
+    ? undefined
+    : team.members.find((candidate) => candidate.name === inspectedMemberName)
   const busyCount = team.members.filter((member) => member.activity === 'working').length
   const assignedCount = team.tasks.filter((task) => task.assignee !== '' && task.assignee !== CAPTAIN_ASSIGNEE).length
   const captainOwned = team.tasks.filter((task) => task.assignee === CAPTAIN_ASSIGNEE
@@ -609,6 +631,7 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
           <span className={css.teamName} title={team.name}>{team.name}</span>
           {historic && <span className={css.historicPill}>{t(discarded ? 'team.discarded' : 'team.ended')}</span>}
           {stopped && <span className={css.historicPill}>{t('team.stopped')}</span>}
+          {paused && <span className={css.historicPill}>{t('runtime.status.paused')}</span>}
           <span className={css.teamStats}>
             <span data-stat="members">{t('team.stats.members', { count: team.members.length })}</span>
             <span data-stat="tasks">{t('team.stats.completed', { completed: completedCount, total: team.tasks.length })}</span>
@@ -626,6 +649,10 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
             </button>
           )}
         </header>
+
+        {team.phase === 'running' && !historic && !readOnly && (
+          <RuntimeControls team={team} remote={remote} onRefresh={onRefresh} t={t} />
+        )}
 
         {team.phase === 'staged' && !historic && !readOnly && modelDirectory !== undefined && onContinuePlanning !== undefined && onDiscarded !== undefined && (
           <StagingPlanEditor
@@ -657,10 +684,12 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
                   : 'captain.summary.staged', { tasks: team.tasks.length, members: team.members.length })
                 : t('captain.summary', { tasks: assignedCount, members: team.members.length })}</span>
           </span>
-          <span className={css.captainState} data-busy={captainBusy || busyCount > 0}>
-            <WorkGlyph active={captainBusy || busyCount > 0} />
+          <span className={css.captainState} data-busy={!paused && !stopped && (captainBusy || busyCount > 0)}>
+            <WorkGlyph active={!paused && !stopped && (captainBusy || busyCount > 0)} />
             {discarded
               ? t('captain.state.discarded')
+              : paused
+                ? t('runtime.status.paused')
               : captainBusy
                 ? t('captain.state.takeover', { tasks: captainTaskIds })
               : team.phase === 'staged'
@@ -738,23 +767,29 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
                           {compactModelLabel(memberModel)}
                         </span>
                       )}
-                      <span className={css.memberState} data-activity={member.activity}>
-                        <WorkGlyph active={member.activity === 'working'} />
+                      <span className={css.memberState} data-activity={paused ? 'idle' : member.activity}>
+                        <WorkGlyph active={!paused && !stopped && member.activity === 'working'} />
                         {discarded
                           ? t('member.state.notCreated')
                           : stopped
                             ? t('member.state.stopped')
-                            : team.phase === 'staged'
-                              ? t('member.state.staged')
-                              : memberStateLabel(member, team.tasks, historic, t)}
+                            : paused
+                              ? t('stalled.paused')
+                              : member.telemetry?.retry?.active === true
+                                ? t('stalled.retrying')
+                                : team.phase === 'staged'
+                                  ? t('member.state.staged')
+                                  : memberStateLabel(member, team.tasks, historic, t)}
                       </span>
                     </span>
                     <span className={css.memberStatusLine}>{discarded
                       ? t('member.status.discarded')
                       : stopped
                         ? t('member.status.stopped')
-                        : team.phase === 'staged'
-                          ? t('member.status.staged')
+                        : paused
+                          ? t('runtime.status.paused')
+                          : team.phase === 'staged'
+                            ? t('member.status.staged')
                       : historic && owned.length > 0 && owned.every((task) => (
                         task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled'
                       ))
@@ -764,11 +799,18 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
                   <span className={css.memberCount}>{member.done}/{member.total}</span>
                 </button>
                 <div className={css.assignmentLine}>
-                  <span className={css.assignmentLabel}>{t(discarded
-                    ? 'assignment.discarded'
-                    : team.phase === 'staged'
-                      ? 'assignment.staged'
-                      : 'assignment.label')}</span>
+                  <button
+                    type="button"
+                    className={css.assignmentLabel}
+                    data-member-inspect-toggle={member.name}
+                    aria-pressed={inspectedMemberName === member.name}
+                    onClick={() => {
+                      setInspectedMemberName((current) => current === member.name ? null : member.name)
+                    }}
+                    style={{ cursor: 'pointer', border: 'none', background: 'transparent', padding: 0, textDecoration: 'underline' }}
+                  >
+                    {t('inspector.title')}
+                  </button>
                   <span className={css.assignmentTasks}>
                     {owned.length === 0
                       ? <span className={css.taskEmpty}>{t('assignment.empty')}</span>
@@ -799,7 +841,37 @@ export function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscar
         })()}
       </section>
 
-      <DependencyMap tasks={team.tasks} members={team.members} t={t} discarded={discarded} workspace={workspace} onSelectTask={setSelectedTaskId} />
+      <DependencyMap
+        tasks={team.tasks}
+        members={team.members}
+        team={team}
+        t={t}
+        discarded={discarded}
+        workspace={workspace}
+        externalFocusTaskId={feedFocusTaskId}
+        onSelectTask={setSelectedTaskId}
+      />
+
+      {inspectedMember !== undefined && (
+        <MemberInspector
+          team={team}
+          member={inspectedMember}
+          readOnly={readOnly}
+          historic={historic}
+          onClose={() => { setInspectedMemberName(null) }}
+          onNavigate={onNavigate}
+          onOpenSidePane={onOpenSidePane}
+          onRefresh={onRefresh}
+          t={t}
+        />
+      )}
+      {workspace && (team.messages?.length ?? 0) > 0 && (
+        <CommunicationFeed
+          messages={team.messages!}
+          onFocusTask={setFeedFocusTaskId}
+          t={t}
+        />
+      )}
       {workspace && <WorkspaceSummary team={team} t={t} discarded={discarded} />}
       </section>
       <Modal

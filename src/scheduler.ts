@@ -31,6 +31,7 @@ import {
   claimMailboxDelivery,
   findTeamByParticipant,
   invalidateTaskAttempt,
+  isTeamSuspended,
   readTeam,
   readPendingMailbox,
   releaseMailboxDelivery,
@@ -59,6 +60,10 @@ export interface TeamScheduler {
   kickTeam(workspace: string, teamId: string, captain?: Agent): Promise<void>
   /** Try to flush fallback mail or give one member one ready task. */
   kickMember(workspace: string, teamId: string, memberName: string, captain?: Agent): Promise<void>
+  /** Clear a parked open-attempt marker so an explicit resume can wake the member. */
+  clearParkedAttempt(memberId: string): void
+  /** Mark an already-resumed open attempt as owned so a post-resume kick never rotates its attemptId. */
+  parkAttempt?(memberId: string, attemptId: string): void
 }
 
 /** One completed recursive dependency shown to the assignee. */
@@ -307,10 +312,18 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
   }
 
   const runtime: TeamScheduler = {
+    clearParkedAttempt(memberId) {
+      if (memberId !== '') parkedAttempts.delete(memberId)
+    },
+
+    parkAttempt(memberId, attemptId) {
+      if (memberId !== '' && attemptId !== '') parkedAttempts.set(memberId, attemptId)
+    },
+
     async kickTeam(workspace, teamId, suppliedCaptain) {
       const stateRoot = stateRootOf(workspace, config)
       const team = await readTeam(stateRoot, teamId)
-      if (team === undefined || team.halted === true || team.phase === 'staged') return
+      if (team === undefined || isTeamSuspended(team) || team.phase === 'staged') return
       const captain = liveCaptain(ctx, team.captainSessionId, suppliedCaptain)
       if (captain === undefined) return
       for (const member of team.members) {
@@ -324,7 +337,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       const queueKey = memberQueueKey(stateRoot, teamId, memberName)
       await serializeMember(queueKey, async () => {
         let team = await readTeam(stateRoot, teamId)
-        if (team === undefined || team.halted === true || team.phase === 'staged') return
+        if (team === undefined || isTeamSuspended(team) || team.phase === 'staged') return
         const captain = liveCaptain(ctx, team.captainSessionId, suppliedCaptain)
         if (captain === undefined) return
         let member = team.members.find(candidate => candidate.name === memberName && candidate.status !== 'removed')
@@ -361,7 +374,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
 
         const ticket = await withTeamLock(teamLockKey(stateRoot, team.id), async (): Promise<DispatchTicket | undefined> => {
           const fresh = await readTeam(stateRoot, team!.id)
-          if (fresh === undefined || fresh.halted === true || fresh.phase === 'staged') return undefined
+          if (fresh === undefined || isTeamSuspended(fresh) || fresh.phase === 'staged') return undefined
           const currentMember = fresh.members.find(candidate => candidate.name === memberName && candidate.status !== 'removed')
           if (currentMember === undefined || !isMemberAvailable(ctx, currentMember)) return undefined
           const owned = ownedOpenTask(fresh.tasks, currentMember.name)
@@ -501,7 +514,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       const fresh = await readTeam(stateRoot, teamId)
       const current = fresh?.members.find(candidate => candidate.id === agent.id && candidate.status !== 'removed')
       if (fresh === undefined || current === undefined || current.status !== 'idle'
-        || fresh.halted === true || fresh.phase === 'staged' || current.stopping === true) return
+        || isTeamSuspended(fresh) || fresh.phase === 'staged' || current.stopping === true) return
       const owned = ownedOpenTask(fresh.tasks, current.name)
       if (owned?.attemptId === undefined || owned.attemptId !== parkedAttempts.get(agent.id)
         || owned.reassigning === true) return
@@ -564,7 +577,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       let requeued = false
       await withTeamLock(teamLockKey(stateRoot, located.id), async () => {
         const fresh = await readTeam(stateRoot, located.id)
-        if (fresh === undefined || fresh.captainSessionId !== agent.id) return
+        if (fresh === undefined || fresh.captainSessionId !== agent.id || isTeamSuspended(fresh)) return
         for (const task of fresh.tasks) {
           if (task.assignee !== CAPTAIN_KEY
             || task.status === 'completed'
@@ -594,6 +607,12 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
         const owned = ownedOpenTask(fresh.tasks, current.name)
         if (owned?.attemptId === undefined) parkedAttempts.delete(agent.id)
         else parkedAttempts.set(agent.id, owned.attemptId)
+      }
+      if (next === 'working' && current.lastError !== undefined) {
+        delete current.lastError
+        current.status = next
+        await writeTeam(stateRoot, fresh)
+        return
       }
       if (current.status === next) return
       current.status = next

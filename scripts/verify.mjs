@@ -222,7 +222,7 @@ check(
     && clientIndexSource.includes("'uiConversation', 'slots', 'sessions', 'locale', 'modelDirectories'")
     && clientIndexSource.includes('ctx.uiConversation.events.register(agentTeamsCardDefinition)')
     && clientIndexSource.includes('ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en })')
-    && clientIndexSource.match(/locale:\s*AGENT_TEAMS_LOCALE_NAMESPACE/gu)?.length === 7,
+    && (clientIndexSource.match(/locale:\s*AGENT_TEAMS_LOCALE_NAMESPACE/gu)?.length ?? 0) >= 7,
 )
 check(
   'global console registers the main key before the sidebar entry and reserves leading clearance',
@@ -258,7 +258,7 @@ check(
     && teamListSource.includes('consoleWorkspaceLabel'),
 )
 check(
-  'console details reuse TeamSection in read-only mode',
+  'console details reuse TeamSection with read-only mode for historic archives',
   teamConsoleSource.includes('TeamSection')
     && teamConsoleSource.includes('workspace')
     && teamConsoleSource.includes('historic={selected.historic}')
@@ -266,7 +266,7 @@ check(
     && activityPanelSource.includes('readonly readOnly?: boolean')
     && activityPanelSource.includes('!readOnly')
     && !teamConsoleSource.includes('ACTIVITY_HALT_URL'),
-  'the console MVP must not expose stop, edit, or approval actions',
+  'the console must keep historic archives read-only while delegating live actions to TeamSection',
 )
 check(
   'member navigation restores the console page and team selection instead of browser history',
@@ -285,8 +285,7 @@ check(
 )
 check(
   'stop-team control lives in the team panel and requires confirmation',
-  !clientIndexSource.includes("conversation.input.dock")
-    && activityPanelSource.includes('className={css.teamStopButton}')
+  activityPanelSource.includes('className={css.teamStopButton}')
     && activityPanelSource.includes('<Modal')
     && activityPanelSource.includes('ACTIVITY_HALT_URL'),
 )

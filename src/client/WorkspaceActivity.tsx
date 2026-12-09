@@ -82,9 +82,11 @@ export type WorkspaceActivityProps = PropsRuntime<'sidebar.right.pane.tab'> & Pr
   state: WorkspaceActivityState
   modelDirectories: ActivityPanelProps['modelDirectories']
   openMember: ActivityPanelProps['openMember']
+  openMemberInSidebar?: ActivityPanelProps['openMember']
+  remote?: unknown
 }
 
-export function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirectories, openMember }: WorkspaceActivityProps) {
+export function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirectories, openMember, openMemberInSidebar, remote }: WorkspaceActivityProps) {
   const { tab } = useTabInfo()
   const snapshots = useSyncExternalStore(subscribeActivitySnapshots, getActivitySnapshotsSnapshot)
   const local = useSyncExternalStore(state.subscribe, state.getSnapshot)
@@ -129,6 +131,8 @@ export function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirect
         </section> : <>
           <TeamSection key={`${sessionId}:${selected.teamId}`} team={selected} workspace historic={history}
             modelDirectory={selected.phase === 'staged' ? modelDirectories.directoryFor(sessionId) : undefined}
+            remote={remote}
+            onOpenSidePane={openMemberInSidebar}
             onContinuePlanning={backToChat} onDiscarded={backToChat} onNavigate={openMember} t={t} />
         </>}
       </div>

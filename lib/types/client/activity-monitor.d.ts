@@ -1,4 +1,33 @@
 /** Shared, demand-driven state for the AgentTeams browser monitor. */
+/** Optional session telemetry mirrored from DSH projections. */
+export interface ActivitySessionTelemetry {
+    readonly tokenUsage?: {
+        readonly uncachedInputTokens: number;
+        readonly outputTokens: number;
+        readonly cacheReadTokens: number;
+        readonly cacheWriteTokens: number;
+    };
+    readonly contextPressure?: {
+        readonly pressureTokens?: number;
+        readonly projectedTokens?: number;
+        readonly contextWindow?: number;
+    };
+    readonly stats?: {
+        readonly turns: number;
+        readonly steps: number;
+        readonly llmMs: number;
+        readonly toolMs: number;
+        readonly ttftMs?: number;
+        readonly ttftSteps?: number;
+    };
+    readonly retry?: {
+        readonly active: boolean;
+        readonly attempt?: number;
+        readonly maxRetries?: number;
+        readonly nextRetryAt?: number;
+        readonly reason?: string;
+    };
+}
 /** One member row of a host snapshot. */
 export interface ActivityMember {
     readonly id: string;
@@ -7,6 +36,10 @@ export interface ActivityMember {
     readonly provider?: string;
     readonly model?: string;
     readonly reasoningEffort?: string;
+    readonly initialProvider?: string;
+    readonly initialModel?: string;
+    readonly routeSource?: 'fallback' | 'manual';
+    readonly fallbackActive?: boolean;
     readonly executionPrompt?: string;
     readonly status?: 'idle' | 'working' | 'removed';
     readonly activity: 'working' | 'idle' | 'unknown';
@@ -15,6 +48,9 @@ export interface ActivityMember {
     readonly total: number;
     readonly currentTask: string;
     readonly unread: number;
+    readonly lastError?: string;
+    readonly spawnError?: string;
+    readonly telemetry?: ActivitySessionTelemetry;
 }
 /** One task row of a host snapshot. */
 export interface ActivityTask {
@@ -44,6 +80,29 @@ export interface ActivityMessage {
     readonly from: string;
     readonly content: string;
 }
+/** One chronological team communication entry. */
+export interface ActivityFeedMessage {
+    readonly id: string;
+    readonly from: string;
+    readonly to: string;
+    readonly content: string;
+    readonly ts: number;
+    readonly taskId?: string;
+    readonly sourceTaskId?: string;
+    readonly read?: boolean;
+}
+/** Durable runtime-control status mirrored from the host snapshot. */
+export type ActivityRuntimeControlStatus = 'running' | 'pausing' | 'paused' | 'resuming' | 'partial';
+export interface ActivityRuntimeControl {
+    readonly status: ActivityRuntimeControlStatus;
+    readonly revision: number;
+    readonly epoch: number;
+    readonly pausedAt?: number;
+    readonly ownerRestarted?: boolean;
+    readonly error?: string;
+    readonly memberErrors?: Readonly<Record<string, string>>;
+    readonly resumeEligibleCount: number;
+}
 /** One team snapshot (mirrors the host TeamActivitySnapshot). */
 export interface ActivityTeam {
     readonly workspace: string;
@@ -51,13 +110,22 @@ export interface ActivityTeam {
     readonly name: string;
     readonly description?: string;
     readonly captainSessionId: string;
+    readonly captainModel?: {
+        readonly provider: string;
+        readonly model: string;
+        readonly reasoningEffort?: string;
+    };
+    readonly captainTelemetry?: ActivitySessionTelemetry;
     readonly phase: 'staged' | 'running';
     readonly planReviewState?: 'awaiting_review' | 'awaiting_feedback';
     readonly halted?: boolean;
+    readonly runtimeControl?: ActivityRuntimeControl;
+    readonly officialAgentTeamConflict?: boolean;
     readonly members: readonly ActivityMember[];
     readonly tasks: readonly ActivityTask[];
     readonly messageCount: number;
     readonly captainInbox: readonly ActivityMessage[];
+    readonly messages?: readonly ActivityFeedMessage[];
 }
 /** A successfully-created conversation card that currently needs updates. */
 export interface ActivityMonitorTarget {
@@ -89,6 +157,13 @@ export declare function subscribeActivitySnapshots(listener: () => void): () => 
 export declare function getActivitySnapshotsSnapshot(): ActivitySnapshots;
 /** Read the rows owned by one route and optional scope for ETag comparison. */
 export declare function getPublishedActivityRows(field: keyof ActivitySnapshots, scope?: string): readonly ActivityTeam[] | undefined;
+/** Which captain session scopes currently have authoritative live rows in the activity store. */
+export interface ActivityLiveCoverage {
+    readonly global: boolean;
+    readonly scopes: ReadonlySet<string>;
+}
+/** Read which scopes have been freshly fetched into the shared activity store. */
+export declare function getActivityLiveCoverage(): ActivityLiveCoverage;
 /** Publish full state-route responses or replace the rows for just one captain. */
 export declare function updateActivitySnapshots(update: Partial<ActivitySnapshots>, scope?: string): void;
 /** Poll cadence for the live host snapshot route. */
@@ -100,9 +175,21 @@ export declare const ACTIVITY_POLL_MS = 1000;
  * every ordinary session into a one-second filesystem scan.
  */
 export declare const ACTIVITY_PROBE_MS = 5000;
-/** Host route serving live and archived team snapshots. */
+/** Host routes serving snapshots and runtime-control mutations. */
 export declare const ACTIVITY_STATE_URL = "/plugins/dsh-agent-teams/state";
 export declare const ACTIVITY_HALT_URL = "/plugins/dsh-agent-teams/halt";
+export declare const ACTIVITY_PAUSE_URL = "/plugins/dsh-agent-teams/pause";
+export declare const ACTIVITY_RESUME_URL = "/plugins/dsh-agent-teams/resume";
+export declare const ACTIVITY_MEMBER_MODEL_URL = "/plugins/dsh-agent-teams/member-model";
+export declare const ACTIVITY_MODELS_URL = "/plugins/dsh-agent-teams/models";
+export declare const ACTIVITY_MESSAGE_URL = "/plugins/dsh-agent-teams/message";
+export declare const ACTIVITY_REASSIGN_URL = "/plugins/dsh-agent-teams/reassign";
+export declare const ACTIVITY_ARCHIVE_URL = "/plugins/dsh-agent-teams/archive";
+export declare const ACTIVITY_COMPACT_URL = "/plugins/dsh-agent-teams/compact";
+/** Trigger an immediate poll across mounted activity & console controllers. */
+export declare function requestActivityRefresh(): void;
+/** Subscribe to immediate refresh triggers (used by console and session pollers). */
+export declare function subscribeActivityRefresh(listener: () => void): () => void;
 interface ActivityFetchResponse {
     readonly ok: boolean;
     readonly status?: number;

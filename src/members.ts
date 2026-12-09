@@ -20,8 +20,18 @@ import { createUserMessage, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { agentTeamsSource, observedSessionFormatVersion, outputLimitTurn, type SessionFormatBearer, guardSubagentCreation, startMember, usesManagedActivations, guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, startMemberWithLenientFilter, steerMemberPrompt, findOwnSessionEvent, hostDelegationBudget, hostDelegationDepth, isHostDepthRefusal, explainDelegationRefusal } from './harness-compat.ts'
-import { markMailboxDelivered, appendMailbox, CAPTAIN_KEY, createMessage, readRetiredMemberIds, readTeamSync, readTeam, releaseMailboxDelivery, withTeamLock, writeTeam } from './state.ts'
+import {
+  agentTeamsSource, availableSubagentProviders, flushAgentSession, isMaintenanceActivation,
+  observedSessionFormatVersion, outputLimitTurn, selectSubagentModel, type SessionFormatBearer,
+  guardSubagentCreation, startMember, usesManagedActivations, guardSubagentDelivery,
+  installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames,
+  startMemberWithLenientFilter, steerMemberPrompt, findOwnSessionEvent, hostDelegationBudget,
+  hostDelegationDepth, isHostDepthRefusal, explainDelegationRefusal,
+} from './harness-compat.ts'
+import {
+  markMailboxDelivered, appendMailbox, CAPTAIN_KEY, createMessage, isMemberAdmitted,
+  readRetiredMemberIds, readTeamSync, readTeam, releaseMailboxDelivery, withTeamLock, writeTeam,
+} from './state.ts'
 import { mailboxPrompt } from './mailbox.ts'
 import { nearestLiveLead } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
@@ -148,6 +158,14 @@ export interface MemberSelectionRuntime {
     operation: () => Promise<T>,
     setup?: TeamMember['runtimeSetup'],
   ): Promise<T>
+  /** Push a new model selection to a currently resident child on legacy/0.2.2 hosts. */
+  applyLiveModel?(childId: string, selection: Readonly<ModelSelection>): boolean
+  /**
+   * Mark `childId` as undergoing an AgentTeams-initiated maintenance restore
+   * (e.g., `subagents.selectModel()` or cold manual compaction) so `agent/created`
+   * recognizes the restore BEFORE DSH `0.2.3+` registers `resident.set(childId, ...)`.
+   */
+  withMaintenance?<T>(childId: string, operation: () => Promise<T>): Promise<T>
 }
 
 /**
@@ -344,7 +362,7 @@ export async function failMemberOpenAttempt(
   const lockKey = `team:${stateRoot}:${teamId}`
   const prepared = await withTeamLock(lockKey, async () => {
     const team = await readTeam(stateRoot, teamId)
-    if (team === undefined || team.halted === true || team.captainSessionId !== observed.captainSessionId) return
+    if (team === undefined || !isMemberAdmitted(team, memberName) || team.captainSessionId !== observed.captainSessionId) return
     const member = team.members.find(candidate => candidate.name === memberName && candidate.id === observed.memberId)
     const task = team.tasks.find(candidate => candidate.assignee === memberName
       && (candidate.status === 'claimed' || candidate.status === 'in_progress'))
@@ -366,7 +384,10 @@ export async function failMemberOpenAttempt(
       task.output = summary
       task.updatedAt = Date.now()
     }
-    if (member !== undefined && ctx.agents.get(brandedSessionId(member.id))?.status !== 'running') member.status = 'idle'
+    if (member !== undefined && member.status !== 'removed') {
+      member.lastError = summary
+      if (ctx.agents.get(brandedSessionId(member.id))?.status !== 'running') member.status = 'idle'
+    }
     // Only a terminal record of the observed task may be described, and only a
     // completed one supports a claim about delivered work. Anything else — a
     // never-assigned member, or a record left pending/claimed while the error was
@@ -381,7 +402,9 @@ export async function failMemberOpenAttempt(
         : {},
       deliveryClaimedAt: Date.now(),
     }
-    if (disposition === 'failed_attempt') await writeTeam(stateRoot, team)
+    if (disposition === 'failed_attempt' || (member !== undefined && member.status !== 'removed')) {
+      await writeTeam(stateRoot, team)
+    }
     await appendMailbox(stateRoot, team.id, CAPTAIN_KEY, message)
     if (disposition === 'failed_attempt' && task !== undefined) {
       appendTeamEvent(ctx, captainSessionOf(ctx, team.captainSessionId, fallbackSession), 'agent-teams/task-updated', {
@@ -421,11 +444,13 @@ async function commitFallbackRoute(
 ): Promise<boolean> {
   return withTeamLock(`team:${stateRoot}:${teamId}`, async () => {
     const team = await readTeam(stateRoot, teamId)
-    if (signal.aborted || team === undefined || team.captainSessionId !== child.session.header.parentSession || team.halted === true) return false
+    if (signal.aborted || team === undefined || team.captainSessionId !== child.session.header.parentSession || !isMemberAdmitted(team, memberName)) return false
     const member = team.members.find(candidate => candidate.name === memberName && candidate.id === child.id)
     if (member === undefined || member.status === 'removed' || member.stopping === true) return false
     member.activeProvider = fallback.provider
     member.activeModel = fallback.model
+    delete member.activeReasoningEffort
+    member.routeSource = 'fallback'
     member.fallbackActive = true
     let committed = false
     const onCommit = (): void => {
@@ -454,7 +479,7 @@ function pendingSelectionKey(parentSessionId: string, label: string): string {
  * attribute the primary model's `reasoningEffort` to the fallback model.
  */
 export function effectiveMemberRoute(
-  member: Pick<TeamMember, 'provider' | 'model' | 'reasoningEffort' | 'activeProvider' | 'activeModel' | 'fallbackActive'>,
+  member: Pick<TeamMember, 'provider' | 'model' | 'reasoningEffort' | 'activeProvider' | 'activeModel' | 'activeReasoningEffort' | 'routeSource' | 'fallbackActive'>,
 ): { provider: string; model: string; reasoningEffort?: string } {
   const primaryProvider = member.provider?.trim() ?? ''
   const primaryModel = member.model?.trim() ?? ''
@@ -463,12 +488,16 @@ export function effectiveMemberRoute(
   const provider = (activeProvider !== undefined && activeProvider !== '' ? activeProvider : primaryProvider)
   const model = (activeModel !== undefined && activeModel !== '' ? activeModel : primaryModel)
   const routeSwitched = member.fallbackActive === true
+    || member.routeSource === 'manual'
     || (activeProvider !== undefined && activeProvider !== '' && activeProvider !== primaryProvider)
     || (activeModel !== undefined && activeModel !== '' && activeModel !== primaryModel)
+  const activeEffort = member.activeReasoningEffort?.trim()
   const primaryEffort = member.reasoningEffort?.trim()
-  const reasoningEffort = routeSwitched || primaryEffort === undefined || primaryEffort === ''
-    ? undefined
-    : primaryEffort
+  const reasoningEffort = member.routeSource === 'manual'
+    ? (activeEffort !== undefined && activeEffort !== '' ? activeEffort : undefined)
+    : routeSwitched || primaryEffort === undefined || primaryEffort === ''
+      ? undefined
+      : primaryEffort
   return {
     provider,
     model,
@@ -481,9 +510,13 @@ function selectionFromMember(member: TeamMember | undefined): MemberLlmSelection
   const provider = (member.activeProvider ?? member.provider).trim()
   const model = (member.activeModel ?? member.model).trim()
   if (provider === '' || model === '') return undefined
-  // Effort ids belong to the original model. After a fallback, its own
-  // provider default remains authoritative, including after cold recovery.
-  const reasoningEffort = member.fallbackActive === true ? undefined : member.reasoningEffort?.trim()
+  // Effort ids belong to the selected model. Manual mid-run switches carry
+  // their own activeReasoningEffort; automatic fallbacks defer to the target default.
+  const reasoningEffort = member.routeSource === 'manual'
+    ? member.activeReasoningEffort?.trim()
+    : member.fallbackActive === true
+      ? undefined
+      : member.reasoningEffort?.trim()
   return {
     provider,
     model,
@@ -681,6 +714,8 @@ export function installMemberSelectionRuntime(
 ): MemberSelectionRuntime {
   const pending = new Map<string, MemberLlmSelection>()
   const pendingSetup = new Map<string, NonNullable<TeamMember['runtimeSetup']>>()
+  const liveModelControllers = new Map<string, (next: Readonly<ModelSelection>) => void>()
+  const maintenanceChildIds = new Map<string, number>()
   installContinuableMemberSetup(ctx, (childCtx, child) => {
     const parentSessionId = child.session.header.parentSession
     if (parentSessionId === undefined) return () => undefined
@@ -703,7 +738,7 @@ export function installMemberSelectionRuntime(
       if (payload.agent.id !== child.id) return next()
       const admitted = await withTeamLock(`team:${stateRoot}:${teamId}`, async () => {
         const team = await readTeam(stateRoot, teamId)
-        return team?.captainSessionId === parentSessionId && team.phase !== 'staged' && team.halted !== true
+        return team?.captainSessionId === parentSessionId && isMemberAdmitted(team, memberName)
           && team.members.some(member => member.id === child.id && member.name === memberName && member.status !== 'removed' && member.stopping !== true)
           && !team.tasks.some(task => task.reassigning === true && task.assignee === memberName)
       })
@@ -739,10 +774,12 @@ export function installMemberSelectionRuntime(
     }
     const cleanupAdmission = (): void => { disposeSetup(); disposeAdmission() }
     let selection = pending.get(key)
+    let durableMemberRecord: TeamMember | undefined
     if (selection === undefined) {
       const team = readTeamSync(stateRoot, teamId)
       if (team?.captainSessionId !== parentSessionId) return cleanupAdmission
       const durableMember = team.members.find(member => member.name === memberName)
+      durableMemberRecord = durableMember
       selection = selectionFromMember(durableMember)
       if (selection !== undefined) {
         const descriptorHasRoute = descriptor.agentProvider !== undefined || descriptor.agentModel !== undefined
@@ -848,13 +885,60 @@ export function installMemberSelectionRuntime(
     const cleanupFailure = (): void => { disposeOutputLimit(); disposeFailure(); cleanupAdmission() }
     // Legacy teams still need failure reporting even without a saved route.
     if (selection === undefined) return cleanupFailure
-    const selectionRef = { current: modelSelection(selection), assembled: undefined as ModelSelection | undefined }
+    const maintenanceRestore = (maintenanceChildIds.get(child.id) ?? 0) > 0
+      || isMaintenanceActivation(ctx.subagents, child.id)
+    // Respect a newer native `model/selection` event written by DSH 0.2.3+'s
+    // `subagents.selectModelByUser` / `selectModel` (including A -> B -> A round
+    // trips where initial === latest but `latest.seq > initial.seq`) so cold
+    // resume never silently clobbers a user-initiated switch back to an older
+    // team.json route. On <=0.2.2 (no native `subagents.selectModel`), honor
+    // a newer durable team.json switch via `activeModelSwitchedAt`.
+    const initialChildSelection = pending.has(key) ? undefined : ownInitialModelSelection(child)
+    const latestChildSelection = pending.has(key) ? undefined : ownLatestModelSelection(child)
+    const hasNativeSubagentSelect = typeof (ctx.subagents as unknown as { selectModel?: unknown }).selectModel === 'function'
+    const childSelectionSeqAdvanced = latestChildSelection !== undefined
+      && initialChildSelection !== undefined
+      && latestChildSelection.seq !== undefined
+      && initialChildSelection.seq !== undefined
+      && latestChildSelection.seq > initialChildSelection.seq
+    const childSelectionValueChanged = latestChildSelection !== undefined
+      && initialChildSelection !== undefined
+      && (initialChildSelection.provider !== latestChildSelection.provider
+        || initialChildSelection.model !== latestChildSelection.model
+        || initialChildSelection.reasoningEffort !== latestChildSelection.reasoningEffort)
+    const switchedAt = durableMemberRecord?.activeModelSwitchedAt
+    const childHasNativeSwitch = latestChildSelection !== undefined
+      && latestChildSelection.provider !== undefined
+      && latestChildSelection.model !== undefined
+      && (childSelectionSeqAdvanced || childSelectionValueChanged)
+      && (hasNativeSubagentSelect
+        || switchedAt === undefined
+        || (latestChildSelection.ts !== undefined && latestChildSelection.ts > switchedAt))
+    const effectiveSelection = childHasNativeSwitch
+      && (latestChildSelection.provider !== selection.provider
+        || latestChildSelection.model !== selection.model
+        || latestChildSelection.reasoningEffort !== selection.reasoningEffort)
+      ? {
+        provider: latestChildSelection.provider!,
+        model: latestChildSelection.model!,
+        ...latestChildSelection.reasoningEffort === undefined ? {} : { reasoningEffort: latestChildSelection.reasoningEffort },
+        ...selection.fallback === undefined ? {} : { fallback: selection.fallback },
+      }
+      : selection
+    const selectionRef = { current: modelSelection(effectiveSelection), assembled: undefined as ModelSelection | undefined }
     // Newer Harness owns the next-step selection in the Agent's durable model
     // API. Its installModelSelection hook now only contributes switch notices.
     const model = (child as Agent & { model?: { select(selection: Readonly<ModelSelection>): void } }).model
     const nativeModel = typeof model?.select === 'function' ? model : undefined
-    nativeModel?.select(selectionRef.current)
+    if (!maintenanceRestore) {
+      nativeModel?.select(selectionRef.current)
+    }
     const disposeSelection = installModelSelection(childCtx, selectionRef)
+    const applyLive = (nextSelection: Readonly<ModelSelection>): void => {
+      selectionRef.current = { ...nextSelection }
+      nativeModel?.select(selectionRef.current)
+    }
+    liveModelControllers.set(child.id, applyLive)
     const fallback = selection.fallback
     let switched = false
     const recoveryLifetime = new AbortController()
@@ -901,6 +985,7 @@ export function installMemberSelectionRuntime(
       return nativeModel === undefined ? { kind: 'retry' as const } : undefined
     })
     return () => {
+      if (liveModelControllers.get(child.id) === applyLive) liveModelControllers.delete(child.id)
       recoveryLifetime.abort()
       disposeFallback()
       disposeSelection()
@@ -915,6 +1000,22 @@ export function installMemberSelectionRuntime(
       const descriptor = ownSubagentDescriptor(agent)
       return descriptor?.mode === 'continuable'
         && pending.has(pendingSelectionKey(parent, descriptor.label))
+    },
+    applyLiveModel(childId, nextSelection) {
+      const apply = liveModelControllers.get(childId)
+      if (apply === undefined) return false
+      apply(nextSelection)
+      return true
+    },
+    async withMaintenance<T>(childId: string, operation: () => Promise<T>): Promise<T> {
+      maintenanceChildIds.set(childId, (maintenanceChildIds.get(childId) ?? 0) + 1)
+      try {
+        return await operation()
+      } finally {
+        const remaining = (maintenanceChildIds.get(childId) ?? 1) - 1
+        if (remaining <= 0) maintenanceChildIds.delete(childId)
+        else maintenanceChildIds.set(childId, remaining)
+      }
     },
     async withPending<T>(
       parentSessionId: string,
@@ -1087,8 +1188,10 @@ export async function spawnMember(
   // mirror what startContinuable would reject, with an actionable error.
   const provider = ctx.subagents.getProvider(config.provider)
   if (provider === undefined) {
+    const listed = availableSubagentProviders(ctx.subagents)
     throw new Error(
-      `agent-teams: no subagent provider "${config.provider}" is registered (available: ${ctx.subagents.list().join(', ') || 'none'}) — `
+      `agent-teams: no subagent provider "${config.provider}" is registered`
+      + `${listed.length > 0 ? ` (available: ${listed.join(', ')})` : ''} — `
       + 'check that the subagent provider row (e.g. subagent-spawn) is mounted in the composition',
     )
   }
@@ -1251,19 +1354,56 @@ function ownSubagentDescriptor(agent: Agent) {
   return event === undefined ? undefined : foldSubagentDescriptor([event])
 }
 
+interface ObservedModelSelection {
+  readonly provider?: string
+  readonly model?: string
+  readonly reasoningEffort?: string
+  readonly seq?: number
+  readonly ts?: number
+}
+
+function parseModelSelectionEvent(event: unknown): ObservedModelSelection | undefined {
+  const entry = event as { readonly data?: unknown; readonly seq?: unknown; readonly ts?: unknown } | undefined
+  const data = entry?.data
+  if (typeof data !== 'object' || data === null) return undefined
+  const record = data as Record<string, unknown>
+  const provider = typeof record['provider'] === 'string' ? record['provider'] : undefined
+  const model = typeof record['model'] === 'string' ? record['model'] : undefined
+  const reasoningEffort = typeof record['reasoningEffort'] === 'string' && record['reasoningEffort'].trim() !== ''
+    ? record['reasoningEffort'].trim()
+    : undefined
+  if (provider === undefined && model === undefined) return undefined
+  const seq = typeof entry?.seq === 'number' && Number.isFinite(entry.seq) ? entry.seq : undefined
+  const ts = typeof entry?.ts === 'number' && Number.isFinite(entry.ts) ? entry.ts : undefined
+  return {
+    provider,
+    model,
+    ...reasoningEffort === undefined ? {} : { reasoningEffort },
+    ...seq === undefined ? {} : { seq },
+    ...ts === undefined ? {} : { ts },
+  }
+}
+
 /** Harness 0.2.3+ stores a continuable child's initial model route in its own `model/selection` event. */
-function ownInitialModelSelection(agent: Agent): { readonly provider?: string; readonly model?: string } | undefined {
+function ownInitialModelSelection(agent: Agent): ObservedModelSelection | undefined {
+  if (agent.session === undefined) return undefined
   const event = findOwnSessionEvent(
     agent.session,
     entry => (entry as { readonly type?: string }).type === 'model/selection',
     { order: 'oldest' },
   )
-  const data = (event as { readonly data?: unknown } | undefined)?.data
-  if (typeof data !== 'object' || data === null) return undefined
-  const record = data as Record<string, unknown>
-  const provider = typeof record['provider'] === 'string' ? record['provider'] : undefined
-  const model = typeof record['model'] === 'string' ? record['model'] : undefined
-  return provider === undefined && model === undefined ? undefined : { provider, model }
+  return parseModelSelectionEvent(event)
+}
+
+/** Latest durable `model/selection` event on a child session (captures user/subagents.selectModel switches). */
+function ownLatestModelSelection(agent: Agent): ObservedModelSelection | undefined {
+  if (agent.session === undefined) return undefined
+  const event = findOwnSessionEvent(
+    agent.session,
+    entry => (entry as { readonly type?: string }).type === 'model/selection',
+    { order: 'newest' },
+  )
+  return parseModelSelectionEvent(event)
 }
 
 /** Nearest AgentTeams member ancestor of one creation request. */
@@ -1315,7 +1455,7 @@ function resolveMemberLabel(ctx: Context, stateDir: string, parent: Agent): Memb
         memberName,
         relativeDepth: depth,
         member: team?.members.find(item => item.id === ancestor!.id && item.name === memberName),
-        halted: team?.halted === true,
+        halted: !isMemberAdmitted(team, memberName),
       }
     }
     const parentId: SessionId | undefined = ancestor.session.header.parentSession
@@ -1383,4 +1523,435 @@ export function memberActivity(
     activity.set(id, live === undefined ? 'ready' : live.status)
   }
   return activity
+}
+
+interface CaptainLegacySelectionBridge {
+  selection: ModelSelection
+  eventIndex: number
+  assembled?: ModelSelection
+}
+
+const captainLegacySelectionBridges = new WeakMap<Agent, CaptainLegacySelectionBridge>()
+
+function latestModelSelectionEventIndex(agent: Agent): number {
+  if (agent.session === undefined) return -1
+  try {
+    const latest = findOwnSessionEvent(
+      agent.session,
+      entry => (entry as { readonly type?: string }).type === 'model/selection',
+      { order: 'newest' },
+    )
+    if (latest !== undefined && typeof latest.seq === 'number') return latest.seq
+  } catch {
+    // Fall back to legacy array inspection in minimal test mocks.
+  }
+  const events = (agent.session as unknown as { events?: readonly { readonly type?: string }[] } | undefined)?.events
+  if (!Array.isArray(events)) return -1
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    if (events[i]?.type === 'model/selection') return i
+  }
+  return -1
+}
+
+function isBridgeSelectionLatest(agent: Agent, bridge: CaptainLegacySelectionBridge): boolean {
+  const latestIndex = latestModelSelectionEventIndex(agent)
+  return latestIndex <= bridge.eventIndex
+}
+
+/** Current effective model route of a live captain session (read-only). */
+export function currentCaptainModelRoute(
+  captain: Agent | undefined,
+): { readonly provider: string; readonly model: string; readonly reasoningEffort?: string } | undefined {
+  if (captain === undefined) return undefined
+  const modelApi = (captain as Agent & {
+    model?: { current?: () => Readonly<{ provider?: string; model?: string; reasoningEffort?: unknown }> | undefined }
+  }).model
+  const current = typeof modelApi?.current === 'function' ? modelApi.current() : undefined
+  const bridge = captainLegacySelectionBridges.get(captain)
+  const bridged = bridge !== undefined && isBridgeSelectionLatest(captain, bridge) ? bridge.selection : undefined
+  const logged = ownLatestModelSelection(captain)
+  const header = typeof captain.session?.requestHeader === 'function'
+    ? captain.session.requestHeader()?.config
+    : undefined
+  const provider = current?.provider ?? bridged?.provider ?? logged?.provider ?? header?.provider ?? captain.options?.provider
+  const model = current?.model ?? bridged?.model ?? logged?.model ?? header?.model ?? captain.options?.model
+  if (typeof provider !== 'string' || provider === '' || typeof model !== 'string' || model === '') return undefined
+  const rawEffort = current !== undefined
+    ? current.reasoningEffort
+    : bridged !== undefined
+      ? bridged.reasoningEffort
+      : logged !== undefined
+        ? logged.reasoningEffort
+        : header?.reasoningEffort
+  const reasoningEffort = typeof rawEffort === 'string' && rawEffort.trim() !== '' ? rawEffort.trim() : undefined
+  return {
+    provider,
+    model,
+    ...reasoningEffort === undefined ? {} : { reasoningEffort },
+  }
+}
+
+/**
+ * Inspect a cold (unattached) captain session's latest model route without
+ * waking its agent, using `sessionController.inspect()` when available.
+ */
+export async function inspectColdCaptainModelRoute(
+  ctx: Context,
+  captainSessionId: string,
+): Promise<{ readonly provider: string; readonly model: string; readonly reasoningEffort?: string } | undefined> {
+  if (captainSessionId === '') return undefined
+  const get = typeof (ctx as unknown as { get?: unknown }).get === 'function'
+    ? (key: string) => {
+      try { return ctx.get(key as never) } catch { return undefined }
+    }
+    : () => undefined
+  const controller = get('sessionController') as {
+    inspect?: (id: SessionId) => Promise<{ readonly events?: readonly { readonly type?: string; readonly data?: unknown }[] } | undefined>
+  } | undefined
+  if (typeof controller?.inspect !== 'function') return undefined
+  try {
+    const inspected = await controller.inspect(brandedSessionId(captainSessionId))
+    const events = inspected?.events
+    if (!Array.isArray(events)) return undefined
+    let fallbackHeader: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string } | undefined
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const event = events[i]
+      if (event?.type === 'model/selection') {
+        const parsed = parseModelSelectionEvent(event)
+        if (parsed?.provider && parsed.model) {
+          return {
+            provider: parsed.provider,
+            model: parsed.model,
+            ...parsed.reasoningEffort === undefined ? {} : { reasoningEffort: parsed.reasoningEffort },
+          }
+        }
+      } else if (fallbackHeader === undefined && event?.type === 'request/header') {
+        const cfg = (event.data as { readonly config?: Record<string, unknown> } | undefined)?.config
+        const provider = typeof cfg?.['provider'] === 'string' ? cfg['provider'] : ''
+        const model = typeof cfg?.['model'] === 'string' ? cfg['model'] : ''
+        const effort = typeof cfg?.['reasoningEffort'] === 'string' && cfg['reasoningEffort'].trim() !== ''
+          ? cfg['reasoningEffort'].trim()
+          : undefined
+        if (provider !== '' && model !== '') {
+          fallbackHeader = { provider, model, ...effort === undefined ? {} : { reasoningEffort: effort } }
+        }
+      }
+    }
+    return fallbackHeader
+  } catch {
+    return undefined
+  }
+}
+
+/** Validated route switch target for one member or the captain. */
+export interface ModelSwitchRequest {
+  readonly provider: string
+  readonly model: string
+  /** Optional adapter-owned effort id; omit or pass `'default'`/`''` to use target default. */
+  readonly reasoningEffort?: string | null
+}
+
+/** Validate a switch target against the host LLM registry before mutating anything. */
+export async function resolveModelSwitchTarget(
+  ctx: Context,
+  request: ModelSwitchRequest,
+  signal?: AbortSignal,
+): Promise<{ readonly provider: string; readonly model: string; readonly reasoningEffort?: string }> {
+  const provider = request.provider.trim()
+  const model = request.model.trim()
+  if (provider === '' || model === '') {
+    throw new Error('provider and model must be non-empty strings')
+  }
+  const rawEffort = typeof request.reasoningEffort === 'string' ? request.reasoningEffort.trim() : ''
+  const effort = rawEffort === '' || rawEffort === 'default' ? undefined : ReasoningEffortId(rawEffort)
+  let resolved: Awaited<ReturnType<typeof ctx.llm.resolveCallConfig>>
+  try {
+    resolved = await ctx.llm.resolveCallConfig({
+      provider,
+      model,
+      ...effort === undefined ? {} : { reasoningEffort: effort },
+    }, signal)
+  } catch (error: unknown) {
+    throw new Error(describeMemberRouteFailure(provider, model, error), { cause: error })
+  }
+  await validateMemberLlmSelections(ctx, [{
+    provider: resolved.provider,
+    model: resolved.model,
+    ...resolved.reasoningEffort === undefined ? {} : { reasoningEffort: String(resolved.reasoningEffort) },
+  }], signal)
+  return {
+    provider: resolved.provider,
+    model: resolved.model,
+    ...resolved.reasoningEffort === undefined ? {} : { reasoningEffort: String(resolved.reasoningEffort) },
+  }
+}
+
+/**
+ * Switch one team member's active model route and reasoning effort cleanly.
+ *
+ * - Unspawned members (`member.id === ''`) update their primary `provider`/`model`/`reasoningEffort`.
+ * - Spawned members keep primary `provider`/`model` immutable (preserving cold-resume
+ *   descriptor/initial-selection invariants) and write `activeProvider`/`activeModel`/
+ *   `activeReasoningEffort`/`routeSource: 'manual'`.
+ * - On Harness 0.2.3-alpha.2+, delegates durable child persistence to official
+ *   `ctx.subagents.selectModel()` (handles both resident & cold continuable children
+ *   without touching `agentDefaultModel`); on <=0.2.2 updates resident `selectionRef`/
+ *   `nativeModel` and flushes the session.
+ */
+export async function applyMemberModelSwitch(
+  ctx: Context,
+  selections: MemberSelectionRuntime,
+  captain: Agent | undefined,
+  member: TeamMember,
+  target: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string },
+  signal?: AbortSignal,
+): Promise<{ readonly provider: string; readonly model: string; readonly reasoningEffort?: string }> {
+  const nextSelection: ModelSelection = {
+    provider: target.provider,
+    model: target.model,
+    ...target.reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(target.reasoningEffort) },
+  }
+  if (member.id === '') {
+    member.provider = target.provider
+    member.model = target.model
+    member.reasoningEffort = target.reasoningEffort
+    delete member.activeProvider
+    delete member.activeModel
+    delete member.activeReasoningEffort
+    delete member.routeSource
+    delete member.fallbackActive
+    return target
+  }
+
+  const authority = captain !== undefined
+    ? { kind: 'ancestor' as const, agent: captain }
+    : { kind: 'user' as const }
+  const runNativeSelect = () => selectSubagentModel(ctx.subagents, brandedSessionId(member.id), nextSelection, authority, signal)
+  const nativeResult = selections.withMaintenance
+    ? await selections.withMaintenance(member.id, runNativeSelect)
+    : await runNativeSelect()
+  if (!nativeResult.supported) {
+    // Harness <= 0.2.2: update resident controller immediately if live; cold
+    // members will apply `activeProvider`/`activeModel`/`activeReasoningEffort`
+    // in `installMemberSelectionRuntime()` upon their next cold resume.
+    selections.applyLiveModel?.(member.id, nextSelection)
+    const live = ctx.agents.get(brandedSessionId(member.id))
+    if (live !== undefined) {
+      const liveModel = (live as Agent & { model?: { select(sel: Readonly<ModelSelection>): void } }).model
+      if (typeof liveModel?.select === 'function') liveModel.select(nextSelection)
+      await flushAgentSession(ctx, live.session)
+    }
+  }
+  member.activeProvider = target.provider
+  member.activeModel = target.model
+  if (target.reasoningEffort !== undefined) member.activeReasoningEffort = target.reasoningEffort
+  else delete member.activeReasoningEffort
+  member.routeSource = 'manual'
+  member.activeModelSwitchedAt = Date.now()
+  member.fallbackActive = false
+  delete member.lastError
+  return target
+}
+
+/**
+ * Switch the captain session's model route without mutating `agentDefaultModel`.
+ *
+ * - Harness 0.2.3+: uses native `captain.model.select()` + `sessions.flush()`.
+ * - Harness <=0.2.2: appends a durable `model/selection` session event and
+ *   installs a prepended scoped selection bridge on `captain.ctx` that yields
+ *   automatically if a newer composer `model/selection` event is later recorded.
+ */
+export async function applyCaptainModelSwitch(
+  ctx: Context,
+  captain: Agent,
+  target: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string },
+): Promise<{ readonly provider: string; readonly model: string; readonly reasoningEffort?: string }> {
+  const nextSelection: ModelSelection = {
+    provider: target.provider,
+    model: target.model,
+    ...target.reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(target.reasoningEffort) },
+  }
+  const modelApi = (captain as Agent & {
+    model?: { select?: (selection: Readonly<ModelSelection>) => void }
+  }).model
+  if (typeof modelApi?.select === 'function') {
+    modelApi.select(nextSelection)
+    await flushAgentSession(ctx, captain.session)
+    return target
+  }
+
+  // Harness <=0.2.2 fallback: persist durable `model/selection` and wire a
+  // session-only scoped waterfall bridge without mutating `agentDefaultModel`.
+  const captainCtx = (captain as Agent & { ctx?: Context }).ctx
+  if (captainCtx === undefined || typeof captainCtx.on !== 'function') {
+    throw new Error('This Harness version does not support session-only captain model switching; change the captain model from its conversation composer.')
+  }
+  const sessionAppender = captain.session as unknown as { append?: (type: string, data: unknown) => void }
+  if (typeof sessionAppender?.append === 'function') {
+    sessionAppender.append('model/selection', nextSelection)
+  }
+  const eventIndex = latestModelSelectionEventIndex(captain)
+  let bridge = captainLegacySelectionBridges.get(captain)
+  if (bridge === undefined) {
+    bridge = { selection: nextSelection, eventIndex }
+    captainLegacySelectionBridges.set(captain, bridge)
+    const activeBridge = bridge
+    captainCtx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+      const selected = isBridgeSelectionLatest(captain, activeBridge) ? activeBridge.selection : undefined
+      const assembled = await next()
+      activeBridge.assembled = selected
+      if (selected === undefined) return assembled
+      return {
+        ...assembled,
+        variables: {
+          ...assembled.variables,
+          provider: selected.provider,
+          model: selected.model,
+        },
+      }
+    }, { prepend: true })
+    captainCtx.on('agent/request', async (_payload, next) => {
+      const resolved = await next()
+      const selected = activeBridge.assembled ?? (isBridgeSelectionLatest(captain, activeBridge) ? activeBridge.selection : undefined)
+      if (selected === undefined) return resolved
+      const { reasoningEffort: _inheritedEffort, ...withoutInheritedEffort } = resolved
+      return {
+        ...withoutInheritedEffort,
+        provider: selected.provider,
+        model: selected.model,
+        ...selected.reasoningEffort === undefined ? {} : { reasoningEffort: selected.reasoningEffort },
+      }
+    }, { prepend: true })
+    captainCtx.on('agent/pre-step', async ({ agent, messages, signal, step }, next) => {
+      const decision = await next()
+      if (decision.kind === 'reject' || signal.aborted) return decision
+      if (decision.messages.length === 0 && (step === 1 || messages.length > 0)) return decision
+      const selected = activeBridge.assembled ?? (isBridgeSelectionLatest(captain, activeBridge) ? activeBridge.selection : undefined)
+      const previous = agent.session.requestHeader()?.config
+      if (selected === undefined || previous === undefined
+        || (selected.provider === previous.provider && selected.model === previous.model)) {
+        return decision
+      }
+      if (decision.messages.some(msg => (msg as { source?: { kind?: string } }).source?.kind === 'model-selection')) {
+        return decision
+      }
+      const from = previous.provider === selected.provider ? previous.model : `${previous.provider}/${previous.model}`
+      const to = selected.provider === previous.provider ? selected.model : `${selected.provider}/${selected.model}`
+      return {
+        ...decision,
+        messages: [
+          ...decision.messages,
+          createUserMessage({
+            content: [{ type: 'text', text: `[model changed: assistant turns above this point were generated by ${from}; the session continues with ${to}]` }],
+            source: agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(agent)),
+          }),
+        ],
+      }
+    }, { prepend: true })
+  } else {
+    bridge.selection = nextSelection
+    bridge.eventIndex = eventIndex
+  }
+  await flushAgentSession(ctx, captain.session)
+  return target
+}
+
+/** Normalized provider/model catalog returned by `GET /plugins/dsh-agent-teams/models`. */
+export interface HostModelCatalogGroup {
+  readonly id: string
+  readonly name: string
+  readonly models: readonly {
+    readonly id: string
+    readonly name: string
+    readonly description?: string
+    readonly reasoning?: {
+      readonly efforts: readonly { readonly id: string; readonly name: string; readonly description?: string }[]
+      readonly defaultEffort?: string
+    }
+  }[]
+}
+
+export interface HostModelCatalog {
+  readonly groups: readonly HostModelCatalogGroup[]
+  readonly failures: readonly { readonly provider: string; readonly message: string }[]
+  readonly default?: { readonly provider: string; readonly model: string; readonly reasoningEffort?: string }
+}
+
+/**
+ * Build a session-independent model catalog from the host's ModelController
+ * (0.2.3+), SessionController (0.2.2), or direct `ctx.llm` providers.
+ */
+export async function listHostModelCatalog(ctx: Context, signal?: AbortSignal): Promise<HostModelCatalog> {
+  const get = typeof (ctx as unknown as { get?: unknown }).get === 'function'
+    ? (key: string) => ctx.get(key as never)
+    : () => undefined
+  const modelController = get('modelController') as { catalog?: (sig?: AbortSignal) => Promise<HostModelCatalog> } | undefined
+  if (typeof modelController?.catalog === 'function') {
+    try {
+      const result = await modelController.catalog(signal)
+      if (result !== undefined && Array.isArray(result.groups)) return result
+    } catch { /* fall through */ }
+  }
+  const sessionController = get('sessionController') as { modelCatalog?: (sig?: AbortSignal) => Promise<HostModelCatalog> } | undefined
+  if (typeof sessionController?.modelCatalog === 'function') {
+    try {
+      const result = await sessionController.modelCatalog(signal)
+      if (result !== undefined && Array.isArray(result.groups)) return result
+    } catch { /* fall through */ }
+  }
+  const groups: HostModelCatalogGroup[] = []
+  const failures: { readonly provider: string; readonly message: string }[] = []
+  const listProviders = ctx.llm.listProviders
+  if (typeof listProviders !== 'function') return { groups, failures }
+  const resolveModelInfo = (ctx.llm as unknown as {
+    resolveModelInfo?: (provider: string, model: string, sig?: AbortSignal) => Promise<{
+      reasoning?: {
+        efforts?: readonly { id: string; name?: string; description?: string }[]
+        defaultEffort?: string
+      }
+    } | undefined>
+  }).resolveModelInfo
+  for (const provider of listProviders.call(ctx.llm)) {
+    if (signal?.aborted === true) break
+    try {
+      const rawModels = await ctx.llm.listModels(provider.id)
+      const models: HostModelCatalogGroup['models'][number][] = []
+      for (const candidate of rawModels) {
+        let reasoning: HostModelCatalogGroup['models'][number]['reasoning']
+        if (typeof resolveModelInfo === 'function') {
+          try {
+            const info = await resolveModelInfo.call(ctx.llm, provider.id, candidate.id, signal)
+            if (info?.reasoning?.efforts && info.reasoning.efforts.length > 0) {
+              reasoning = {
+                efforts: info.reasoning.efforts.map(e => ({
+                  id: String(e.id),
+                  name: e.name ?? String(e.id),
+                  ...e.description === undefined ? {} : { description: e.description },
+                })),
+                ...info.reasoning.defaultEffort === undefined ? {} : { defaultEffort: String(info.reasoning.defaultEffort) },
+              }
+            }
+          } catch { /* metadata optional */ }
+        }
+        models.push({
+          id: candidate.id,
+          name: (candidate as { name?: string }).name ?? candidate.id,
+          ...(candidate as { description?: string }).description === undefined
+            ? {}
+            : { description: (candidate as { description?: string }).description },
+          ...reasoning === undefined ? {} : { reasoning },
+        })
+      }
+      if (models.length > 0) {
+        groups.push({
+          id: provider.id,
+          name: (provider as { name?: string }).name ?? provider.id,
+          models,
+        })
+      }
+    } catch (error: unknown) {
+      failures.push({ provider: provider.id, message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  return { groups, failures }
 }

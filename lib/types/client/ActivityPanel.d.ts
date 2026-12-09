@@ -24,9 +24,12 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import { type ActivityTeam } from './activity-monitor.ts';
 import type { AgentTeamsCardData } from './agent-teams-card-definition.ts';
 import type { AgentTeamsTranslate } from './locales.ts';
-export declare function TeamSection({ team, modelDirectory, onContinuePlanning, onDiscarded, onNavigate, t, historic, workspace, readOnly }: {
+export declare function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSidePane, onContinuePlanning, onDiscarded, onNavigate, t, historic, workspace, readOnly }: {
     readonly team: ActivityTeam;
     readonly modelDirectory?: ModelDirectory;
+    readonly remote?: unknown;
+    readonly onRefresh?: () => void;
+    readonly onOpenSidePane?: (parentId: SessionId, childId: SessionId) => void;
     readonly onContinuePlanning?: () => void;
     readonly onDiscarded?: () => void;
     /** Navigate to a member transcript (floater hides immediately). */
@@ -34,7 +37,7 @@ export declare function TeamSection({ team, modelDirectory, onContinuePlanning, 
     readonly t: AgentTeamsTranslate;
     readonly historic?: boolean;
     readonly workspace?: boolean;
-    /** Console mode: reuse every read surface without stop, edit, or approval. */
+    /** Read-only mode: reuse every read surface without stop, pause, edit, or approval. */
     readonly readOnly?: boolean;
 }): import("react").JSX.Element;
 /** Legacy conversation cards may outlive their host archive. Project their

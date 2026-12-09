@@ -8,7 +8,8 @@
  * @module dsh-agent-teams/snapshot
  */
 import type { Context } from '@deepseek-ai/cordis';
-import type { MemberStatus, TeamState } from './types.ts';
+import { type SessionTelemetry } from './telemetry.ts';
+import type { MemberStatus, TeamRuntimeControlStatus, TeamState } from './types.ts';
 /** Visual task state for the activity panel. */
 export type VisualTaskState = 'blocked' | 'open' | 'claimed' | 'running' | 'completed' | 'failed' | 'cancelled';
 /** One member row of the activity snapshot. */
@@ -19,6 +20,10 @@ export interface TeamActivityMember {
     readonly provider: string;
     readonly model: string;
     readonly reasoningEffort: string;
+    readonly initialProvider?: string;
+    readonly initialModel?: string;
+    readonly routeSource?: 'fallback' | 'manual';
+    readonly fallbackActive?: boolean;
     readonly executionPrompt?: string;
     readonly status: MemberStatus;
     readonly activity: 'working' | 'idle' | 'unknown';
@@ -27,6 +32,9 @@ export interface TeamActivityMember {
     readonly total: number;
     readonly currentTask: string;
     readonly unread: number;
+    readonly lastError?: string;
+    readonly spawnError?: string;
+    readonly telemetry?: SessionTelemetry;
 }
 /** One task row of the activity snapshot. */
 export interface TeamActivityTask {
@@ -55,6 +63,28 @@ export interface TeamActivityMessage {
     readonly from: string;
     readonly content: string;
 }
+/** One chronological communication-feed entry across captain & members. */
+export interface TeamActivityFeedMessage {
+    readonly id: string;
+    readonly from: string;
+    readonly to: string;
+    readonly content: string;
+    readonly ts: number;
+    readonly taskId?: string;
+    readonly sourceTaskId?: string;
+    readonly read?: boolean;
+}
+/** Snapshot view of the durable runtime-control plane. */
+export interface TeamActivityRuntimeControl {
+    readonly status: TeamRuntimeControlStatus;
+    readonly revision: number;
+    readonly epoch: number;
+    readonly pausedAt?: number;
+    readonly ownerRestarted?: boolean;
+    readonly error?: string;
+    readonly memberErrors?: Readonly<Record<string, string>>;
+    readonly resumeEligibleCount: number;
+}
 /** The full panel payload for one team. */
 export interface TeamActivitySnapshot {
     readonly workspace: string;
@@ -62,13 +92,22 @@ export interface TeamActivitySnapshot {
     readonly name: string;
     readonly description?: string;
     readonly captainSessionId: string;
+    readonly captainModel?: {
+        readonly provider: string;
+        readonly model: string;
+        readonly reasoningEffort?: string;
+    };
+    readonly captainTelemetry?: SessionTelemetry;
     readonly phase: 'staged' | 'running';
     readonly planReviewState?: 'awaiting_review' | 'awaiting_feedback';
     readonly halted?: boolean;
+    readonly runtimeControl?: TeamActivityRuntimeControl;
+    readonly officialAgentTeamConflict?: boolean;
     readonly members: readonly TeamActivityMember[];
     readonly tasks: readonly TeamActivityTask[];
     readonly messageCount: number;
     readonly captainInbox: readonly TeamActivityMessage[];
+    readonly messages?: readonly TeamActivityFeedMessage[];
     /** Present when the snapshot could audit the workspace bytes. */
     readonly loopState?: string;
     readonly deliverable?: boolean;

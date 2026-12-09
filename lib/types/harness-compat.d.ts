@@ -231,4 +231,51 @@ export declare function memberToolFilter(maxDepth: number | undefined, knownTool
 export declare function startMemberWithLenientFilter<T>(start: (filter: MemberToolFilter) => Promise<T>, filter: MemberToolFilter, relaxableDeny?: readonly string[]): Promise<T>;
 /** Targeted recursive cancellation renamed with the unified activation manager. */
 export declare function drainMemberChildren(runtime: Context['subagents'], parent: Agent, ids: readonly SessionId[]): Promise<void>;
+/**
+ * Whether `childId` is currently held by a temporary Harness 0.2.3-alpha.2+
+ * cold maintenance restore (for example `ctx.subagents.selectModel()`).
+ * Maintenance restores must never be clobbered with an older `team.json` route
+ * or treated as a live working member.
+ */
+export declare function isMaintenanceActivation(runtime: Context['subagents'], childId: SessionId): boolean;
+/**
+ * Safe provider listing for error diagnostics: `ctx.subagents.list()` was
+ * removed in Harness 0.2.2+, so feature-detect before calling.
+ */
+export declare function availableSubagentProviders(runtime: Context['subagents']): string[];
+/**
+ * Switch a continuable subagent's model via Harness 0.2.3-alpha.2+'s official
+ * `ctx.subagents.selectModel()` (handles both resident and cold children,
+ * flushes, and verifies durable readback without modifying `agentDefaultModel`).
+ */
+export declare function selectSubagentModel(runtime: Context['subagents'], childId: SessionId, selection: Readonly<{
+    provider: string;
+    model: string;
+    reasoningEffort?: unknown;
+}>, authority: {
+    readonly kind: 'user';
+} | {
+    readonly kind: 'ancestor';
+    readonly agent: Agent;
+}, signal?: AbortSignal): Promise<{
+    readonly supported: true;
+    readonly selected: Readonly<{
+        provider: string;
+        model: string;
+        reasoningEffort?: unknown;
+    }>;
+} | {
+    readonly supported: false;
+}>;
+/**
+ * Explicitly flush durable session events when the host exposes `ctx.sessions.flush`.
+ * Harness does not flush automatically on `turn/end`, so critical mutations
+ * (model switches, pause checkpoints, compaction) must flush explicitly.
+ */
+export declare function flushAgentSession(ctx: Context, session: Session): Promise<void>;
+/**
+ * Whether upstream DSH's built-in `agent-team` mode (`ctx.agentTeams`) is
+ * currently enabled on this root session alongside `@nanmicoder/dsh-agent-teams`.
+ */
+export declare function isOfficialAgentTeamEnabled(ctx: Context, agent: Agent | undefined): boolean;
 export {};

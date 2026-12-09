@@ -165,10 +165,12 @@ export function orderDelegationMembers<TMember extends MemberListEntry>(
 export function teamIsActive(team: {
   readonly phase?: string
   readonly halted?: boolean
+  readonly runtimeControl?: { readonly status?: string }
   readonly members: readonly { readonly status?: string; readonly activity?: string }[]
   readonly tasks: readonly { readonly status: string }[]
 }): boolean {
   if (team.halted === true || team.phase === 'staged') return false
+  if (team.runtimeControl?.status === 'paused' || team.runtimeControl?.status === 'pausing') return false
   if (team.members.some((member) => member.activity === 'working' || member.status === 'working')) return true
   if (team.tasks.some((task) => task.status === 'pending' || task.status === 'claimed' || task.status === 'in_progress')) return true
   return team.members.length > 0 && team.tasks.length === 0

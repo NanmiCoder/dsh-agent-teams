@@ -12,7 +12,7 @@
  * @module dsh-agent-teams/members
  */
 import type { Context } from '@deepseek-ai/cordis';
-import { type Agent } from '@deepseek-ai/dsh-agent';
+import { type Agent, type ModelSelection } from '@deepseek-ai/dsh-agent';
 import type { Session } from '@deepseek-ai/dsh-session';
 import { type SessionFormatBearer } from './harness-compat.ts';
 import type { MemberToolFilter } from './tool-policies.ts';
@@ -110,6 +110,14 @@ export interface MemberSelectionRuntime {
     isPendingMember(agent: Agent): boolean;
     /** Make one selection visible while Harness materializes the fresh child. */
     withPending<T>(parentSessionId: string, label: string, selection: MemberLlmSelection, operation: () => Promise<T>, setup?: TeamMember['runtimeSetup']): Promise<T>;
+    /** Push a new model selection to a currently resident child on legacy/0.2.2 hosts. */
+    applyLiveModel?(childId: string, selection: Readonly<ModelSelection>): boolean;
+    /**
+     * Mark `childId` as undergoing an AgentTeams-initiated maintenance restore
+     * (e.g., `subagents.selectModel()` or cold manual compaction) so `agent/created`
+     * recognizes the restore BEFORE DSH `0.2.3+` registers `resident.set(childId, ...)`.
+     */
+    withMaintenance?<T>(childId: string, operation: () => Promise<T>): Promise<T>;
 }
 /**
  * Validate a resolved roster against every provider catalog before any child
@@ -205,7 +213,7 @@ export declare function failMemberOpenAttempt(ctx: Context, stateRoot: string, t
  * fallback route activates, report `activeProvider`/`activeModel` and do not
  * attribute the primary model's `reasoningEffort` to the fallback model.
  */
-export declare function effectiveMemberRoute(member: Pick<TeamMember, 'provider' | 'model' | 'reasoningEffort' | 'activeProvider' | 'activeModel' | 'fallbackActive'>): {
+export declare function effectiveMemberRoute(member: Pick<TeamMember, 'provider' | 'model' | 'reasoningEffort' | 'activeProvider' | 'activeModel' | 'activeReasoningEffort' | 'routeSource' | 'fallbackActive'>): {
     provider: string;
     model: string;
     reasoningEffort?: string;
@@ -350,4 +358,105 @@ export declare function installMemberDelegationGuard(ctx: Context, stateDir: str
  * @returns child id → live activity.
  */
 export declare function memberActivity(ctx: Context, memberIds: readonly string[]): Map<string, 'running' | 'idle' | 'ready'>;
+/** Current effective model route of a live captain session (read-only). */
+export declare function currentCaptainModelRoute(captain: Agent | undefined): {
+    readonly provider: string;
+    readonly model: string;
+    readonly reasoningEffort?: string;
+} | undefined;
+/**
+ * Inspect a cold (unattached) captain session's latest model route without
+ * waking its agent, using `sessionController.inspect()` when available.
+ */
+export declare function inspectColdCaptainModelRoute(ctx: Context, captainSessionId: string): Promise<{
+    readonly provider: string;
+    readonly model: string;
+    readonly reasoningEffort?: string;
+} | undefined>;
+/** Validated route switch target for one member or the captain. */
+export interface ModelSwitchRequest {
+    readonly provider: string;
+    readonly model: string;
+    /** Optional adapter-owned effort id; omit or pass `'default'`/`''` to use target default. */
+    readonly reasoningEffort?: string | null;
+}
+/** Validate a switch target against the host LLM registry before mutating anything. */
+export declare function resolveModelSwitchTarget(ctx: Context, request: ModelSwitchRequest, signal?: AbortSignal): Promise<{
+    readonly provider: string;
+    readonly model: string;
+    readonly reasoningEffort?: string;
+}>;
+/**
+ * Switch one team member's active model route and reasoning effort cleanly.
+ *
+ * - Unspawned members (`member.id === ''`) update their primary `provider`/`model`/`reasoningEffort`.
+ * - Spawned members keep primary `provider`/`model` immutable (preserving cold-resume
+ *   descriptor/initial-selection invariants) and write `activeProvider`/`activeModel`/
+ *   `activeReasoningEffort`/`routeSource: 'manual'`.
+ * - On Harness 0.2.3-alpha.2+, delegates durable child persistence to official
+ *   `ctx.subagents.selectModel()` (handles both resident & cold continuable children
+ *   without touching `agentDefaultModel`); on <=0.2.2 updates resident `selectionRef`/
+ *   `nativeModel` and flushes the session.
+ */
+export declare function applyMemberModelSwitch(ctx: Context, selections: MemberSelectionRuntime, captain: Agent | undefined, member: TeamMember, target: {
+    readonly provider: string;
+    readonly model: string;
+    readonly reasoningEffort?: string;
+}, signal?: AbortSignal): Promise<{
+    readonly provider: string;
+    readonly model: string;
+    readonly reasoningEffort?: string;
+}>;
+/**
+ * Switch the captain session's model route without mutating `agentDefaultModel`.
+ *
+ * - Harness 0.2.3+: uses native `captain.model.select()` + `sessions.flush()`.
+ * - Harness <=0.2.2: appends a durable `model/selection` session event and
+ *   installs a prepended scoped selection bridge on `captain.ctx` that yields
+ *   automatically if a newer composer `model/selection` event is later recorded.
+ */
+export declare function applyCaptainModelSwitch(ctx: Context, captain: Agent, target: {
+    readonly provider: string;
+    readonly model: string;
+    readonly reasoningEffort?: string;
+}): Promise<{
+    readonly provider: string;
+    readonly model: string;
+    readonly reasoningEffort?: string;
+}>;
+/** Normalized provider/model catalog returned by `GET /plugins/dsh-agent-teams/models`. */
+export interface HostModelCatalogGroup {
+    readonly id: string;
+    readonly name: string;
+    readonly models: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly description?: string;
+        readonly reasoning?: {
+            readonly efforts: readonly {
+                readonly id: string;
+                readonly name: string;
+                readonly description?: string;
+            }[];
+            readonly defaultEffort?: string;
+        };
+    }[];
+}
+export interface HostModelCatalog {
+    readonly groups: readonly HostModelCatalogGroup[];
+    readonly failures: readonly {
+        readonly provider: string;
+        readonly message: string;
+    }[];
+    readonly default?: {
+        readonly provider: string;
+        readonly model: string;
+        readonly reasoningEffort?: string;
+    };
+}
+/**
+ * Build a session-independent model catalog from the host's ModelController
+ * (0.2.3+), SessionController (0.2.2), or direct `ctx.llm` providers.
+ */
+export declare function listHostModelCatalog(ctx: Context, signal?: AbortSignal): Promise<HostModelCatalog>;
 export {};

@@ -2289,7 +2289,12 @@
  * while the queried container is declared by WorkspaceActivity.module.css. */
 @container (min-width: 800px) {
   .team[data-workspace-team] { display: grid; grid-template-columns: minmax(280px, .8fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
-  .team[data-workspace-team] > .teamHead, .team[data-workspace-team] > [data-staging-editor], .workspaceSummary { grid-column: 1 / -1; }
+  .team[data-workspace-team] > .teamHead,
+  .team[data-workspace-team] > [data-runtime-controls],
+  .team[data-workspace-team] > [data-staging-editor],
+  .team[data-workspace-team] > [data-member-inspector],
+  .team[data-workspace-team] > [data-communication-feed],
+  .workspaceSummary { grid-column: 1 / -1; }
   .workspaceSummary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
   .team[data-workspace-team] .dependencySection { align-self: stretch; }
   .team[data-workspace-team] .dagCanvas[data-layout='parallel'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }

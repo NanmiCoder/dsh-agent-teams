@@ -24,6 +24,7 @@ import {
   acknowledgeMailbox,
   markMailboxDelivered,
   discardMailboxMessages,
+  effectiveRuntimeControl,
   appendMailbox,
   archiveTeamDir,
   beginTaskAttempt,
@@ -34,7 +35,11 @@ import {
   findTeamByCaptain,
   findTeamByParticipant,
   cancelUnfinishedTask,
+  initialRunningRuntimeControl,
   invalidateTaskAttempt,
+  isMemberAdmitted,
+  isTeamPaused,
+  PROCESS_RUNTIME_OWNER_ID,
   readUnreadMailbox,
   readMailbox,
   recordRetiredMemberIds,
@@ -71,7 +76,20 @@ import {
 import type { DeliveryAudit } from './quality-gates.ts'
 import { workspaceAuditor } from './workspace-audit-service.ts'
 import { readArtifactScope, snapshotWorkspacePaths, workspacePathExists } from './artifacts.ts'
-import { agentTeamsSource, observedSessionFormatVersion, restrictableToolNames } from './harness-compat.ts'
+import { agentTeamsSource, isOfficialAgentTeamEnabled, observedSessionFormatVersion, restrictableToolNames } from './harness-compat.ts'
+import {
+  compactTeamSession,
+  pauseTeamWork,
+  resumeTeamWork,
+  RuntimeControlError,
+  sendDirectTeamMessage,
+  switchTeamModels,
+  type MemberModelChangeInput,
+  type PauseTeamResult,
+  type ResumeTeamResult,
+  type SwitchTeamModelsResult,
+} from './runtime-control.ts'
+import type { ModelSwitchRequest } from './members.ts'
 import { memberSpawnRelaxableDeny, optionalToolPolicy, requireToolPolicy, resolveMemberToolFilter, type MemberToolFilter, type MemberToolPolicy } from './tool-policies.ts'
 import type { ContractAmendmentInput } from './state.ts'
 import type { AcceptanceResult, ArtifactDigest, ArtifactSnapshot, CommandResult, ReviewFinding, ReviewVerdict, TaskKind } from './types.ts'
@@ -151,7 +169,7 @@ export type StagedPlanMutation =
   | { action: 'remove_task'; taskId: string }
   | { action: 'remove_member'; memberName: string }
 
-/** Runtime bridge shared by model-facing tools and the Web staging surface. */
+/** Runtime bridge shared by model-facing tools and the Web staging/control surfaces. */
 export interface AgentTeamsRuntime {
   isPendingMember(agent: Agent): boolean
   updateStagedPlan(captain: Agent, teamId: string, mutation: StagedPlanMutation, signal?: AbortSignal): Promise<TeamState>
@@ -159,6 +177,13 @@ export interface AgentTeamsRuntime {
   approveStagedTeam(captain: Agent, teamId: string, signal?: AbortSignal): Promise<{ teamId: string; members: number; tasks: number }>
   continueStagedPlanning(captain: Agent, teamId: string): Promise<{ teamId: string; alreadyWaiting: boolean }>
   discardStagedTeam(captain: Agent, teamId: string): Promise<{ teamId: string }>
+  pauseTeam(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; signal?: AbortSignal }): Promise<PauseTeamResult>
+  resumeTeam(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; requestId?: string; reason?: string; signal?: AbortSignal }): Promise<ResumeTeamResult>
+  switchModels(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; captainModel?: ModelSwitchRequest; members?: readonly MemberModelChangeInput[]; signal?: AbortSignal }): Promise<SwitchTeamModelsResult>
+  sendDirectMessage(input: { workspace: string; teamId: string; captain?: Agent; to: string; content: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly messageId: string; readonly delivered: boolean; readonly selectiveWake: boolean }>
+  compactMember(input: { workspace: string; teamId: string; memberName: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly compacted: boolean; readonly sessionId: string; readonly memberName: string }>
+  reassignTask(input: { workspace: string; teamId: string; captain?: Agent; taskId: string; assignee: string; reason?: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly taskId: string; readonly previousAssignee: string; readonly assignee: string; readonly status: string }>
+  archiveTeam(input: { workspace: string; teamId: string; captain?: Agent; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly teamId: string; readonly teamName: string }>
 }
 
 /** The caller agent, or a loud failure for non-agent callers. */
@@ -517,16 +542,24 @@ async function liveLeadAnchorAgent(ctx: Context, team: Pick<TeamState, 'captainS
 /** Why the recorded captain could not be resumed, for one bounded error message. */
 function resumeUnavailableReason(ctx: Context, team: TeamState): string {
   const services = optionalTeamServices(ctx)
-  if (services.controller === undefined || services.registry === undefined) {
+  const hasResolver = typeof services.controller?.resolveAgent === 'function'
+    || typeof services.controller?.agents?.resolveAgent === 'function'
+    || typeof services.controller?.commands?.resolveAgent === 'function'
+  if (!hasResolver) {
     return 'this composition exposes no session controller to resume it, so add_member, member delivery and member drain are unavailable from the fork'
   }
   return `resuming it through the session controller failed (its workspace is "${team.name}"'s workspace)`
 }
 
+interface SessionControllerAttachApi {
+  resolveAgent?: (sessionId: SessionId) => Promise<unknown>
+  agents?: { resolveAgent?: (sessionId: SessionId) => Promise<unknown> }
+  commands?: { resolveAgent?: (sessionId: SessionId) => Promise<unknown> }
+}
+
 /** Public optional services used only to attach the recorded captain session. */
 function optionalTeamServices(ctx: Context): {
-  controller?: { create?: (request: { sessionId: string; workspaceId: string; agentPreset?: string }) => Promise<unknown> }
-  registry?: { create?: (path: string, title?: string) => Promise<{ id: string }> }
+  controller?: SessionControllerAttachApi
 } {
   const get = (ctx as unknown as { get?: (name: string) => unknown }).get
   if (typeof get !== 'function') return {}
@@ -534,30 +567,66 @@ function optionalTeamServices(ctx: Context): {
     try { return get.call(ctx, name) } catch { return undefined }
   }
   return {
-    controller: read('sessionController') as { create?: (request: { sessionId: string; workspaceId: string; agentPreset?: string }) => Promise<unknown> } | undefined,
-    registry: read('workspaceRegistry') as { create?: (path: string, title?: string) => Promise<{ id: string }> } | undefined,
+    controller: read('sessionController') as SessionControllerAttachApi | undefined,
+  }
+}
+
+/**
+ * Attach an already-existing captain session through SessionController's
+ * `resolveAgent` API (supported across DSH 0.2.1-rc.2, 0.2.2, and 0.2.3-alpha.4).
+ * Never calls `controller.create()`, which only reuses blank sessions with zero
+ * `turn/start` events and otherwise spawns an orphan empty session.
+ */
+async function resolveExistingCaptainAgent(
+  ctx: Context,
+  captainSessionId: string,
+  contextLabel: string,
+): Promise<Agent | undefined> {
+  const existing = ctx.agents.get(captainSessionId as SessionId)
+  if (existing !== undefined) return existing
+  const { controller } = optionalTeamServices(ctx)
+  if (controller === undefined) return undefined
+  const sid = captainSessionId as SessionId
+  try {
+    let raw: unknown
+    if (typeof controller.resolveAgent === 'function') {
+      raw = await controller.resolveAgent(sid)
+    } else if (typeof controller.agents?.resolveAgent === 'function') {
+      raw = await controller.agents.resolveAgent(sid)
+    } else if (typeof controller.commands?.resolveAgent === 'function') {
+      raw = await controller.commands.resolveAgent(sid)
+    } else {
+      return undefined
+    }
+    const resident = ctx.agents.get(sid)
+    if (resident !== undefined) return resident
+    if (typeof raw === 'object' && raw !== null) {
+      if ('agent' in raw && typeof (raw as { agent?: unknown }).agent === 'object' && (raw as { agent?: unknown }).agent !== null) {
+        return (raw as { agent: Agent }).agent
+      }
+      if ('error' in raw && (raw as { error?: unknown }).error !== undefined) {
+        const err = (raw as { error: unknown }).error
+        ctx.logger.warn(`agent-teams: could not attach captain session ${captainSessionId}${contextLabel}: ${err instanceof Error ? err.message : String(err)}`)
+        return undefined
+      }
+      if ('id' in raw && (raw as { id?: unknown }).id === captainSessionId) {
+        return raw as Agent
+      }
+    }
+    return ctx.agents.get(sid)
+  } catch (error: unknown) {
+    ctx.logger.warn(`agent-teams: could not attach captain session ${captainSessionId}${contextLabel}: ${String(error)}`)
+    return undefined
   }
 }
 
 /**
  * Attach the team's recorded captain session in this process without sending a
- * prompt: the Harness controller's create-with-existing-id path resumes the
- * session and leaves every durable field (including `captainSessionId`)
- * untouched.
+ * prompt or creating a new session, leaving every durable field untouched.
  * @returns the resumed Agent, or undefined when this composition cannot resume it.
  */
-async function resumeLeadAnchor(ctx: Context, team: TeamState, caller: Agent): Promise<Agent | undefined> {
-  const { controller, registry } = optionalTeamServices(ctx)
-  if (controller?.create === undefined || registry?.create === undefined) return undefined
-  const cwd = caller.session.header.cwd ?? process.cwd()
-  try {
-    const workspace = await registry.create(cwd, cwd)
-    await controller.create({ sessionId: team.captainSessionId, workspaceId: workspace.id, agentPreset: 'standard' })
-    return ctx.agents.get(team.captainSessionId as SessionId)
-  } catch (error: unknown) {
-    ctx.logger.warn(`agent-teams: could not resume the recorded captain session ${team.captainSessionId}: ${String(error)}`)
-    return undefined
-  }
+async function resumeLeadAnchor(ctx: Context, team: TeamState, _caller: Agent): Promise<Agent | undefined> {
+  return resolveExistingCaptainAgent(ctx, team.captainSessionId, '')
 }
 
 async function stopTeamMemberActivations(
@@ -688,6 +757,15 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   installRetiredMemberGuard(ctx, config.stateDir)
   installMemberDelegationGuard(ctx, config.stateDir, config.memberMaxDepth ?? 0)
   installMailboxAdmission(ctx, config.stateDir)
+  const inFlightResumes = new Map<string, Promise<ResumeTeamResult>>()
+  const registerTeamTool = (definition: Parameters<typeof ctx.tools.register>[0]): void => {
+    // Harness 0.2.3-alpha.4+ defaults tools without `environment` to local-only,
+    // failing remote-environment sessions with ENVIRONMENT_UNSUPPORTED.
+    ctx.tools.register(Object.assign(definition, { environment: 'independent' }))
+  }
+  const attachCaptainInWorkspace = async (workspace: string, team: TeamState): Promise<Agent | undefined> => (
+    resolveExistingCaptainAgent(ctx, team.captainSessionId, ` in "${workspace}"`)
+  )
   const scheduler = installTeamScheduler(ctx, { stateDir: config.stateDir, executionPrompt: config.executionPrompt, dispatch: dispatchMember })
 
 
@@ -713,17 +791,22 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     try {
       return await withTeamLock(teamLockKey(root, teamId), async () => {
         const team = await readTeam(root, teamId)
-        if (team === undefined || !(await sessionLeadsTeamAsync(ctx, team, captain.id)) || team.halted === true || team.phase === 'staged') return false
+        if (team === undefined || !(await sessionLeadsTeamAsync(ctx, team, captain.id)) || !isMemberAdmitted(team, memberName)) return false
         const member = team.members.find(item => item.name === memberName && item.status !== 'removed')
         if (member === undefined || member.stopping === true || team.tasks.some(task => task.reassigning === true && task.assignee === memberName)) return false
         if (attemptId !== undefined && !team.tasks.some(task => task.attemptId === attemptId && task.assignee === memberName && (task.status === 'claimed' || task.status === 'in_progress'))) return false
         if (member.id !== '') return deliverToMember(ctx, captain, member.id, text, signal, mode)
+        const activeRoute = effectiveMemberRoute(member)
         const selection = await resolveMemberLlmSelection(ctx, captain, {
-          provider: member.provider, model: member.model, reasoningEffort: member.reasoningEffort, fallback: member.fallback,
+          provider: activeRoute.provider || member.provider,
+          model: activeRoute.model || member.model,
+          reasoningEffort: activeRoute.reasoningEffort ?? member.reasoningEffort,
+          fallback: member.fallback,
         }, signal)
         await spawnMember(ctx, memberRuntime(config), memberSelections, selection, captain, team, member, config.stateDir, signal, text, member.toolFilter, memberRelaxableDeny(config, member))
         orphan = { ...member }
         delete member.spawnError
+        delete member.lastError
         await writeTeam(root, team)
         orphan = undefined
         return true
@@ -872,9 +955,11 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         member.reasoningEffort = selection.reasoningEffort
       }
       await validateMemberLlmSelections(ctx, selections, runSignal)
+      const approvedAt = Date.now()
       fresh.phase = 'running'
       delete fresh.planReviewState
-      fresh.approvedAt = Date.now()
+      fresh.approvedAt = approvedAt
+      fresh.runtimeControl = initialRunningRuntimeControl(approvedAt)
       await writeTeam(stateRoot, fresh)
       return { teamId: fresh.id, members: fresh.members.length, tasks: fresh.tasks.length }
     })
@@ -963,7 +1048,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
 
 
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_create',
     description: 'Create a team. Use approval=required for a two-phase plan: members and tasks remain unspawned/unclaimed until the user reviews the Web plan and explicitly approves it. Optional profiles expand their configured roster; seed profiles also expand template tasks, while captain profiles leave the graph for the Captain to design. approval=automatic preserves the legacy immediate-execution path.',
     parameters: {
@@ -1069,16 +1154,19 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             throw new Error(`team id "${teamId}" is taken by another captain — pick a different team name`)
           }
           if (profileName === undefined && inlinePlan === undefined) {
+            const now = Date.now()
             const state: TeamState = {
               name: teamName,
               id: teamId,
               description: args.description,
               captainSessionId: captain.id,
-              createdAt: Date.now(),
+              createdAt: now,
               members: [],
               tasks: [],
               taskSeq: 0,
-              ...staged ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const } : {},
+              ...staged
+                ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const }
+                : { runtimeControl: initialRunningRuntimeControl(now) },
             }
             await createTeamDir(stateRoot, state)
             return { committed: true as const, state }
@@ -1179,7 +1267,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_edit_plan',
     description: 'Atomically revise an AgentTeams plan. While staged, edit tasks and roster without starting work. While running, only update_task is allowed, and only for pending tasks with no prior attempt: correct dependencies, assignees or descriptions before they start; newly ready work is scheduled after commit. Never edit active/finished attempts. Submit dependent edits in order. Never modify .agent-teams files directly.',
     parameters: {
@@ -1306,7 +1394,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_approve',
     description: 'Approve and start a staged team plan. Call this only in response to an explicit user approval in a new user turn; never call it during the turn that created or edited the plan. The Web Approve & Run button uses the same runtime directly.',
     parameters: {
@@ -1338,7 +1426,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_add_member',
     description: 'Add a member to the team roster. Planning and idle roster rows do not call a model. After approval, the member session starts with its first ready task or explicit message and remains durable for later work.',
     parameters: {
@@ -1442,7 +1530,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_remove_member',
     description: 'Remove a member safely: revoke its current attempts, return all unfinished owned tasks to the shared pending pool, interrupt its live turn, and mark it removed.',
     parameters: {
@@ -1501,7 +1589,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_create_task',
     description: 'Create a task in your team\'s task list. Use kind=work (default) for research, repository audits and general tasks. kind=review is only a quality gate for an existing implementation/repair task via reviewedTaskId. Every call must include a non-empty subject, including verification and review tasks. Tasks can depend on other tasks (dependencies): a task is only claimable once every dependency is completed. Optionally assign it to a member, who still claims it before working.',
     parameters: {
@@ -1659,7 +1747,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_reassign_task',
     description: 'Atomically retry, reassign, or let the captain take over one ready unfinished/failed task. The old attempt is revoked before its member is interrupted, so late updates cannot overwrite the new owner. Use assignee="captain" only when you will finish that task in this turn; a captain can own only one unfinished takeover at a time, and an unfinished takeover returns to the member pool when the captain becomes idle.',
     parameters: {
@@ -1801,7 +1889,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_claim_task',
     description: 'Members claim their own ready task or read their existing attempt_id. Captains must use reassign_task to assign and wake a member; claim_task does not dispatch work. A member cannot own a second unfinished task. The returned attempt_id is required for updates and becomes stale after retry/reassignment.',
     parameters: {
@@ -1910,7 +1998,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_update_task',
     description: 'Update a task status/output. Members must supply the current attempt_id returned by claim_task; stale attempts are rejected after takeover/reassignment. Terminal results are immutable, but owners and the captain can append acceptanceResults/commandsRun/evidence_note as attributed supplemental evidence, without reclaiming or changing the verdict. A captain must use reassign_task(assignee="captain") before updating active member-owned work.',
     parameters: {
@@ -2143,7 +2231,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_amend_task',
     description: 'Captain-only controlled contract amendment for one non-terminal quality task: replace a wrong objective/acceptance/verify/inScope/outOfScope when the original contract makes honest completion impossible (for example a verify command that cannot pass, or an inScope that forbids the file the objective names). The amendment is appended to the task\'s revisions ledger with previous values and the reason, and is rejected once a review/requirements task has passed judgment on this task. Members cannot amend contracts; the implementer re-reads the amended contract before its next quality gate. Lists are full replacements, not deltas.',
     parameters: {
@@ -2224,7 +2312,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_send_message',
     description: 'Send coordination or current-task guidance directly to the captain or a teammate. A running recipient receives it at the next model step; an idle recipient wakes. Messages are durably retained until read. Use task creation/reassignment for a new unit of work, not repeated status nudges.',
     parameters: {
@@ -2359,7 +2447,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_status',
     description: 'Team snapshot: members with live activity and tasks with status/assignee/dependencies/output. Captains also see every team mailbox; members see only their own inbox. Use after mailbox progress deliveries or for an explicit status request. After dispatch, end your turn while members work; do not repeatedly poll.',
     parameters: {},
@@ -2451,18 +2539,33 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         ...row.evidence === undefined ? {} : { evidence: row.evidence },
       }))
       const deliveryCheck = canDeclareDelivery(team, audit)
+      const officialConflict = identity.kind === 'captain' && isOfficialAgentTeamEnabled(ctx, caller)
       const delivery = {
         ok: deliveryCheck.ok,
         blockers: [...deliveryCheck.blockers],
-        warnings: [...deliveryCheck.warnings],
+        warnings: [
+          ...deliveryCheck.warnings,
+          ...officialConflict ? ['Official DSH Agent teamwork mode is also enabled on this session; disable one to avoid competing task boards.'] : [],
+        ],
       }
       const loop = describeQualityLoop(team, audit)
+      const rc = effectiveRuntimeControl(team)
       const result = {
         team_id: team.id,
         team_name: team.name,
         description: team.description ?? '',
         phase: team.phase ?? 'running',
         halted: loop.halted,
+        paused: isTeamPaused(team),
+        ...team.runtimeControl === undefined ? {} : {
+          runtime_control: {
+            status: rc.status,
+            revision: rc.revision,
+            epoch: rc.epoch,
+            ...rc.ownerRestarted === true ? { owner_restarted: true } : {},
+            ...rc.error === undefined ? {} : { error: rc.error },
+          },
+        },
         escalated: loop.escalated,
         loop_state: loop.state,
         loop_summary: loop.summary,
@@ -2509,9 +2612,9 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_resume',
-    description: 'Explicitly resume a halted team. Requires a non-empty reason. Does not recreate cancelled tasks; only still-pending work is scheduled.',
+    description: 'Explicitly resume a paused or halted team. Requires a non-empty reason. Paused teams revive unfinished members with preserved conversation history; halted teams schedule still-pending work without recreating cancelled tasks.',
     parameters: {
       reason: { type: 'string', required: true, description: 'Why the team is being resumed.' },
     },
@@ -2537,6 +2640,29 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       const workspace = workspaceOf(captain)
       const stateRoot = stateRootOf(workspace, config)
       const team = await requireCaptainTeam(ctx, workspace, config, captain)
+      if (args.reason.trim() === '') throw new Error('resume requires a non-empty reason')
+      // When paused/partial/restarted via runtimeControl, delegate to the full
+      // durable resume path so open member attempts are revived with history.
+      if (team.halted !== true && (isTeamPaused(team) || team.runtimeControl?.status === 'partial')) {
+        const anchor = await liveLeadAnchorAgent(ctx, team, captain)
+        const outcome = await resumeTeamWork({
+          ctx,
+          scheduler,
+          dispatchMember,
+          stateRoot,
+          teamId: team.id,
+          captain: anchor,
+          attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+          reason: args.reason,
+          inFlightResumes,
+          signal: exec.signal,
+        })
+        return {
+          status: outcome.status === 'already_running' ? 'already_running' : 'resumed',
+          team_id: team.id,
+          reason: args.reason,
+        }
+      }
       const result = await withTeamLock(teamLockKey(stateRoot, team.id), async () => {
         const fresh = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
         const resumed = resumeTeamState(fresh, args.reason)
@@ -2544,6 +2670,16 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (resumed.status === 'resumed') {
           fresh.halted = false
           fresh.haltedAt = undefined
+          if (fresh.runtimeControl !== undefined) {
+            fresh.runtimeControl = {
+              ...fresh.runtimeControl,
+              status: 'running',
+              revision: fresh.runtimeControl.revision + 1,
+              epoch: fresh.runtimeControl.epoch + 1,
+              ownerId: PROCESS_RUNTIME_OWNER_ID,
+              updatedAt: Date.now(),
+            }
+          }
           await writeTeam(stateRoot, fresh)
           appendTeamEvent(ctx, captainSessionOf(ctx, fresh.captainSessionId, captain.session), 'agent-teams/team-resumed', {
             teamId: fresh.id,
@@ -2561,7 +2697,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
 
-  ctx.tools.register(defineTool({
+  registerTeamTool(defineTool({
     name: 'agent_teams_delete',
     description: 'End and archive your team: interrupts members and moves the current tasks and mailboxes out of active state for later inspection. Use when the work is done or explicitly abandoned. A same-name archive replaces its previous generation.',
     parameters: {},
@@ -2619,6 +2755,274 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     scheduler.kickMember(workspace, teamId, memberName)
   ))
 
+  const pauseTeam: AgentTeamsRuntime['pauseTeam'] = ({ workspace, teamId, captain, expectedRevision, signal }) => (
+    pauseTeamWork({
+      ctx,
+      stateRoot: stateRootOf(workspace, config),
+      teamId,
+      captain,
+      expectedRevision,
+      signal,
+    })
+  )
+
+  const resumeTeam: AgentTeamsRuntime['resumeTeam'] = ({ workspace, teamId, captain, expectedRevision, requestId, reason, signal }) => (
+    resumeTeamWork({
+      ctx,
+      scheduler,
+      dispatchMember,
+      stateRoot: stateRootOf(workspace, config),
+      teamId,
+      captain,
+      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+      expectedRevision,
+      requestId,
+      reason,
+      inFlightResumes,
+      signal,
+    })
+  )
+
+  const switchModels: AgentTeamsRuntime['switchModels'] = ({ workspace, teamId, captain, expectedRevision, captainModel, members, signal }) => (
+    switchTeamModels({
+      ctx,
+      selections: memberSelections,
+      stateRoot: stateRootOf(workspace, config),
+      teamId,
+      captain,
+      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+      expectedRevision,
+      captainModel,
+      members,
+      signal,
+    })
+  )
+
+  const sendDirectMessage: AgentTeamsRuntime['sendDirectMessage'] = ({ workspace, teamId, captain, to, content, signal }) => (
+    sendDirectTeamMessage({
+      ctx,
+      dispatchMember,
+      stateRoot: stateRootOf(workspace, config),
+      teamId,
+      captain,
+      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+      to,
+      content,
+      signal,
+    })
+  )
+
+  const compactMember: AgentTeamsRuntime['compactMember'] = ({ workspace, teamId, memberName, signal }) => (
+    compactTeamSession({
+      ctx,
+      selections: memberSelections,
+      stateRoot: stateRootOf(workspace, config),
+      teamId,
+      memberName,
+      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+      signal,
+    })
+  )
+
+  const reassignTaskFromUi: AgentTeamsRuntime['reassignTask'] = async ({ workspace, teamId, captain, taskId, assignee, reason, signal }) => {
+    const stateRoot = stateRootOf(workspace, config)
+    const target = assignee.trim()
+    if (taskId.trim() === '' || target === '') {
+      throw new RuntimeControlError(400, 'taskId and assignee are required')
+    }
+    const revoked = await withTeamLock(teamLockKey(stateRoot, teamId), async () => {
+      const fresh = await readTeam(stateRoot, teamId)
+      if (fresh === undefined) throw new RuntimeControlError(404, `team "${teamId}" not found`)
+      if (fresh.phase === 'staged') throw new RuntimeControlError(409, 'edit staged task assignees via the staged plan editor')
+      const task = fresh.tasks.find(candidate => candidate.id === taskId)
+      if (task === undefined) throw new RuntimeControlError(404, `task "${taskId}" not found`)
+      if (task.status === 'completed') throw new RuntimeControlError(409, `completed task ${task.id} is immutable and cannot be reassigned`)
+      if (task.kind === 'review') {
+        const independenceError = reviewAssigneeError(fresh.tasks, task.reviewedTaskId, target)
+        if (independenceError !== undefined) throw new RuntimeControlError(409, independenceError)
+      }
+      if (target === CAPTAIN_KEY) {
+        throw new RuntimeControlError(400, 'assign tasks to a team member from the UI; captain takeover requires a captain turn')
+      }
+      if (task.reassigning === true) {
+        const previousMember = fresh.members.find(member => member.id === task.handoffFromMemberId && member.stopping === true)
+        if (task.assignee !== target || previousMember === undefined) {
+          throw new RuntimeControlError(409, `task ${task.id} is already being reassigned`)
+        }
+        return {
+          team: structuredClone(fresh),
+          captainSessionId: fresh.captainSessionId,
+          previousAssignee: previousMember.name,
+          previousMember: { ...previousMember },
+          handoffId: task.handoffId,
+        }
+      }
+      const targetMember = fresh.members.find(member => member.name === target && member.status !== 'removed')
+      if (targetMember === undefined) throw new RuntimeControlError(404, `active member "${target}" not found`)
+      const busy = fresh.tasks.find(candidate => candidate.id !== task.id && candidate.assignee === targetMember.name
+        && (candidate.status === 'claimed' || candidate.status === 'in_progress'))
+      if (busy !== undefined) throw new RuntimeControlError(409, `member "${targetMember.name}" is busy with ${busy.id}`)
+      const previousAssignee = task.assignee ?? ''
+      const previousMember = (task.status !== 'claimed' && task.status !== 'in_progress')
+        || task.assignee === undefined || task.assignee === CAPTAIN_KEY
+        ? undefined
+        : fresh.members.find(member => member.name === task.assignee && member.status !== 'removed')
+      const progress = previousMember !== undefined && previousMember.name !== target
+        ? task.output?.trim()
+        : undefined
+      invalidateTaskAttempt(task, target, true)
+      if (progress && previousMember !== undefined) {
+        const text = progress.length <= HANDOFF_PROGRESS_LIMIT
+          ? progress
+          : progress.slice(0, HANDOFF_PROGRESS_LIMIT - 1).replace(/[\uD800-\uDBFF]$/u, '') + '…'
+        task.handoffProgress = { from: previousMember.name, attempt: task.attempt ?? 0, to: target, text }
+      }
+      if (previousMember !== undefined) {
+        previousMember.stopping = true
+        task.handoffFromMemberId = previousMember.id
+        await discardMailboxMessages(stateRoot, fresh.id, previousMember.name, (await readUnreadMailbox(stateRoot, fresh.id, previousMember.name)).map(message => message.id))
+      }
+      await writeTeam(stateRoot, fresh)
+      return {
+        team: structuredClone(fresh),
+        captainSessionId: fresh.captainSessionId,
+        previousAssignee,
+        previousMember: previousMember === undefined ? undefined : { ...previousMember },
+        handoffId: task.handoffId,
+      }
+    })
+    let anchor = captain?.id === revoked.captainSessionId
+      ? captain
+      : ctx.agents.get(revoked.captainSessionId as SessionId)
+    if (anchor === undefined) {
+      anchor = await attachCaptainInWorkspace(workspace, revoked.team)
+    }
+    let quiescenceError: unknown
+    if (revoked.previousMember !== undefined) {
+      if (anchor !== undefined) {
+        try {
+          await stopTeamMemberActivations(ctx, anchor, [revoked.previousMember], signal)
+        } catch (error: unknown) {
+          quiescenceError = error
+        }
+      } else if (revoked.previousMember.id !== '' && ctx.agents.get(revoked.previousMember.id as SessionId) !== undefined) {
+        quiescenceError = new RuntimeControlError(
+          409,
+          `captain session ${revoked.captainSessionId} could not be attached to stop previous assignee "${revoked.previousMember.name}"`,
+        )
+      }
+    }
+    const updated = await withTeamLock(teamLockKey(stateRoot, teamId), async () => {
+      const fresh = await readTeam(stateRoot, teamId)
+      if (fresh === undefined) throw new RuntimeControlError(404, `team "${teamId}" not found`)
+      const task = fresh.tasks.find(candidate => candidate.id === taskId)
+      if (task === undefined || task.handoffId !== revoked.handoffId || task.assignee !== target || task.reassigning !== true) {
+        throw new RuntimeControlError(409, `task ${taskId} changed during reassignment`)
+      }
+      task.reassigning = quiescenceError !== undefined
+      if (quiescenceError === undefined) {
+        const previous = fresh.members.find(member => member.id === revoked.previousMember?.id)
+        if (previous !== undefined) delete previous.stopping
+        delete task.handoffFromMemberId
+        if (reason !== undefined && reason.trim() !== '') {
+          task.output = `Reassigned: ${reason.trim()}`
+        }
+      }
+      await writeTeam(stateRoot, fresh)
+      if (anchor !== undefined) {
+        appendTeamEvent(ctx, captainSessionOf(ctx, fresh.captainSessionId, anchor.session), 'agent-teams/task-updated', {
+          teamId: fresh.id,
+          taskId: task.id,
+          status: task.status,
+          assignee: task.assignee,
+          ...reason === undefined || reason.trim() === '' ? {} : { output: `Reassigned: ${reason.trim()}` },
+        })
+      }
+      return { taskId: task.id, status: task.status, assignee: task.assignee ?? '' }
+    })
+    if (quiescenceError !== undefined) {
+      if (quiescenceError instanceof RuntimeControlError) throw quiescenceError
+      throw new RuntimeControlError(409, quiescenceError instanceof Error ? quiescenceError.message : String(quiescenceError))
+    }
+    if (anchor !== undefined) {
+      await scheduler.kickMember(workspace, teamId, target, anchor)
+    }
+    return {
+      ok: true as const,
+      taskId: updated.taskId,
+      previousAssignee: revoked.previousAssignee,
+      assignee: updated.assignee,
+      status: updated.status,
+    }
+  }
+
+  const archiveTeamFromUi: AgentTeamsRuntime['archiveTeam'] = async ({ workspace, teamId, captain, signal }) => {
+    const stateRoot = stateRootOf(workspace, config)
+    const prepared = await withTeamLock(teamLockKey(stateRoot, teamId), async () => {
+      const fresh = await readTeam(stateRoot, teamId)
+      if (fresh === undefined) throw new RuntimeControlError(404, `team "${teamId}" not found`)
+      const roster = fresh.members.map(member => ({ ...member }))
+      for (const member of fresh.members) {
+        await discardMailboxMessages(stateRoot, fresh.id, member.name, (await readUnreadMailbox(stateRoot, fresh.id, member.name)).map(message => message.id))
+        if (member.status === 'removed') continue
+        member.status = 'removed'
+        for (const task of fresh.tasks) {
+          if (task.assignee === member.name && !TERMINAL_TASK_STATUSES.includes(task.status)) invalidateTaskAttempt(task)
+        }
+      }
+      await writeTeam(stateRoot, fresh)
+      return { teamName: fresh.name, captainSessionId: fresh.captainSessionId, roster }
+    })
+    await recordRetiredMemberIds(stateRoot, prepared.roster.map(member => member.id))
+    const anchor = captain?.id === prepared.captainSessionId
+      ? captain
+      : ctx.agents.get(prepared.captainSessionId as SessionId)
+    // Abort any active captain turn before draining children so a running turn
+    // cannot observe the removing state and race the archive move.
+    captain?.cancel({ kind: 'user' }, { keepInbox: true })
+    if (anchor !== undefined && anchor !== captain) {
+      anchor.cancel({ kind: 'user' }, { keepInbox: true })
+    }
+    if (anchor !== undefined) {
+      try {
+        await stopTeamMemberActivations(ctx, anchor, prepared.roster, signal)
+      } catch (error: unknown) {
+        throw new RuntimeControlError(409, error instanceof Error ? error.message : String(error))
+      }
+      // Close any trailing `subagent-settled` notification emitted during drain
+      // and wait briefly for captain quiescence before moving the directory.
+      anchor.cancel({ kind: 'user' }, { keepInbox: true })
+      if (typeof anchor.whenIdle === 'function' && anchor.status !== 'idle') {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([
+            anchor.whenIdle(),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, 3_000)
+              timer.unref?.()
+            }),
+          ])
+        } finally {
+          if (timer !== undefined) clearTimeout(timer)
+        }
+      }
+    }
+    if (captain !== undefined && captain !== anchor) {
+      captain.cancel({ kind: 'user' }, { keepInbox: true })
+    }
+    await withTeamLock(teamLockKey(stateRoot, teamId), async () => {
+      const fresh = await readTeam(stateRoot, teamId)
+      if (fresh === undefined) return
+      if (anchor !== undefined) {
+        appendTeamEvent(ctx, captainSessionOf(ctx, fresh.captainSessionId, anchor.session), 'agent-teams/team-deleted', {
+          teamId: fresh.id,
+        })
+      }
+      await archiveTeamDir(stateRoot, fresh.id)
+    })
+    return { ok: true as const, teamId, teamName: prepared.teamName }
+  }
+
   const runtime: AgentTeamsRuntime = {
     isPendingMember: memberSelections.isPendingMember,
     updateStagedPlan,
@@ -2626,6 +3030,13 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     approveStagedTeam,
     continueStagedPlanning,
     discardStagedTeam,
+    pauseTeam,
+    resumeTeam,
+    switchModels,
+    sendDirectMessage,
+    compactMember,
+    reassignTask: reassignTaskFromUi,
+    archiveTeam: archiveTeamFromUi,
   }
 
   return runtime
@@ -2691,7 +3102,9 @@ async function initializeProfileTeam(input: {
     ...profile.reviewPolicy === undefined ? {} : { reviewPolicy: profile.reviewPolicy },
     captainSessionId: input.captain.id,
     createdAt: now,
-    ...input.staged ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const } : {},
+    ...input.staged
+      ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const }
+      : { runtimeControl: initialRunningRuntimeControl(now) },
     members: profile.members.map((template, index) => {
       const selection = selections[index]!
       // A profile member selects a policy by id; an unknown id fails here,

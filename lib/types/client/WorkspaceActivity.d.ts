@@ -18,5 +18,7 @@ export type WorkspaceActivityProps = PropsRuntime<'sidebar.right.pane.tab'> & Pr
     state: WorkspaceActivityState;
     modelDirectories: ActivityPanelProps['modelDirectories'];
     openMember: ActivityPanelProps['openMember'];
+    openMemberInSidebar?: ActivityPanelProps['openMember'];
+    remote?: unknown;
 };
-export declare function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirectories, openMember }: WorkspaceActivityProps): import("react").JSX.Element;
+export declare function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirectories, openMember, openMemberInSidebar, remote }: WorkspaceActivityProps): import("react").JSX.Element;

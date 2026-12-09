@@ -54,6 +54,8 @@ interface TreeActivation {
   childId: SessionId
   root: Agent
   ancestors: readonly SessionId[]
+  /** Harness 0.2.3-alpha.2+ marks temporary cold selectModel() activations as maintenance. */
+  maintenance?: boolean
 }
 interface TreeDeliveryOptions {
   source: MessageSource
@@ -796,6 +798,7 @@ export async function drainMemberChildren(runtime: Context['subagents'], parent:
     for (const work of pending) work.controller.abort()
     await Promise.all(pending.map(work => work.settled))
     const targets = [...tree.manager.resident.values()].filter(item => item.root === root
+      && item.maintenance !== true
       && item.ancestors.includes(parent.id) && (selected.has(item.childId) || item.ancestors.some(id => selected.has(id))))
     const results = await Promise.allSettled(targets.map(item => tree.manager.dispose.call(tree.manager, item)))
     const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason as unknown] : [])
@@ -809,4 +812,92 @@ export async function drainMemberChildren(runtime: Context['subagents'], parent:
   const drain = host.drainChildren ?? host.drainContinuableChildren
   if (typeof drain !== 'function') return unsupported('missing targeted child drain')
   await drain.call(runtime, parent, ids)
+}
+
+/**
+ * Whether `childId` is currently held by a temporary Harness 0.2.3-alpha.2+
+ * cold maintenance restore (for example `ctx.subagents.selectModel()`).
+ * Maintenance restores must never be clobbered with an older `team.json` route
+ * or treated as a live working member.
+ */
+export function isMaintenanceActivation(runtime: Context['subagents'], childId: SessionId): boolean {
+  try {
+    const tree = treeBoundary(runtime)
+    return tree?.manager.resident.get(childId)?.maintenance === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Safe provider listing for error diagnostics: `ctx.subagents.list()` was
+ * removed in Harness 0.2.2+, so feature-detect before calling.
+ */
+export function availableSubagentProviders(runtime: Context['subagents']): string[] {
+  const host = runtime as unknown as { list?: () => readonly string[] }
+  if (typeof host.list !== 'function') return []
+  try {
+    return [...host.list()]
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Switch a continuable subagent's model via Harness 0.2.3-alpha.2+'s official
+ * `ctx.subagents.selectModel()` (handles both resident and cold children,
+ * flushes, and verifies durable readback without modifying `agentDefaultModel`).
+ */
+export async function selectSubagentModel(
+  runtime: Context['subagents'],
+  childId: SessionId,
+  selection: Readonly<{ provider: string; model: string; reasoningEffort?: unknown }>,
+  authority: { readonly kind: 'user' } | { readonly kind: 'ancestor'; readonly agent: Agent },
+  signal?: AbortSignal,
+): Promise<{ readonly supported: true; readonly selected: Readonly<{ provider: string; model: string; reasoningEffort?: unknown }> } | { readonly supported: false }> {
+  const host = runtime as unknown as {
+    selectModel?: (
+      id: SessionId,
+      next: Readonly<{ provider: string; model: string; reasoningEffort?: unknown }>,
+      auth: { readonly kind: 'user' } | { readonly kind: 'ancestor'; readonly agent: Agent },
+      sig?: AbortSignal,
+    ) => Promise<Readonly<{ provider: string; model: string; reasoningEffort?: unknown }>>
+  }
+  if (typeof host.selectModel !== 'function') return { supported: false }
+  const selected = await host.selectModel.call(runtime, childId, selection, authority, signal ?? new AbortController().signal)
+  return { supported: true, selected }
+}
+
+function getOptionalService(ctx: Context, name: string): unknown {
+  const candidate = ctx as unknown as { get?: (key: string) => unknown }
+  return typeof candidate.get === 'function' ? candidate.get(name) : undefined
+}
+
+/**
+ * Explicitly flush durable session events when the host exposes `ctx.sessions.flush`.
+ * Harness does not flush automatically on `turn/end`, so critical mutations
+ * (model switches, pause checkpoints, compaction) must flush explicitly.
+ */
+export async function flushAgentSession(ctx: Context, session: Session): Promise<void> {
+  const sessions = getOptionalService(ctx, 'sessions') as { flush?: (target: Session) => Promise<unknown> } | undefined
+  if (typeof sessions?.flush !== 'function') return
+  await sessions.flush(session)
+}
+
+/**
+ * Whether upstream DSH's built-in `agent-team` mode (`ctx.agentTeams`) is
+ * currently enabled on this root session alongside `@nanmicoder/dsh-agent-teams`.
+ */
+export function isOfficialAgentTeamEnabled(ctx: Context, agent: Agent | undefined): boolean {
+  if (agent === undefined) return false
+  const agentCtx = (agent as unknown as { ctx?: { get?: (key: string) => unknown } }).ctx
+  const official = (agentCtx?.get?.('agentTeams') ?? getOptionalService(ctx, 'agentTeams')) as {
+    isEnabled?: (caller: Agent) => boolean
+  } | undefined
+  if (typeof official?.isEnabled !== 'function') return false
+  try {
+    return official.isEnabled(agent) === true
+  } catch {
+    return false
+  }
 }

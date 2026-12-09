@@ -38,7 +38,9 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { collectArchivedTeamsActivity, collectTeamsActivity } from './snapshot.ts'
-import { findTeamByCaptain } from './state.ts'
+import { findTeamByCaptain, readTeam } from './state.ts'
+import { listHostModelCatalog, type ModelSwitchRequest } from './members.ts'
+import { RuntimeControlError, type MemberModelChangeInput } from './runtime-control.ts'
 import { leadIdentityOfAsync } from './lineage.ts'
 import { formatProfilesForPrompt, type TeamProfileConfig } from './profiles.ts'
 import { parseToolPolicies, type MemberToolPolicy } from './tool-policies.ts'
@@ -477,6 +479,328 @@ export function apply(ctx: Context, config: Config): void {
         }
       },
     }), 'agent-teams: plan route')
+
+    const writeJsonError = (
+      res: import('node:http').ServerResponse,
+      status: number,
+      message: string,
+      extra?: Record<string, unknown>,
+    ): void => {
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(JSON.stringify({ error: message, ...extra }))
+    }
+
+    const writeControlError = (res: import('node:http').ServerResponse, error: unknown, fallbackMessage: string): void => {
+      if (error instanceof RuntimeControlError) {
+        writeJsonError(res, error.status, error.message, error.revision === undefined ? undefined : { revision: error.revision })
+        return
+      }
+      writeJsonError(res, 500, error instanceof Error ? error.message : fallbackMessage)
+    }
+
+    const resolveTeamTarget = async (
+      sessionId: string,
+      teamId: string,
+    ): Promise<{ workspace: string; stateRoot: string; captain?: import('@deepseek-ai/dsh-agent').Agent } | undefined> => {
+      const liveCaptain = ctx.agents.get(sessionId as import('@deepseek-ai/dsh-session').SessionId)
+      if (liveCaptain !== undefined) {
+        const workspace = liveCaptain.session.header.cwd ?? process.cwd()
+        const stateRoot = join(workspace, resolved.stateDir)
+        const team = await findTeamByCaptain(stateRoot, liveCaptain.id, await leadIdentityOfAsync(ctx, liveCaptain.session))
+        if (team !== undefined && team.id === teamId) {
+          return { workspace, stateRoot, captain: liveCaptain }
+        }
+      }
+      // Cross-workspace / post-restart fallback for TeamConsole actions when the
+      // captain session is currently cold. Match the exact teamId + captainSessionId.
+      for (const ws of workspaceRegistry.list()) {
+        const stateRoot = join(ws.path, resolved.stateDir)
+        try {
+          const team = await readTeam(stateRoot, teamId)
+          if (team !== undefined && team.captainSessionId === sessionId) {
+            return { workspace: ws.path, stateRoot, captain: liveCaptain }
+          }
+        } catch {
+          continue
+        }
+      }
+      return undefined
+    }
+
+    const readPostControlTarget = async (
+      req: import('node:http').IncomingMessage,
+      res: import('node:http').ServerResponse,
+    ): Promise<{ payload: Record<string, unknown>; sessionId: string; teamId: string; target: { workspace: string; stateRoot: string; captain?: import('@deepseek-ai/dsh-agent').Agent } } | undefined> => {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { allow: 'POST', 'cache-control': 'no-store' })
+        res.end()
+        return undefined
+      }
+      let payload: Record<string, unknown>
+      try {
+        payload = await readJsonRequest(req)
+      } catch (error: unknown) {
+        writeJsonError(res, error instanceof RequestBodyError ? error.status : 400, error instanceof Error ? error.message : 'invalid request body')
+        return undefined
+      }
+      const sessionId = typeof payload['sessionId'] === 'string' ? payload['sessionId'].trim() : ''
+      const teamId = typeof payload['teamId'] === 'string' ? payload['teamId'].trim() : ''
+      if (sessionId === '' || teamId === '') {
+        writeJsonError(res, 400, 'sessionId and teamId are required')
+        return undefined
+      }
+      const target = await resolveTeamTarget(sessionId, teamId)
+      if (target === undefined) {
+        writeJsonError(res, 404, 'team not found for this captain')
+        return undefined
+      }
+      return { payload, sessionId, teamId, target }
+    }
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/models',
+      handler: async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { allow: 'GET', 'cache-control': 'no-store' })
+          res.end()
+          return
+        }
+        try {
+          const catalog = await listHostModelCatalog(ctx)
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(catalog))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: model catalog route failed: ${String(error)}`)
+          writeJsonError(res, 500, 'failed to load model catalog')
+        }
+      },
+    }), 'agent-teams: models route')
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/pause',
+      handler: async (req, res) => {
+        const parsed = await readPostControlTarget(req, res)
+        if (parsed === undefined) return
+        const expectedRevision = typeof parsed.payload['expectedRevision'] === 'number' && Number.isSafeInteger(parsed.payload['expectedRevision'])
+          ? parsed.payload['expectedRevision']
+          : undefined
+        try {
+          const result = await agentTeamsRuntime.pauseTeam({
+            workspace: parsed.target.workspace,
+            teamId: parsed.teamId,
+            captain: parsed.target.captain,
+            expectedRevision,
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: pause failed for ${parsed.teamId}: ${String(error)}`)
+          writeControlError(res, error, 'failed to pause team')
+        }
+      },
+    }), 'agent-teams: pause route')
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/resume',
+      handler: async (req, res) => {
+        const parsed = await readPostControlTarget(req, res)
+        if (parsed === undefined) return
+        const expectedRevision = typeof parsed.payload['expectedRevision'] === 'number' && Number.isSafeInteger(parsed.payload['expectedRevision'])
+          ? parsed.payload['expectedRevision']
+          : undefined
+        const requestId = typeof parsed.payload['requestId'] === 'string' && parsed.payload['requestId'].trim() !== ''
+          ? parsed.payload['requestId'].trim()
+          : undefined
+        const reason = typeof parsed.payload['reason'] === 'string' && parsed.payload['reason'].trim() !== ''
+          ? parsed.payload['reason'].trim()
+          : undefined
+        try {
+          const result = await agentTeamsRuntime.resumeTeam({
+            workspace: parsed.target.workspace,
+            teamId: parsed.teamId,
+            captain: parsed.target.captain,
+            expectedRevision,
+            requestId,
+            reason,
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: resume failed for ${parsed.teamId}: ${String(error)}`)
+          writeControlError(res, error, 'failed to resume team')
+        }
+      },
+    }), 'agent-teams: resume route')
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/member-model',
+      handler: async (req, res) => {
+        const parsed = await readPostControlTarget(req, res)
+        if (parsed === undefined) return
+        const expectedRevision = typeof parsed.payload['expectedRevision'] === 'number' && Number.isSafeInteger(parsed.payload['expectedRevision'])
+          ? parsed.payload['expectedRevision']
+          : undefined
+        const parseRoute = (raw: unknown): ModelSwitchRequest | undefined => {
+          if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+          const rec = raw as Record<string, unknown>
+          if (typeof rec['provider'] !== 'string' || typeof rec['model'] !== 'string') return undefined
+          const effort = typeof rec['reasoningEffort'] === 'string' || rec['reasoningEffort'] === null
+            ? rec['reasoningEffort'] as string | null
+            : undefined
+          return { provider: rec['provider'], model: rec['model'], ...effort === undefined ? {} : { reasoningEffort: effort } }
+        }
+        const captainModel = parseRoute(parsed.payload['captainModel'])
+        const members: MemberModelChangeInput[] = []
+        if (Array.isArray(parsed.payload['members'])) {
+          for (const item of parsed.payload['members']) {
+            if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+              writeJsonError(res, 400, 'each entry in members must be an object')
+              return
+            }
+            const rec = item as Record<string, unknown>
+            const route = parseRoute(rec)
+            if (typeof rec['memberName'] !== 'string' || route === undefined) {
+              writeJsonError(res, 400, 'each member entry requires memberName, provider, and model')
+              return
+            }
+            members.push({ memberName: rec['memberName'], ...route })
+          }
+        } else if (typeof parsed.payload['memberName'] === 'string') {
+          const single = parseRoute(parsed.payload)
+          if (single === undefined) {
+            writeJsonError(res, 400, 'provider and model are required')
+            return
+          }
+          members.push({ memberName: parsed.payload['memberName'], ...single })
+        }
+        try {
+          const result = await agentTeamsRuntime.switchModels({
+            workspace: parsed.target.workspace,
+            teamId: parsed.teamId,
+            captain: parsed.target.captain,
+            expectedRevision,
+            captainModel,
+            members,
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: model switch failed for ${parsed.teamId}: ${String(error)}`)
+          writeControlError(res, error, 'failed to switch team models')
+        }
+      },
+    }), 'agent-teams: member-model route')
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/message',
+      handler: async (req, res) => {
+        const parsed = await readPostControlTarget(req, res)
+        if (parsed === undefined) return
+        const to = typeof parsed.payload['to'] === 'string' ? parsed.payload['to'].trim() : ''
+        const content = typeof parsed.payload['content'] === 'string' ? parsed.payload['content'].trim() : ''
+        if (to === '' || content === '') {
+          writeJsonError(res, 400, 'to and content are required')
+          return
+        }
+        try {
+          const result = await agentTeamsRuntime.sendDirectMessage({
+            workspace: parsed.target.workspace,
+            teamId: parsed.teamId,
+            captain: parsed.target.captain,
+            to,
+            content,
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: direct message failed for ${parsed.teamId}: ${String(error)}`)
+          writeControlError(res, error, 'failed to send direct message')
+        }
+      },
+    }), 'agent-teams: message route')
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/reassign',
+      handler: async (req, res) => {
+        const parsed = await readPostControlTarget(req, res)
+        if (parsed === undefined) return
+        const taskId = typeof parsed.payload['taskId'] === 'string' ? parsed.payload['taskId'].trim() : ''
+        const assignee = typeof parsed.payload['assignee'] === 'string' ? parsed.payload['assignee'].trim() : ''
+        const reason = typeof parsed.payload['reason'] === 'string' ? parsed.payload['reason'].trim() : undefined
+        if (taskId === '' || assignee === '') {
+          writeJsonError(res, 400, 'taskId and assignee are required')
+          return
+        }
+        try {
+          const result = await agentTeamsRuntime.reassignTask({
+            workspace: parsed.target.workspace,
+            teamId: parsed.teamId,
+            captain: parsed.target.captain,
+            taskId,
+            assignee,
+            reason,
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: task reassign failed for ${parsed.teamId}/${taskId}: ${String(error)}`)
+          writeControlError(res, error, 'failed to reassign task')
+        }
+      },
+    }), 'agent-teams: reassign route')
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/archive',
+      handler: async (req, res) => {
+        const parsed = await readPostControlTarget(req, res)
+        if (parsed === undefined) return
+        try {
+          const result = await agentTeamsRuntime.archiveTeam({
+            workspace: parsed.target.workspace,
+            teamId: parsed.teamId,
+            captain: parsed.target.captain,
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: archive failed for ${parsed.teamId}: ${String(error)}`)
+          writeControlError(res, error, 'failed to archive team')
+        }
+      },
+    }), 'agent-teams: archive route')
+
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/compact',
+      handler: async (req, res) => {
+        const parsed = await readPostControlTarget(req, res)
+        if (parsed === undefined) return
+        const memberName = typeof parsed.payload['memberName'] === 'string' ? parsed.payload['memberName'].trim() : ''
+        if (memberName === '') {
+          writeJsonError(res, 400, 'memberName is required')
+          return
+        }
+        try {
+          const result = await agentTeamsRuntime.compactMember({
+            workspace: parsed.target.workspace,
+            teamId: parsed.teamId,
+            memberName,
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+        } catch (error: unknown) {
+          ctx.logger.warn(`agent-teams: compact failed for ${parsed.teamId}/${memberName}: ${String(error)}`)
+          writeControlError(res, error, 'failed to compact member session')
+        }
+      },
+    }), 'agent-teams: compact route')
 
   // Whale mascot artwork: serve the packaged V2 role/action images to the
   // activity panel. An explicit allowlist guards the route (no path

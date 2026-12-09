@@ -1,0 +1,158 @@
+.dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--dsh-border-subtle, rgba(128, 128, 128, 0.24));
+  background: var(--dsh-surface-subtle, rgba(128, 128, 128, 0.06));
+  font-size: 12px;
+}
+
+.dockHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dockInfo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dockTitle {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.dockPill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--dsh-accent, #2563eb);
+}
+
+.dockPill[data-tone="paused"],
+.dockPill[data-tone="halted"] {
+  background: rgba(107, 114, 128, 0.16);
+  color: var(--dsh-text-secondary, #6b7280);
+}
+
+.dockPill[data-tone="staged"] {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.dockPill[data-tone="partial"] {
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
+}
+
+.dockMeta {
+  opacity: 0.72;
+}
+
+.dockBtn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  border: 1px solid var(--dsh-border-subtle, rgba(128, 128, 128, 0.28));
+  background: var(--dsh-surface, transparent);
+  color: inherit;
+}
+
+.dockBtn:hover {
+  background: var(--dsh-surface-hover, rgba(128, 128, 128, 0.12));
+}
+
+.toggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  border: 1px solid var(--dsh-border-subtle, rgba(128, 128, 128, 0.28));
+  background: transparent;
+  color: inherit;
+}
+
+.toggleBtn:hover {
+  background: var(--dsh-surface-hover, rgba(128, 128, 128, 0.12));
+}
+
+.costCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.costActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.panelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.panelRow:hover {
+  background: var(--dsh-surface-hover, rgba(128, 128, 128, 0.1));
+}
+
+.navBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--dsh-accent, #2563eb);
+  color: #fff;
+}
+
+.rowBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--dsh-accent, #2563eb);
+}
+
+.hoverCard {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 4px 0;
+}

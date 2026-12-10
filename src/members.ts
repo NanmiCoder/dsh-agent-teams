@@ -37,6 +37,17 @@ import { nearestLiveLead } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
 import type { MemberToolFilter } from './tool-policies.ts'
 import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamState, type TeamTask } from './types.ts'
+import {
+  mergeModelMetadata,
+  mergeTagMap,
+  mergeTaskEffortMap,
+  parseCapabilityTags,
+  readModelPool,
+  recommendMemberRoute,
+  resolveAutoAssignConfig,
+  type ModelPool,
+} from './model-auto-assign.ts'
+import type { ModelAutoAssignConfig, ModelAutoAssignModelMetadata } from './index.ts'
 
 /** Persona snapshot of a profile protocol; the full text lives on team.json. */
 export const PERSONA_PROTOCOL_MAX_CHARS = 400
@@ -89,6 +100,79 @@ export interface MemberLlmSelectionRequest {
   reasoningEffort?: string
   /** Configured fallback route. */
   fallback?: { provider: string; model: string }
+  /**
+   * Task clues for model-pool auto-assignment (docs/task-automodel.md §2.3):
+   * the subject/description text of the member's tasks (capability tags) and
+   * the task kinds. Only consulted when neither `provider` nor `model` was
+   * given anywhere and the runtime has `modelAutoAssign.enabled`; an explicit
+   * or profile-row route always wins (§2.6 precedence chain). Never a tool
+   * parameter — the callers assemble it from team state.
+   */
+  autoAssign?: {
+    /** Concatenated subject/description text of the member's assigned tasks; tags come from here first. */
+    text?: string
+    /** Task kinds of the member's assigned tasks (§2.5 fallback capabilities). */
+    kinds?: readonly string[]
+  }
+}
+
+/** A plain config value, or a getter re-read on every recommendation (volatile settings). */
+export type AutoAssignConfigSource =
+  | ModelAutoAssignConfig
+  | null
+  | undefined
+  | (() => ModelAutoAssignConfig | null | undefined)
+
+/**
+ * Per-mount model-pool auto-assignment runtime (docs/task-automodel.md §2.2).
+ * Built once by the tools wiring from `config.modelAutoAssign` — never a
+ * global — and threaded into {@link resolveMemberLlmSelection} as an optional
+ * trailing argument. `config`/`metadata` are getters: with a plain value they
+ * are stable, and with a live getter (volatile settings) they re-read the
+ * current block each access so a settings write never needs a remount. The
+ * short-lived in-process pool cache is keyed by the exact config identity, so a
+ * configuration change cannot observe a cached pool from another config.
+ */
+export interface AutoAssignRuntime {
+  /** Resolved `modelAutoAssign` config; `enabled` decides everything. */
+  readonly config: ModelAutoAssignConfig
+  /** Merged metadata table (built-ins + deployment overrides), by model id. */
+  readonly metadata: Record<string, ModelAutoAssignModelMetadata>
+  /** Merged tag → capability map (built-ins + deployment overrides). */
+  readonly tagMap: Record<string, readonly string[]>
+  /** Merged task-kind/tag → required-effort map (built-ins + deployment overrides). */
+  readonly taskEffortMap: Record<string, readonly string[]>
+  /** Process-local pool cache; `undefined` while unset or expired. */
+  poolCache?: { pool: ModelPool; at: number; key: string }
+}
+
+/** Pool cache lifetime in milliseconds (docs/task-automodel.md: short in-process cache). */
+const AUTO_ASSIGN_POOL_CACHE_MS = 60_000
+
+/**
+ * Build the auto-assignment runtime for one plugin mount. Accepts a plain config
+ * or a getter; a getter is re-read on every access so an in-place volatile
+ * settings write applies live. A disabled or absent config still yields a
+ * runtime, but `enabled: false` short-circuits every read (hard constraint 5:
+ * zero pool reads and exact baseline behavior when off).
+ */
+export function createAutoAssignRuntime(source: AutoAssignConfigSource): AutoAssignRuntime {
+  const read = typeof source === 'function' ? source : () => source
+  const current = (): ModelAutoAssignConfig => resolveAutoAssignConfig(read())
+  return {
+    get config(): ModelAutoAssignConfig {
+      return current()
+    },
+    get metadata(): Record<string, ModelAutoAssignModelMetadata> {
+      return mergeModelMetadata(current().metadata)
+    },
+    get tagMap(): Record<string, readonly string[]> {
+      return mergeTagMap(current().tagMap)
+    },
+    get taskEffortMap(): Record<string, readonly string[]> {
+      return mergeTaskEffortMap(current().taskEffortMap)
+    },
+  }
 }
 
 /** A composed member route plus where each half came from. */
@@ -552,12 +636,22 @@ function modelSelection(selection: MemberLlmSelection): ModelSelection {
  * none or several produce an actionable error listing them (issue #189). A
  * provider the caller *named* — explicitly or via configuration — is never
  * silently switched away from.
+ *
+ * Model-pool auto-assignment (docs/task-automodel.md §2.6): when the optional
+ * `autoAssign` runtime is supplied, enabled, and the request carries no named
+ * route (`provider`/`model` both absent — explicit requests and profile
+ * member rows arrive as that pair and always win), the pool recommendation is
+ * inserted above `memberModel`/`memberLlmProvider` and the captain session. A
+ * miss, a disabled runtime, or an adapter-rejected recommendation falls back
+ * to the exact pre-auto-assign composition, so `enabled: false` keeps the
+ * legacy behavior byte-for-byte with zero pool reads (hard constraint 5).
  */
 export async function resolveMemberLlmSelection(
   ctx: Context,
   captain: Agent,
   request: MemberLlmSelectionRequest,
   signal?: AbortSignal,
+  autoAssign?: AutoAssignRuntime,
 ): Promise<MemberLlmSelection> {
   const explicitProvider = request.provider?.trim()
   const explicitModel = request.model?.trim()
@@ -592,15 +686,35 @@ export async function resolveMemberLlmSelection(
   if (currentProvider === undefined || currentModel === undefined) {
     throw new Error('cannot resolve the member LLM route from the current captain session')
   }
+  // Model-pool auto-assignment (docs/task-automodel.md §2.6): only when no
+  // route was named anywhere in the request — an explicit pair or a profile
+  // member row arrives as provider+model and always wins — and the runtime is
+  // enabled. The recommendation sits above memberModel/memberLlmProvider and
+  // the captain session; a miss (empty pool, no candidate) falls through to
+  // the exact legacy composition below with zero extra I/O (hard constraint 5).
+  let recommended: { provider: string; model: string; reasoningEffort?: string } | undefined
+  if (explicitProvider === undefined && explicitModel === undefined && autoAssign?.config.enabled === true) {
+    recommended = await recommendAutoAssignRoute(ctx, autoAssign, request, {
+      provider: currentProvider,
+      model: currentModel,
+    }, signal)
+  }
   // The plugin-wide default only applies where the caller did not choose a
   // model. `request.defaultModel` belongs to the plugin configuration; a
   // request-level `model` is a user choice and is never re-routed.
-  const composed = composeMemberRoute({
-    provider: request.provider,
-    model: request.model,
-    defaultModel: defaultModel,
-    defaultProvider: defaultProvider,
-  }, { provider: currentProvider, model: currentModel })
+  const composed = recommended !== undefined
+    ? {
+      provider: { value: recommended.provider, source: 'request' as const },
+      model: { value: recommended.model, source: 'request' as const },
+      // The pool named both halves; the pair is never re-pointed.
+      derivedProvider: false,
+    }
+    : composeMemberRoute({
+      provider: request.provider,
+      model: request.model,
+      defaultModel: defaultModel,
+      defaultProvider: defaultProvider,
+    }, { provider: currentProvider, model: currentModel })
   if (composed === undefined) {
     throw new Error('cannot resolve the member LLM route from the current captain session')
   }
@@ -614,8 +728,85 @@ export async function resolveMemberLlmSelection(
 
   // Effort ids belong to one exact provider/model capability. Preserve the
   // captain's effort only on the same route; a changed route must resolve its
-  // own default. Explicit effort still wins, while "default" forces that
+  // own default. A pool recommendation names the concrete effort its route
+  // carries (推荐结果必须落到成员路由), so it is used before the same-route
+  // fallback. Explicit effort always wins, while "default" forces that
   // target-default behavior even when the route did not change.
+  const model = composed.model.value
+  const sameRoute = provider === currentProvider && model === currentModel
+  const reasoningEffort = explicitEffort !== undefined
+    ? explicitEffort === 'default'
+      ? undefined
+      : ReasoningEffortId(explicitEffort)
+    : recommended?.reasoningEffort !== undefined && recommended.reasoningEffort.trim() !== ''
+      ? ReasoningEffortId(recommended.reasoningEffort)
+      : sameRoute
+        ? current?.reasoningEffort
+        : undefined
+  let resolved: Awaited<ReturnType<typeof ctx.llm.resolveCallConfig>>
+  try {
+    resolved = await ctx.llm.resolveCallConfig({
+      provider,
+      model,
+      ...reasoningEffort === undefined
+        ? {}
+        : { reasoningEffort },
+    }, signal)
+  } catch (error: unknown) {
+    // A recommended route that the adapter rejects (pool drift between the
+    // catalog snapshot and the live registration) falls back to the exact
+    // legacy composition instead of failing the member (hard constraint 2).
+    if (recommended !== undefined) {
+      ctx.logger.warn(
+        `agent-teams: auto-assign route ${recommended.provider}/${recommended.model} was rejected by the adapter`
+        + ` (${error instanceof Error ? error.message : String(error)}); falling back to the configured route`,
+      )
+      return await resolveMemberLlmSelectionWithoutAutoAssign(ctx, captain, request, signal)
+    }
+    throw new Error(describeMemberRouteFailure(provider, model, error), { cause: error })
+  }
+  return {
+    provider: resolved.provider,
+    model: resolved.model,
+    ...resolved.reasoningEffort === undefined
+      ? {}
+      : { reasoningEffort: String(resolved.reasoningEffort) },
+    ...fallback === undefined ? {} : { fallback },
+  }
+}
+
+/**
+ * The pre-auto-assign composition path, verbatim: an explicit/config/captain
+ * route with no pool involvement. Used as the adapter-rejection fallback, so
+ * `enabled: false` and every miss produce byte-identical behavior with the
+ * baseline composition (hard constraint 5).
+ */
+async function resolveMemberLlmSelectionWithoutAutoAssign(
+  ctx: Context,
+  captain: Agent,
+  request: MemberLlmSelectionRequest,
+  signal?: AbortSignal,
+): Promise<MemberLlmSelection> {
+  const explicitEffort = request.reasoningEffort?.trim()
+  const fallback = request.fallback
+  const current = captain.session.requestHeader()?.config
+  const currentProvider = current?.provider ?? captain.options.provider
+  const currentModel = current?.model ?? captain.options.model
+  if (currentProvider === undefined || currentModel === undefined) {
+    throw new Error('cannot resolve the member LLM route from the current captain session')
+  }
+  const composed = composeMemberRoute({
+    provider: request.provider,
+    model: request.model,
+    defaultModel: request.defaultModel?.trim(),
+    defaultProvider: request.defaultProvider?.trim(),
+  }, { provider: currentProvider, model: currentModel })
+  if (composed === undefined) {
+    throw new Error('cannot resolve the member LLM route from the current captain session')
+  }
+  const provider = composed.derivedProvider
+    ? await resolveMemberModelOwner(ctx, currentProvider, composed.model.value, signal)
+    : composed.provider.value
   const model = composed.model.value
   const sameRoute = provider === currentProvider && model === currentModel
   const reasoningEffort = explicitEffort === undefined
@@ -645,6 +836,89 @@ export async function resolveMemberLlmSelection(
       : { reasoningEffort: String(resolved.reasoningEffort) },
     ...fallback === undefined ? {} : { fallback },
   }
+}
+
+/**
+ * One pool-recommendation attempt for a member without any named route.
+ * Reads the pool through the runtime's short-lived cache (keyed by the exact
+ * config identity, so a configuration change never observes another config's
+ * cached pool) and asks {@link recommendMemberRoute} for a pair. A hit logs
+ * the reason, pool source, and candidate count; every miss path logs why and
+ * returns `undefined` so the caller falls through to the legacy composition.
+ * Never throws: a failing pool read is a miss.
+ */
+async function recommendAutoAssignRoute(
+  ctx: Context,
+  runtime: AutoAssignRuntime,
+  request: MemberLlmSelectionRequest,
+  captainRoute: { provider: string; model: string },
+  signal?: AbortSignal,
+): Promise<{ provider: string; model: string; reasoningEffort: string } | undefined> {
+  const clues = request.autoAssign
+  const parsed = parseCapabilityTags(clues?.text, runtime.tagMap)
+  const reasons: string[] = []
+  let pool: ModelPool
+  try {
+    pool = await readModelPoolCached(ctx, runtime, signal)
+  } catch (error: unknown) {
+    ctx.logger.warn(
+      `agent-teams: auto-assign pool read failed (${error instanceof Error ? error.message : String(error)});`
+      + ' using the configured member route',
+    )
+    return undefined
+  }
+  if (pool.models.length === 0) {
+    ctx.logger.info(
+      'agent-teams: auto-assign pool is empty'
+      + `${pool.source === 'none' ? '' : ` (source ${pool.source})`}; using the configured member route`,
+    )
+    return undefined
+  }
+  const recommended = recommendMemberRoute({
+    pool,
+    metadata: runtime.metadata,
+    tagMap: runtime.tagMap,
+    tags: parsed.known,
+    kinds: clues?.kinds,
+    taskEffortMap: runtime.taskEffortMap,
+    capabilityMode: runtime.config.capabilityMode,
+    captainRoute,
+    onReason: (reason) => { reasons.push(reason) },
+  })
+  if (recommended === undefined) {
+    ctx.logger.info(
+      `agent-teams: auto-assign found no candidate for tags [${parsed.known.join(', ')}]`
+      + `${clues?.kinds === undefined ? '' : ` kinds [${clues.kinds.join(', ')}]`}`
+      + ` from ${pool.models.length} pool model(s) (source ${pool.source});`
+      + ` using the configured member route${reasons.length === 0 ? '' : ` — ${reasons.join('; ')}`}`,
+    )
+    return undefined
+  }
+  ctx.logger.info(
+    `agent-teams: auto-assign recommended ${recommended.provider}/${recommended.model}`
+    + ` for tags [${parsed.known.join(', ')}]${clues?.kinds === undefined ? '' : ` kinds [${clues.kinds.join(', ')}]`}`
+    + ` from ${pool.models.length} pool model(s) (source ${pool.source}${pool.usedFallbackProviders === true ? ', fallback providers' : ''})`
+    + ` — ${recommended.reason}`,
+  )
+  return { provider: recommended.provider, model: recommended.model, reasoningEffort: recommended.reasoningEffort }
+}
+
+/**
+ * Read the pool through the runtime's cache. The cache key binds the entry to
+ * the exact `poolProviders` + merged-metadata identity, so a configuration
+ * change (different providers, different overrides) misses and re-reads; the
+ * entry also expires after {@link AUTO_ASSIGN_POOL_CACHE_MS}.
+ */
+async function readModelPoolCached(ctx: Context, runtime: AutoAssignRuntime, signal?: AbortSignal): Promise<ModelPool> {
+  const key = JSON.stringify([runtime.config.poolProviders ?? null, runtime.metadata])
+  const cached = runtime.poolCache
+  if (cached !== undefined && cached.key === key && Date.now() - cached.at < AUTO_ASSIGN_POOL_CACHE_MS) {
+    return cached.pool
+  }
+  signal?.throwIfAborted()
+  const pool = await readModelPool(ctx, runtime.config)
+  runtime.poolCache = { pool, at: Date.now(), key }
+  return pool
 }
 
 /**

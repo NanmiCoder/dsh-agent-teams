@@ -43,6 +43,19 @@ import {
   AGENT_TEAMS_LOCALE_NAMESPACE, en, zh, type AgentTeamsLocaleKey,
 } from './locales.ts'
 import { openAgentTeamMember, type AgentTeamsLayoutNavigator, type AgentTeamsWorkspaceNavigator } from './session-navigation.ts'
+// Type-only: pulls the Plugins page SlotMap merge so `plugins.row.config` is a
+// known seat, and the settings domain contract so `settings.section` and
+// `ctx.configForms` are typed. Erased at bundle time (the client bundle purity
+// gate never sees them); the runtime declarations come from the host client
+// plugins listed in package.json `dsh.client.inject`.
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import { ModelAutoAssignSettings, AutoAssignSettingsSection, type ConfigFormLike } from './ModelAutoAssignSettings.tsx'
+
+/** Package name this client half registers under (the module-loader id). */
+const AGENT_TEAMS_PACKAGE = '@nanmicoder/dsh-agent-teams'
+/** Patch row id that carries this plugin's config (cordis.patch.yml). */
+const AGENT_TEAMS_ROW_ID = 'agent-teams'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -75,6 +88,9 @@ export function apply(ctx: ClientContext): void {
   const state = createWorkspaceState()
   const consoleState = createTeamConsoleState()
   const consoleNavigation = createConsoleReturnTarget()
+  // Filled by the `configForms` injection below; the console header's settings
+  // button reads it lazily when the dialog opens.
+  const autoAssignForm: { current?: ConfigFormLike } = {}
   ctx.effect(
     () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en }),
     'agent-teams: dictionaries',
@@ -198,6 +214,7 @@ export function apply(ctx: ClientContext): void {
         modelDirectories: ctx.modelDirectories,
         remote: remoteClient(),
         navigation: consoleNavigation,
+        settingsForm: () => autoAssignForm.current,
       }),
     }, TeamConsole)
     const disposeEntry = ctx.slots.inject('sidebar.panellist', () => {
@@ -333,4 +350,32 @@ export function apply(ctx: ClientContext): void {
   }, ({ sessionId }: { sessionId: string }) => (
     <SessionPanelTeamActions sessionId={sessionId} />
   )))
+
+  // Model-pool auto-assignment settings live on the Plugins page's per-row
+  // configuration seat for this bundle's `agent-teams` row. The owner passes the
+  // Host config form for that entry; the page edits the volatile
+  // `modelAutoAssign` block and writes it back live (no remount).
+  ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+    name: 'plugins.row.config',
+    key: `${AGENT_TEAMS_PACKAGE}#${AGENT_TEAMS_ROW_ID}`,
+    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+  }, ModelAutoAssignSettings))
+
+  // A dedicated Settings section so the page is one click from Settings, not
+  // buried behind Plugins → bundle → row. It reads the same Host config form
+  // through the shared `configForms` service (the settings domain base); the
+  // optional service scope keeps a composition without the settings plugin
+  // free of this seat.
+  ctx.inject(['configForms'], (settingsCtx) => {
+    const form = settingsCtx.configForms.get<Record<string, unknown>>(AGENT_TEAMS_ROW_ID)
+    autoAssignForm.current = form
+    settingsCtx.slots.inject('settings.section', () => settingsCtx.slots.register({
+      name: 'settings.section',
+      id: 'agent-teams-auto-assign',
+      order: 60,
+      locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+      label: () => ctx.locale.bind(AGENT_TEAMS_LOCALE_NAMESPACE)('settings.autoAssign.navLabel'),
+      inject: () => ({ form }),
+    }, AutoAssignSettingsSection))
+  })
 }

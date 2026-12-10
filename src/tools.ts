@@ -94,6 +94,7 @@ import { memberSpawnRelaxableDeny, optionalToolPolicy, requireToolPolicy, resolv
 import type { ContractAmendmentInput } from './state.ts'
 import type { AcceptanceResult, ArtifactDigest, ArtifactSnapshot, CommandResult, ReviewFinding, ReviewVerdict, TaskKind } from './types.ts'
 import {
+  createAutoAssignRuntime,
   deliverToMember,
   effectiveMemberRoute,
   installRetiredMemberGuard,
@@ -104,6 +105,7 @@ import {
   spawnMember,
   steerCaptainReport,
   validateMemberLlmSelections,
+  type AutoAssignRuntime,
   type MemberRuntimeConfig,
 } from './members.ts'
 import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamMessage, type TeamState, type TeamTask } from './types.ts'
@@ -136,6 +138,14 @@ export interface ToolsConfig {
   profiles: Record<string, import('./profiles.ts').TeamProfileConfig>
   /** Owner-declared reusable member tool policies, keyed by policy id (#59). */
   toolPolicies: Record<string, MemberToolPolicy>
+  /**
+   * Resolved model-pool auto-assignment config (`modelAutoAssign`). Omitted
+   * when the deployment does not configure it; downstream routing treats an
+   * absent or `enabled: false` config as off (exact legacy behavior). A getter
+   * is passed when the block is volatile (settings UI): it is re-read on every
+   * recommendation so a settings write applies without remounting the plugin.
+   */
+  modelAutoAssign?: import('./index.ts').ModelAutoAssignConfig | (() => import('./index.ts').ModelAutoAssignConfig | undefined)
 }
 
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
@@ -768,6 +778,14 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   )
   const scheduler = installTeamScheduler(ctx, { stateDir: config.stateDir, executionPrompt: config.executionPrompt, dispatch: dispatchMember })
 
+  // One model-pool auto-assignment runtime per mount (never a global): the
+  // resolved config, the merged metadata table, and the lazy pool cache. All
+  // member-creation paths thread it through resolveMemberLlmSelection; when
+  // the deployment leaves modelAutoAssign unset or disabled this runtime is
+  // inert — zero pool reads and the exact legacy composition (hard
+  // constraint 5).
+  const autoAssign = createAutoAssignRuntime(config.modelAutoAssign)
+
 
   async function dispatchMember(captain: Agent, teamId: string, memberName: string, text: string, signal: AbortSignal, mode: 'queue' | 'steer', attemptId?: string): Promise<boolean> {
     const root = stateRootOf(workspaceOf(captain), config)
@@ -843,12 +861,21 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (mutation.action === 'update_member') {
           const member = requireMember(fresh, mutation.memberName)
           if (member.id !== '') throw new Error(`staged member "${member.name}" was already spawned`)
+          // Auto-assign clues when the mutation names no route: the staged
+          // tasks already assigned to this member, then the incoming role.
+          // Task text (capability tags) leads; the role is the weaker signal.
+          const memberTasks = fresh.tasks.filter((task) => task.assignee === member.name)
           const selection = await resolveMemberLlmSelection(ctx, captain, {
             provider: mutation.provider,
             model: mutation.model,
             reasoningEffort: trimmedOptional(mutation.reasoningEffort),
             fallback: member.fallback,
-          }, signal)
+            autoAssign: {
+              text: memberTasks.map((task) => `${task.subject}${task.description === undefined ? '' : `\n${task.description}`}`).join('\n')
+                + `${mutation.role === undefined ? '' : `\n${mutation.role}`}\n${member.name}`,
+              kinds: memberTasks.map((task) => task.kind).filter((kind): kind is import('./types.ts').TaskKind => kind !== undefined),
+            },
+          }, signal, autoAssign)
           member.role = trimmedOptional(mutation.role)
           member.provider = selection.provider
           member.model = selection.model
@@ -1174,6 +1201,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           return initializeProfileTeam({
             ctx,
             config,
+            autoAssign,
             memberSelections,
             captain,
             exec,
@@ -1480,6 +1508,11 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (fresh.members.filter((candidate) => candidate.status !== 'removed').length >= config.maxMembers) {
           throw new Error(`team "${fresh.name}" is at its member cap (${config.maxMembers})`)
         }
+        // Auto-assign clues: the tasks this member will own (subject +
+        // description carry the capability tags; kinds drive the §2.5
+        // fallback), then the member's own role/name as a weaker second
+        // signal. Task text wins because tags live there.
+        const ownedTasks = fresh.tasks.filter((task) => task.assignee === memberName)
         const selection = await resolveMemberLlmSelection(ctx, captain, {
           provider: trimmedOptional(args.provider),
           model: trimmedOptional(args.model),
@@ -1487,7 +1520,12 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           defaultProvider: config.memberLlmProvider,
           reasoningEffort: trimmedOptional(args.reasoning_effort),
           fallback: config.fallback,
-        }, exec.signal)
+          autoAssign: {
+            text: ownedTasks.map((task) => `${task.subject}${task.description === undefined ? '' : `\n${task.description}`}`).join('\n')
+              + `${args.role === undefined ? '' : `\n${args.role}`}\n${memberName}`,
+            kinds: ownedTasks.map((task) => task.kind).filter((kind): kind is import('./types.ts').TaskKind => kind !== undefined),
+          },
+        }, exec.signal, autoAssign)
         const toolSelection = memberToolSelection(config, captain, trimmedOptional(args.tool_policy))
         const member: TeamMember = {
           id: '',
@@ -3045,6 +3083,8 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
 async function initializeProfileTeam(input: {
   ctx: Context
   config: ToolsConfig
+  /** Per-mount auto-assignment runtime (built once in registerAgentTeamsTools). */
+  autoAssign: AutoAssignRuntime
   memberSelections: ReturnType<typeof installMemberSelectionRuntime>
   captain: Agent
   exec: ToolRunContext
@@ -3072,8 +3112,13 @@ async function initializeProfileTeam(input: {
     })),
   }
   const profile = resolveTeamProfile(inlinePlan === undefined ? input.config.profiles : { [input.profileName]: inlinePlan }, input.profileName, input.config.maxMembers)
+  // Auto-assign clues for template members without their own route: the seed
+  // tasks that name them as assignee. Template tasks carry no kind, so the
+  // kind list stays empty and the tag text is the only signal (§2.3).
+  const autoAssign = input.autoAssign
   const selections: Awaited<ReturnType<typeof resolveMemberLlmSelection>>[] = []
   for (const template of profile.members) {
+    const templateTasks = profile.tasks.filter((task) => task.assignee === template.name)
     selections.push(await resolveMemberLlmSelection(input.ctx, input.captain, {
       provider: template.provider,
       model: template.model,
@@ -3081,7 +3126,12 @@ async function initializeProfileTeam(input: {
       defaultProvider: input.config.memberLlmProvider,
       reasoningEffort: template.reasoningEffort,
       fallback: template.fallback ?? profile.fallback ?? input.config.fallback,
-    }, input.exec.signal))
+      autoAssign: {
+        text: templateTasks.map((task) => `${task.subject}${task.description === undefined ? '' : `\n${task.description}`}`).join('\n')
+          + `${template.role === undefined ? '' : `\n${template.role}`}\n${template.name}`,
+        kinds: [],
+      },
+    }, input.exec.signal, autoAssign))
   }
   await validateMemberLlmSelections(input.ctx, selections, input.exec.signal)
   const now = Date.now()

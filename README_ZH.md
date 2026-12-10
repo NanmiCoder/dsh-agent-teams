@@ -69,7 +69,7 @@ dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.33
 3. **实时查看**：点聊天标题栏或回复卡片上的 **查看团队** 打开原生「团队协作」标签页；关掉标签页不会停止团队，结束后保留完整归档。
 
 <p align="center">
-  <img src="./assets/readme/showcase.png" width="100%" alt="AgentTeams 真实工作界面宫格：对话团队卡片、执行前计划审查与确认启动、原生「团队协作」标签页及任务依赖图">
+  <img src="./assets/readme/showcase.png" width="100%" alt="AgentTeams 瓷雾毛玻璃全新界面展示：对话卡片与快捷控盘、执行前计划审查、原生「团队协作」工作台（Hero KPI、蓝图依赖图与双列成员网格）、深色模式自适应与暂停期热切换模型">
 </p>
 
 ## 常用配置

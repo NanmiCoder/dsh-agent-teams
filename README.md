@@ -69,7 +69,7 @@ Start a team with `/agent-teams` (or plain natural language like *"Use AgentTeam
 3. **Track live** — click **View team** in the chat header or reply card to open the native **Team collaboration** tab; closing it does not stop the team, and finished teams remain archived.
 
 <p align="center">
-  <img src="./assets/readme/showcase.png" width="100%" alt="Real AgentTeams workflow: chat team card, pre-run plan approval, and native Team collaboration workspace with task dependency graph">
+  <img src="./assets/readme/showcase.png" width="100%" alt="AgentTeams Porcelain Mist Glass UI showcase: chat card & control dock, pre-run plan approval, live Team collaboration workspace with Hero KPI & blueprint DAG, Deep Frost Slate dark mode, and mid-flight model switching">
 </p>
 
 ## Configuration

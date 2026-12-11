@@ -41,6 +41,7 @@ import {
   writeTeam,
 } from './state.ts'
 import { contractStaleness, isVerdictKind, taskKindOf, verdictScopePatterns } from './quality-gates.ts'
+import { ensureTaskWorktree } from './repository-guard.ts'
 import { digestWorkspacePaths, snapshotWorkspacePaths } from './artifacts.ts'
 import type { TeamMember, TeamMessage, TeamState, TeamTask } from './types.ts'
 
@@ -404,6 +405,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
             output: task.output, verdict: task.verdict, findings: task.findings,
             changedPaths: task.changedPaths, acceptanceResults: task.acceptanceResults, commandsRun: task.commandsRun,
           } : undefined
+          await ensureTaskWorktree(fresh, task)
           const attemptId = beginTaskAttempt(task, currentMember.name)
           // A verdict must be able to say which revision was on disk when it
           // started, so a review that runs while someone else edits the tree

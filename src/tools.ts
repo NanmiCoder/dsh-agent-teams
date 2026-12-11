@@ -75,6 +75,7 @@ import {
 } from './quality-gates.ts'
 import type { DeliveryAudit } from './quality-gates.ts'
 import { workspaceAuditor } from './workspace-audit-service.ts'
+import { auditTaskWorktree, auditTeamRepositories, ensureTaskWorktree, resolveRepositoryBase } from './repository-guard.ts'
 import { readArtifactScope, snapshotWorkspacePaths, workspacePathExists } from './artifacts.ts'
 import { agentTeamsSource, isOfficialAgentTeamEnabled, observedSessionFormatVersion, restrictableToolNames } from './harness-compat.ts'
 import {
@@ -1077,6 +1078,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         enum: ['required', 'automatic'],
         description: 'required stages the plan for explicit user review; automatic starts immediately. Defaults to automatic for API compatibility.',
       },
+      base_ref: {
+        type: 'string',
+        description: 'Git ref resolved once to the team base SHA. Implementation and repair tasks then start in an isolated worktree, and delivery re-audits that diff.',
+      },
     },
     output: {
       schema: {
@@ -1155,6 +1160,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           }
           if (profileName === undefined && inlinePlan === undefined) {
             const now = Date.now()
+            const repository = await repositoryBaseFor(workspace, args.base_ref)
             const state: TeamState = {
               name: teamName,
               id: teamId,
@@ -1164,6 +1170,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
               members: [],
               tasks: [],
               taskSeq: 0,
+              ...repository === undefined ? {} : { repository },
               ...staged
                 ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const }
                 : { runtimeControl: initialRunningRuntimeControl(now) },
@@ -1184,6 +1191,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             inlinePlan,
             description: args.description,
             staged,
+            repository: await repositoryBaseFor(workspace, args.base_ref),
           })
         })
       })
@@ -1817,6 +1825,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           : fresh.members.find(member => member.name === task.assignee && member.status !== 'removed')
         const progress = previousMember !== undefined && previousMember.name !== target && target !== CAPTAIN_KEY
           ? task.output?.trim() : undefined
+        await ensureTaskWorktree(fresh, task)
         invalidateTaskAttempt(task, target, true)
         if (progress && previousMember !== undefined) {
           const text = progress.length <= HANDOFF_PROGRESS_LIMIT ? progress
@@ -1978,6 +1987,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (busy !== undefined) {
           throw new Error(`member "${assignee}" is busy with ${busy.id}; finish or reassign it first`)
         }
+        await ensureTaskWorktree(fresh, task)
         const attemptId = beginTaskAttempt(task, assignee)
         await writeTeam(stateRoot, fresh)
         appendTeamEvent(ctx, captainSessionOf(ctx, fresh.captainSessionId, caller.session), 'agent-teams/task-updated', {
@@ -2045,7 +2055,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           additionalProperties: false,
           properties: {
             criterion: { type: 'string', required: true },
-            status: { type: 'string', enum: ['passed', 'failed'], required: true },
+            status: { type: 'string', enum: ['passed', 'failed', 'not_run', 'blocked'], required: true },
             evidence: { type: 'string' },
           },
         },
@@ -2058,7 +2068,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           additionalProperties: false,
           properties: {
             command: { type: 'string', required: true },
-            status: { type: 'string', enum: ['passed', 'failed'], required: true },
+            status: { type: 'string', enum: ['passed', 'failed', 'not_run', 'blocked'], required: true },
             exitCode: { type: 'number' },
             evidence: { type: 'string' },
           },
@@ -2163,6 +2173,22 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (input.changedPaths !== undefined) task.changedPaths = input.changedPaths
         if (acceptanceResults !== undefined) task.acceptanceResults = acceptanceResults
         if (commandsRun !== undefined) task.commandsRun = commandsRun
+        if ((taskKindOf(task) === 'implementation' || taskKindOf(task) === 'repair') && task.status === 'completed') {
+          if (fresh.repository !== undefined && task.repository === undefined) {
+            throw new Error(`task ${task.id} has no verified repository audit`)
+          }
+          if (task.repository !== undefined) {
+            const repositoryAudit = await auditTaskWorktree(task, task.changedPaths ?? [])
+            if (!repositoryAudit.ok) throw new Error(repositoryAudit.blockers.join('; '))
+            task.repository = {
+              ...task.repository,
+              headSha: repositoryAudit.headSha,
+              commitCount: repositoryAudit.commitCount,
+              actualChangedPaths: repositoryAudit.actualChangedPaths,
+              auditedAt: Date.now(),
+            }
+          }
+        }
         // A passing gate is evidence about a revision: record which one, so a
         // later edit cannot leave the team advertising an unreviewed revision.
         bindClosingVerdict(workspace, fresh, task)
@@ -2539,10 +2565,13 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         ...row.evidence === undefined ? {} : { evidence: row.evidence },
       }))
       const deliveryCheck = canDeclareDelivery(team, audit)
+      const repositoryBlockers = team.repository === undefined && !team.tasks.some((item) => item.repository !== undefined)
+        ? []
+        : await auditTeamRepositories(team)
       const officialConflict = identity.kind === 'captain' && isOfficialAgentTeamEnabled(ctx, caller)
       const delivery = {
-        ok: deliveryCheck.ok,
-        blockers: [...deliveryCheck.blockers],
+        ok: deliveryCheck.ok && repositoryBlockers.length === 0,
+        blockers: [...deliveryCheck.blockers, ...repositoryBlockers],
         warnings: [
           ...deliveryCheck.warnings,
           ...officialConflict ? ['Official DSH Agent teamwork mode is also enabled on this session; disable one to avoid competing task boards.'] : [],
@@ -2870,6 +2899,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       const progress = previousMember !== undefined && previousMember.name !== target
         ? task.output?.trim()
         : undefined
+      await ensureTaskWorktree(fresh, task)
       invalidateTaskAttempt(task, target, true)
       if (progress && previousMember !== undefined) {
         const text = progress.length <= HANDOFF_PROGRESS_LIMIT
@@ -3042,6 +3072,11 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   return runtime
 }
 
+async function repositoryBaseFor(workspace: string, baseRef: unknown): Promise<TeamState['repository']> {
+  if (typeof baseRef !== 'string' || baseRef.trim() === '') return undefined
+  return resolveRepositoryBase(workspace, baseRef)
+}
+
 async function initializeProfileTeam(input: {
   ctx: Context
   config: ToolsConfig
@@ -3055,6 +3090,7 @@ async function initializeProfileTeam(input: {
   inlinePlan?: import('./profiles.ts').TeamProfileConfig
   description?: string
   staged: boolean
+  repository?: TeamState['repository']
 }): Promise<{ committed: true; state: TeamState }> {
   // Tool gateways can materialize omitted optional strings as blanks (#234).
   // Normalize only the tool-supplied roster; owner profile validation remains
@@ -3102,6 +3138,7 @@ async function initializeProfileTeam(input: {
     ...profile.reviewPolicy === undefined ? {} : { reviewPolicy: profile.reviewPolicy },
     captainSessionId: input.captain.id,
     createdAt: now,
+    ...input.repository === undefined ? {} : { repository: input.repository },
     ...input.staged
       ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const }
       : { runtimeControl: initialRunningRuntimeControl(now) },

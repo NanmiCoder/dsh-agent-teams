@@ -64,17 +64,19 @@ export interface ReviewFinding {
   resolved?: boolean
 }
 
+export type EvidenceStatus = 'passed' | 'failed' | 'not_run' | 'blocked'
+
 /** One acceptance criterion result recorded at completion. */
 export interface AcceptanceResult {
   criterion: string
-  status: 'passed' | 'failed'
+  status: EvidenceStatus
   evidence?: string
 }
 
 /** One verification command result recorded at completion. */
 export interface CommandResult {
   command: string
-  status: 'passed' | 'failed'
+  status: EvidenceStatus
   exitCode?: number
   evidence?: string
 }
@@ -160,6 +162,28 @@ export interface TaskEvidence {
 }
 
 /** One task of a team's task list. */
+export interface RepositoryBase {
+  /** Resolved Git worktree root containing the repository. */
+  root: string
+  /** Captain workspace relative to root; empty when both are identical. */
+  workspaceRelative: string
+  /** User-selected ref, resolved once to the immutable baseSha. */
+  baseRef: string
+  baseSha: string
+}
+
+export interface TaskRepository extends RepositoryBase {
+  /** Isolated repository root and the corresponding captain workspace. */
+  worktreeRoot: string
+  worktreePath: string
+  branch: string
+  /** Last observed/audited HEAD; never supplied as completion evidence by a member. */
+  headSha?: string
+  commitCount?: number
+  actualChangedPaths?: string[]
+  auditedAt?: number
+}
+
 export interface TeamTask {
   /** Stable task id from the profile template; absent for ad-hoc tasks. */
   profileSeedId?: string
@@ -182,6 +206,10 @@ export interface TeamTask {
   attemptId?: string
   /** Opaque generation for a revocation/handoff that has not started its next attempt yet. */
   handoffId?: string
+  /** Every implementation/repair owner; review independence survives reassignment. */
+  authors?: string[]
+  /** Durable isolated-worktree binding and server-observed Git delivery facts. */
+  repository?: TaskRepository
   /** Previous activation retained until a handoff drain succeeds (retryable). */
   handoffFromMemberId?: string
   /** Progress reported by the previous worker, kept separate from this attempt's result. */
@@ -412,6 +440,8 @@ export interface TeamState {
   /** Session id of the captain agent that owns this team. */
   captainSessionId: string
   createdAt: number
+  /** Verified base for isolated implementation worktrees in this workspace. */
+  repository?: RepositoryBase
   /** Teammates only; the captain is implicit (the owning session). */
   members: TeamMember[]
   tasks: TeamTask[]

@@ -890,13 +890,38 @@ console.log('quality-gates TDD — F. coverage / delivery')
   const ready = team({
     tasks: [
       task({ id: 't1', kind: 'requirements', status: 'completed', verdict: 'pass', coverageOf: ['goal'] }),
-      task({ id: 't2', kind: 'implementation', status: 'completed', coverageOf: ['goal'], ...implContract() }),
+      task({
+        id: 't2',
+        kind: 'implementation',
+        status: 'completed',
+        coverageOf: ['goal'],
+        ...implContract(),
+        acceptanceResults: [{ criterion: 'parser accepts empty input', status: 'passed' }],
+        commandsRun: [{ command: 'pnpm test', status: 'passed', exitCode: 0 }],
+      }),
       task({ id: 't3', kind: 'verification', status: 'completed' }),
       task({ id: 't4', kind: 'review', status: 'completed', verdict: 'pass', reviewedTaskId: 't2' }),
       task({ id: 't5', kind: 'integration', status: 'completed' }),
     ],
   })
   check('tdd.delivery.ok-only-when-all-gates-pass', api.canDeclareDelivery?.(ready)?.ok === true)
+}
+
+{
+  const state = require('../lib/state.js')
+  const impl = task({ id: 'impl', kind: 'implementation', status: 'in_progress', assignee: 'dev' })
+  state.invalidateTaskAttempt(impl, 'dev2', true)
+  const blockedPrevious = state.reviewAssigneeError([impl], 'impl', 'dev')
+  const blockedCurrent = state.reviewAssigneeError([impl], 'impl', 'dev2')
+  const allowed = state.reviewAssigneeError([impl], 'impl', 'reviewer')
+  check(
+    'tdd.reassign.preserves-authors-and-blocks-contributor',
+    impl.authors?.includes('dev') === true
+      && impl.assignee === 'dev2'
+      && typeof blockedPrevious === 'string'
+      && typeof blockedCurrent === 'string'
+      && allowed === undefined,
+  )
 }
 
 {

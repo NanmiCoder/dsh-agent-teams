@@ -328,8 +328,16 @@ function clearAttemptResult(task: TeamTask): void {
   task.commandsRun = undefined
 }
 
+/** Keep every non-empty owner. Review independence reads this after reassignment. */
+function rememberTaskAuthor(task: TeamTask, name: string | undefined): void {
+  if (name === undefined || name.trim() === '') return
+  if (task.authors?.includes(name) === true) return
+  task.authors = [...(task.authors ?? []), name]
+}
+
 /** Activate the task's current generation for one owner and return its capability id. */
 export function activateTaskAttempt(task: TeamTask, assignee: string): string {
+  rememberTaskAuthor(task, assignee)
   const attemptId = randomUUID()
   task.status = 'claimed'
   task.assignee = assignee
@@ -367,6 +375,7 @@ export function invalidateTaskAttempt(
   nextAssignee?: string,
   reassigning = false,
 ): void {
+  rememberTaskAuthor(task, task.assignee)
   task.attemptId = undefined
   delete task.handoffProgress
   task.handoffId = randomUUID()
@@ -1197,7 +1206,7 @@ function describeQualityTaskDefect(task: Record<string, unknown>): string | unde
     && !(Number.isSafeInteger(task['reviewedAttempt']) && (task['reviewedAttempt'] as number) >= 0)) {
     return `reviewedAttempt ${JSON.stringify(task['reviewedAttempt'])} must be an integer >= 0`
   }
-  const stringLists = ['inScope', 'outOfScope', 'acceptance', 'verify', 'deliverables', 'nonGoals', 'changedPaths', 'sourceFindingIds', 'coverageOf'] as const
+  const stringLists = ['inScope', 'outOfScope', 'acceptance', 'verify', 'deliverables', 'nonGoals', 'changedPaths', 'sourceFindingIds', 'coverageOf', 'authors'] as const
   for (const key of stringLists) {
     const value = task[key]
     if (value === undefined) continue
@@ -1221,7 +1230,7 @@ function describeQualityTaskDefect(task: Record<string, unknown>): string | unde
     for (const [index, result] of (results as unknown[]).entries()) {
       if (!isRecord(result)) return `acceptanceResults[${index}] must be an object`
       if (!nonemptyString(result['criterion'])) return `acceptanceResults[${index}].criterion must be a non-empty string`
-      if (result['status'] !== 'passed' && result['status'] !== 'failed') return `acceptanceResults[${index}].status must be "passed" or "failed"`
+      if (!['passed', 'failed', 'not_run', 'blocked'].includes(result['status'] as string)) return `acceptanceResults[${index}].status must be passed, failed, not_run, or blocked`
       if (result['evidence'] !== undefined && typeof result['evidence'] !== 'string') return `acceptanceResults[${index}].evidence must be a string`
     }
   }
@@ -1231,7 +1240,7 @@ function describeQualityTaskDefect(task: Record<string, unknown>): string | unde
     for (const [index, command] of (commands as unknown[]).entries()) {
       if (!isRecord(command)) return `commandsRun[${index}] must be an object`
       if (!nonemptyString(command['command'])) return `commandsRun[${index}].command must be a non-empty string`
-      if (command['status'] !== 'passed' && command['status'] !== 'failed') return `commandsRun[${index}].status must be "passed" or "failed"`
+      if (!['passed', 'failed', 'not_run', 'blocked'].includes(command['status'] as string)) return `commandsRun[${index}].status must be passed, failed, not_run, or blocked`
     }
   }
   return undefined
@@ -1253,6 +1262,23 @@ function describeFindingDefect(finding: unknown): string | undefined {
   if (finding['resolved'] !== undefined && typeof finding['resolved'] !== 'boolean') return 'resolved must be a boolean'
   return undefined
 }
+function isRepositoryBase(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return nonemptyString(value['root']) && typeof value['workspaceRelative'] === 'string'
+    && nonemptyString(value['baseRef']) && typeof value['baseSha'] === 'string'
+    && /^[0-9a-f]{40}$/u.test(value['baseSha'])
+}
+
+function isTaskRepository(value: unknown): boolean {
+  if (!isRepositoryBase(value) || !isRecord(value)) return false
+  return nonemptyString(value['worktreeRoot']) && nonemptyString(value['worktreePath'])
+    && nonemptyString(value['branch'])
+    && (value['headSha'] === undefined || (typeof value['headSha'] === 'string' && /^[0-9a-f]{40}$/u.test(value['headSha'])))
+    && (value['commitCount'] === undefined || (Number.isSafeInteger(value['commitCount']) && (value['commitCount'] as number) >= 0))
+    && (value['actualChangedPaths'] === undefined || (Array.isArray(value['actualChangedPaths']) && value['actualChangedPaths'].every(nonemptyString)))
+    && (value['auditedAt'] === undefined || isFiniteNumber(value['auditedAt']))
+}
+
 export function isTeamTask(value: unknown): value is TeamTask {
   if (!isRecord(value)) return false
   return typeof value['id'] === 'string'

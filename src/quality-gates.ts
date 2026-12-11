@@ -231,8 +231,10 @@ export function reviewAssigneeError(
 ): string | undefined {
   if (!nonemptyString(reviewedTaskId) || !nonemptyString(assignee)) return undefined
   const reviewed = tasks.find((item) => item.id === reviewedTaskId)
-  if (reviewed?.assignee !== assignee) return undefined
-  return `review assignee "${assignee}" owns reviewed task "${reviewedTaskId}"; assign an independent reviewer`
+  if (reviewed === undefined) return undefined
+  const authors = new Set([reviewed.assignee, ...(reviewed.authors ?? [])])
+  if (!authors.has(assignee)) return undefined
+  return `review assignee "${assignee}" owns or implemented reviewed task "${reviewedTaskId}"; assign an independent fallback member, never the implementation owner`
 }
 
 export function resolveReviewPolicy(policy: ReviewPolicy | undefined): Required<typeof DEFAULT_REVIEW_POLICY> & ReviewPolicy {
@@ -576,7 +578,9 @@ export function evaluateQualityCompletion(
   }
 
   const kind = taskKindOf(task)
-  if (kind === 'work') return { ok: true }
+  const workHasEvidenceContract = kind === 'work'
+    && ((task.acceptance?.length ?? 0) > 0 || (task.verify?.length ?? 0) > 0)
+  if (kind === 'work' && !workHasEvidenceContract) return { ok: true }
 
   const verdict = update.verdict ?? task.verdict
   const findings = update.findings ?? task.findings
@@ -596,7 +600,7 @@ export function evaluateQualityCompletion(
     return { ok: true }
   }
 
-  if (kind === 'implementation' || kind === 'repair' || kind === 'verification' || kind === 'integration') {
+  if (kind === 'work' || kind === 'implementation' || kind === 'repair' || kind === 'verification' || kind === 'integration') {
     const commands = update.commandsRun ?? task.commandsRun
     if (commands?.some((item) => item.status === 'failed') === true) {
       if (nextStatus === 'completed') {
@@ -605,11 +609,13 @@ export function evaluateQualityCompletion(
     }
     if (nextStatus !== 'completed') return { ok: true }
     const acceptanceResults = update.acceptanceResults ?? task.acceptanceResults
-    if (acceptanceResults === undefined || !acceptanceCovered(task.acceptance, acceptanceResults)) {
+    const acceptanceRequired = kind !== 'work' || (task.acceptance?.length ?? 0) > 0
+    if (acceptanceRequired && (acceptanceResults === undefined || !acceptanceCovered(task.acceptance, acceptanceResults))) {
       return { ok: false, error: `${kind} completion requires passed acceptanceResults for every acceptance item` }
     }
-    if (commands === undefined || !verifyCovered(task.verify, commands)) {
-      return { ok: false, error: `${kind} completion requires a passed commandsRun entry for every verify command` }
+    const verifyRequired = kind !== 'work' || (task.verify?.length ?? 0) > 0
+    if (verifyRequired && (commands === undefined || !verifyCovered(task.verify, commands))) {
+      return { ok: false, error: `${kind} completion requires status=passed for every mandatory verify command; NOT_RUN, BLOCKED and FAIL are not completion evidence` }
     }
     if (kind === 'implementation' || kind === 'repair') {
       const changed = update.changedPaths ?? task.changedPaths
@@ -1667,6 +1673,15 @@ export function canDeclareDelivery(team: TeamState, audit: DeliveryAudit = {}): 
     if (item.status !== 'completed' && item.status !== 'cancelled') blockers.push(`${item.id} (${taskKindOf(item)}) is not completed`)
   }
   if (team.tasks.length > 0 && team.tasks.every(item => item.status === 'cancelled')) blockers.push('all work was cancelled')
+  for (const item of team.tasks) {
+    if (item.status !== 'completed') continue
+    if ((item.acceptance?.length ?? 0) > 0 && !acceptanceCovered(item.acceptance, item.acceptanceResults)) {
+      blockers.push(`${item.id} completed without passed evidence for every acceptance item`)
+    }
+    if ((item.verify?.length ?? 0) > 0 && !verifyCovered(item.verify, item.commandsRun)) {
+      blockers.push(`${item.id} completed with missing, not_run, blocked, or failed mandatory verification`)
+    }
+  }
   const quality = team.tasks.filter((item) => isQualityKind(taskKindOf(item)))
   const implementations = quality.filter((item) => taskKindOf(item) === 'implementation' || taskKindOf(item) === 'repair')
   const reviews = quality.filter((item) => taskKindOf(item) === 'review')
@@ -1760,14 +1775,14 @@ export function isReviewFinding(value: unknown): value is ReviewFinding {
 export function isAcceptanceResult(value: unknown): value is AcceptanceResult {
   if (!isRecord(value)) return false
   return nonemptyString(value['criterion'])
-    && (value['status'] === 'passed' || value['status'] === 'failed')
+    && ['passed', 'failed', 'not_run', 'blocked'].includes(value['status'] as string)
     && (value['evidence'] === undefined || typeof value['evidence'] === 'string')
 }
 
 export function isCommandResult(value: unknown): value is CommandResult {
   if (!isRecord(value)) return false
   return nonemptyString(value['command'])
-    && (value['status'] === 'passed' || value['status'] === 'failed')
+    && ['passed', 'failed', 'not_run', 'blocked'].includes(value['status'] as string)
     && (value['exitCode'] === undefined || (Number.isSafeInteger(value['exitCode'])))
     && (value['evidence'] === undefined || typeof value['evidence'] === 'string')
 }

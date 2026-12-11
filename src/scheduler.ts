@@ -41,7 +41,7 @@ import {
   writeTeam,
 } from './state.ts'
 import { contractStaleness, isVerdictKind, taskKindOf, verdictScopePatterns } from './quality-gates.ts'
-import { ensureTaskWorktree } from './repository-guard.ts'
+import { ensureTaskWorktree, resolveAuditRoot } from './repository-guard.ts'
 import { digestWorkspacePaths, snapshotWorkspacePaths } from './artifacts.ts'
 import type { TeamMember, TeamMessage, TeamState, TeamTask } from './types.ts'
 
@@ -412,7 +412,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
           // cannot later claim to have judged stable bytes (issue #161).
           if (isVerdictKind(taskKindOf(task))) {
             const scope = verdictScopePatterns(fresh, task)
-            if (scope.length > 0) task.verdictStartSnapshot = snapshotWorkspacePaths(workspace, scope)
+            if (scope.length > 0) task.verdictStartSnapshot = snapshotWorkspacePaths(resolveAuditRoot(workspace, fresh, task), scope)
           }
           // A recovered generation is parked before delivery. This makes each
           // (member, attempt) recovery idempotent even if every status poll
@@ -468,7 +468,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
           ? []
           : contractStaleness(
             taskForWarning,
-            digestWorkspacePaths(workspace, taskForWarning.contractSnapshot.artifacts.map((artifact) => artifact.path)),
+            digestWorkspacePaths(resolveAuditRoot(workspace, team, taskForWarning), taskForWarning.contractSnapshot.artifacts.map((artifact) => artifact.path)),
           )
         const prompt = assignmentPrompt(ticket, config.stateDir, team.id, workOrderStale)
         const signal = new AbortController().signal

@@ -47,6 +47,8 @@ import { parseToolPolicies, type MemberToolPolicy } from './tool-policies.ts'
 import { installTeamCapabilities } from './capabilities.ts'
 import { agentTeamsSource, observedSessionFormatVersion } from './harness-compat.ts'
 import { TEAM_TOOL_NAMES } from './tool-names.ts'
+import { evaluateDeliveryBypass, isActiveTeamSessionSync } from './delivery-guard.ts'
+import type { TeamBudgetConfig } from './types.ts'
 
 import { authenticatedWebRoutes, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
 
@@ -118,7 +120,18 @@ export interface Config {
    * Disable to keep the natural-language trigger as the only entry point.
    */
   slashCommand?: boolean
+  /** Optional default budget and duplicate-message limits applied to new teams. */
+  budget?: TeamBudgetConfig
 }
+
+const budgetConfig = z.union([
+  z.object({
+    maxStepsPerAttempt: z.natural().min(1),
+    maxDuplicateStatusMessages: z.natural().min(1),
+    maxTotalTokens: z.natural().min(1),
+  }),
+  z.const(undefined),
+])
 
 // `z.object()` has an implicit `{}` default in Schemastery.  Fallback routes
 // are optional, so model absence explicitly; otherwise a missing route is
@@ -182,6 +195,7 @@ export const Config: z<Config> = z.object({
   maxMembers: z.natural().min(1).default(8),
   promptSectionOrder: z.natural().default(117),
   slashCommand: z.boolean().default(true),
+  budget: budgetConfig,
 })
 
 /** The model-facing usage policy: when and how to drive AgentTeams. */
@@ -196,7 +210,7 @@ export function usageSectionText(toolNames: string, profilesText = ''): string {
 7. In a running team, correct never-started pending tasks with edit_plan update_task; preserve dependency and ownership contracts instead of cancelling and recreating the graph. A captain can cancel a never-started pending task directly. Active attempts still require reassign_task. Quality kinds (requirements, implementation, verification, review, repair, integration) require objective + acceptance; implementation/repair also require inScope + verify. Derive paths/commands from the workspace/profile, never assume src/ or pnpm test. Review/requirements complete only with verdict=pass; needs_revision/reject fail with findings. Never approve your own implementation or ask for a deliberate failure. When a quality contract itself is wrong (a verify command that cannot pass, an inScope that forbids the file the objective requires), fix it with agent_teams_amend_task — captain-only, non-terminal tasks only, frozen after a passing review, and every amendment is recorded in the task's revisions ledger — instead of letting the worker dead-lock or game the gate.
 8. When full quality mode is requested: requirements → implementation → verification → review → integration. Plan the entire DAG while staged, including implementation before requirements finishes and integration depending on review round 1. Failed review automatically adds repair + next review and rewires pending downstream gates. Do not recreate this loop, omit integration or depend on a failed task. Review acceptance judges the latest implementation. Do not put smoke-test scripts into task instructions.
 9. Halted means the user stopped work (including the captain turn). Resume only on a later explicit user request with a reason, via agent_teams_resume or create_task({resume:true,resumeReason}); creating tasks alone never resumes. Escalated means the review loop hit its limit, not a halt. Deployment requires explicit user confirmation.
-10. Wait for all required tasks to be terminal and members idle/ready, present results, then delete/archive unless the user wants to continue. Never discard unfinished work without authorization.
+10. Wait for all required tasks to be terminal and members idle/ready, present results, then use agent_teams_deliver for verified push/PR delivery before calling delete/archive unless the user wants to continue. Never discard unfinished work without authorization.
 Tools: ${toolNames}${profilesText === '' ? '' : `\n\n${profilesText}`}`
 }
 
@@ -214,6 +228,16 @@ export function apply(ctx: Context, config: Config): void {
     // Owner configuration is validated once, at mount: an empty or malformed
     // policy must never reach a member creation path.
     toolPolicies: parseToolPolicies(config.toolPolicies),
+    budget: config.budget,
+  }
+
+  if (typeof ctx.tools?.guard === 'function') {
+    ctx.effect(() => ctx.tools.guard((exec) => {
+      const agent = exec.agent
+      if (agent === undefined) return undefined
+      const active = isActiveTeamSessionSync(agent.id, agent.session.header.cwd, resolved.stateDir)
+      return evaluateDeliveryBypass(exec.name, exec.arguments, active)
+    }), 'agent-teams: delivery bypass guard')
   }
 
   // Provider registration is a sibling plugin's effect (`subagent-spawn` /

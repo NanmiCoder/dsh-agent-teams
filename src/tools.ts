@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { drainMemberChildren } from './harness-compat.ts'
 /**
  * The `agent_teams_*` model-facing tools.
@@ -75,7 +76,18 @@ import {
 } from './quality-gates.ts'
 import type { DeliveryAudit } from './quality-gates.ts'
 import { workspaceAuditor } from './workspace-audit-service.ts'
-import { auditTaskWorktree, auditTeamRepositories, ensureTaskWorktree, resolveRepositoryBase } from './repository-guard.ts'
+import {
+  auditTaskWorktree,
+  auditTeamRepositories,
+  deliverTeamWorktree,
+  ensureTaskWorktree,
+  inheritedTaskRepository,
+  resolveAuditRoot,
+  resolveRepositoryBase,
+} from './repository-guard.ts'
+import { runTaskVerifyCommands } from './verify-runner.ts'
+import { registerActiveTeamSession, unregisterActiveTeamSessions } from './delivery-guard.ts'
+import { readSessionTelemetry, type SessionTelemetry } from './telemetry.ts'
 import { readArtifactScope, snapshotWorkspacePaths, workspacePathExists } from './artifacts.ts'
 import { agentTeamsSource, isOfficialAgentTeamEnabled, observedSessionFormatVersion, restrictableToolNames } from './harness-compat.ts'
 import {
@@ -107,7 +119,7 @@ import {
   validateMemberLlmSelections,
   type MemberRuntimeConfig,
 } from './members.ts'
-import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamMessage, type TeamState, type TeamTask } from './types.ts'
+import { TERMINAL_TASK_STATUSES, type TeamBudgetConfig, type TeamMember, type TeamMessage, type TeamState, type TeamTask } from './types.ts'
 import { collectCompletedDependencyOutputs, formatDependencyOutputs, installTeamScheduler } from './scheduler.ts'
 import { installMailboxAdmission, isCurrentMail, mailboxContent, mailboxPrompt, readCurrentMailboxLocked } from './mailbox.ts'
 import { resolveTeamProfile } from './profiles.ts'
@@ -137,6 +149,8 @@ export interface ToolsConfig {
   profiles: Record<string, import('./profiles.ts').TeamProfileConfig>
   /** Owner-declared reusable member tool policies, keyed by policy id (#59). */
   toolPolicies: Record<string, MemberToolPolicy>
+  /** Optional default budget and duplicate-message limits applied to new teams. */
+  budget?: TeamBudgetConfig
 }
 
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
@@ -208,6 +222,139 @@ function stateRootOf(workspace: string, config: ToolsConfig): string {
 /** Process-local lock key scoped by workspace state root and team id. */
 function teamLockKey(stateRoot: string, teamId: string): string {
   return `team:${stateRoot}:${teamId}`
+}
+
+function registerTeamSessions(team: TeamState): void {
+  registerActiveTeamSession(team.captainSessionId)
+  for (const member of team.members) {
+    if (member.status !== 'removed' && member.id !== '') {
+      registerActiveTeamSession(member.id)
+    }
+  }
+}
+
+function unregisterTeamSessions(team: Pick<TeamState, 'captainSessionId' | 'members'>): void {
+  unregisterActiveTeamSessions([
+    team.captainSessionId,
+    ...team.members.map(member => member.id),
+  ])
+}
+
+async function gitHeadInfo(root: string): Promise<{ headSha?: string; clean: boolean }> {
+  const runGit = (args: readonly string[]): Promise<string | undefined> => new Promise((resolve) => {
+    execFile('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout) => {
+      resolve(error === null ? stdout.trim() : undefined)
+    })
+  })
+  const head = await runGit(['rev-parse', 'HEAD'])
+  const headSha = head !== undefined && /^[0-9a-f]{40}$/u.test(head) ? head : undefined
+  const porcelain = await runGit(['status', '--porcelain'])
+  return { headSha, clean: porcelain === '' }
+}
+
+type AgentTelemetryRow = {
+  agent: string
+  role: 'captain' | 'member'
+  model: string
+  turns: number
+  steps: number
+  llm_ms: number
+  tool_ms: number
+  uncached_input_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+  output_tokens: number
+  total_tokens: number
+  retries: number
+}
+
+type TeamTelemetrySummary = {
+  agents: AgentTelemetryRow[]
+  totals: {
+    turns: number
+    steps: number
+    llm_ms: number
+    tool_ms: number
+    wall_clock_ms: number
+    uncached_input_tokens: number
+    cache_read_tokens: number
+    cache_write_tokens: number
+    output_tokens: number
+    total_tokens: number
+    retries: number
+  }
+  budgetBlockers: string[]
+}
+
+function rowFromTelemetry(
+  agent: string,
+  role: 'captain' | 'member',
+  model: string,
+  telemetry: SessionTelemetry | undefined,
+): AgentTelemetryRow {
+  const uncached = telemetry?.tokenUsage?.uncachedInputTokens ?? 0
+  const cacheRead = telemetry?.tokenUsage?.cacheReadTokens ?? 0
+  const cacheWrite = telemetry?.tokenUsage?.cacheWriteTokens ?? 0
+  const output = telemetry?.tokenUsage?.outputTokens ?? 0
+  const retries = telemetry?.retry?.active === true ? (telemetry.retry.attempt ?? 1) : 0
+  return {
+    agent,
+    role,
+    model,
+    turns: telemetry?.stats?.turns ?? 0,
+    steps: telemetry?.stats?.steps ?? 0,
+    llm_ms: telemetry?.stats?.llmMs ?? 0,
+    tool_ms: telemetry?.stats?.toolMs ?? 0,
+    uncached_input_tokens: uncached,
+    cache_read_tokens: cacheRead,
+    cache_write_tokens: cacheWrite,
+    output_tokens: output,
+    total_tokens: uncached + cacheRead + cacheWrite + output,
+    retries,
+  }
+}
+
+async function collectTeamTelemetrySummary(ctx: Context, team: TeamState, allowCold = true): Promise<TeamTelemetrySummary> {
+  const captainTelemetry = await readSessionTelemetry(ctx, team.captainSessionId, { allowCold })
+  const captainAgent = ctx.agents.get(team.captainSessionId as SessionId) as { model?: string; provider?: string } | undefined
+  const captainModel = captainAgent?.provider && captainAgent?.model
+    ? `${captainAgent.provider}/${captainAgent.model}`
+    : (captainAgent?.model ?? 'captain')
+  const agents: AgentTelemetryRow[] = [
+    rowFromTelemetry('captain', 'captain', captainModel, captainTelemetry),
+  ]
+  for (const member of team.members) {
+    if (member.status === 'removed') continue
+    const route = effectiveMemberRoute(member)
+    const model = route.provider && route.model ? `${route.provider}/${route.model}` : (route.model || 'unassigned')
+    const telemetry = member.id !== '' ? await readSessionTelemetry(ctx, member.id, { allowCold }) : undefined
+    agents.push(rowFromTelemetry(member.name, 'member', model, telemetry))
+  }
+  const totals = {
+    turns: agents.reduce((sum, item) => sum + item.turns, 0),
+    steps: agents.reduce((sum, item) => sum + item.steps, 0),
+    llm_ms: agents.reduce((sum, item) => sum + item.llm_ms, 0),
+    tool_ms: agents.reduce((sum, item) => sum + item.tool_ms, 0),
+    wall_clock_ms: Math.max(0, Date.now() - team.createdAt),
+    uncached_input_tokens: agents.reduce((sum, item) => sum + item.uncached_input_tokens, 0),
+    cache_read_tokens: agents.reduce((sum, item) => sum + item.cache_read_tokens, 0),
+    cache_write_tokens: agents.reduce((sum, item) => sum + item.cache_write_tokens, 0),
+    output_tokens: agents.reduce((sum, item) => sum + item.output_tokens, 0),
+    total_tokens: agents.reduce((sum, item) => sum + item.total_tokens, 0),
+    retries: agents.reduce((sum, item) => sum + item.retries, 0),
+  }
+  const budgetBlockers: string[] = []
+  if (team.budget?.maxTotalTokens !== undefined && totals.total_tokens > team.budget.maxTotalTokens) {
+    budgetBlockers.push(`team token budget exceeded (${totals.total_tokens} > ${team.budget.maxTotalTokens})`)
+  }
+  if (team.budget?.maxStepsPerAttempt !== undefined) {
+    for (const row of agents) {
+      if (row.steps > team.budget.maxStepsPerAttempt) {
+        budgetBlockers.push(`step budget exceeded by ${row.agent} (${row.steps} > ${team.budget.maxStepsPerAttempt})`)
+      }
+    }
+  }
+  return { agents, totals, budgetBlockers }
 }
 
 /**
@@ -805,6 +952,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           fallback: member.fallback,
         }, signal)
         await spawnMember(ctx, memberRuntime(config), memberSelections, selection, captain, team, member, config.stateDir, signal, text, member.toolFilter, memberRelaxableDeny(config, member))
+        registerActiveTeamSession(member.id)
         orphan = { ...member }
         delete member.spawnError
         delete member.lastError
@@ -962,6 +1110,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       fresh.approvedAt = approvedAt
       fresh.runtimeControl = initialRunningRuntimeControl(approvedAt)
       await writeTeam(stateRoot, fresh)
+      registerTeamSessions(fresh)
       return { teamId: fresh.id, members: fresh.members.length, tasks: fresh.tasks.length }
     })
     try {
@@ -1171,11 +1320,13 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
               tasks: [],
               taskSeq: 0,
               ...repository === undefined ? {} : { repository },
+              ...config.budget === undefined ? {} : { budget: config.budget },
               ...staged
                 ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const }
                 : { runtimeControl: initialRunningRuntimeControl(now) },
             }
             await createTeamDir(stateRoot, state)
+            registerTeamSessions(state)
             return { committed: true as const, state }
           }
           return initializeProfileTeam({
@@ -1987,7 +2138,14 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (busy !== undefined) {
           throw new Error(`member "${assignee}" is busy with ${busy.id}; finish or reassign it first`)
         }
+        if (fresh.budget !== undefined) {
+          const telemetrySummary = await collectTeamTelemetrySummary(ctx, fresh, false)
+          if (telemetrySummary.budgetBlockers.length > 0) {
+            throw new Error(`task claim blocked by budget guard: ${telemetrySummary.budgetBlockers.join('; ')}`)
+          }
+        }
         await ensureTaskWorktree(fresh, task)
+        registerTeamSessions(fresh)
         const attemptId = beginTaskAttempt(task, assignee)
         await writeTeam(stateRoot, fresh)
         appendTeamEvent(ctx, captainSessionOf(ctx, fresh.captainSessionId, caller.session), 'agent-teams/task-updated', {
@@ -2148,7 +2306,28 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         const input = normalizeBlankOptionalTaskFields(args)
         const findings = parseFindings(args.findings)
         const acceptanceResults = parseAcceptanceResults(args.acceptanceResults)
-        const commandsRun = parseCommandResults(args.commandsRun)
+        let commandsRun = parseCommandResults(args.commandsRun)
+        const kind = taskKindOf(task)
+        let serverVerifiedRuns: CommandResult[] | undefined
+        const verifyWorktree = task.repository?.worktreePath ?? inheritedTaskRepository(fresh, task)?.worktreePath
+        if (args.status === 'completed'
+          && (task.verify?.length ?? 0) > 0
+          && verifyWorktree !== undefined
+          && (kind === 'implementation' || kind === 'repair' || kind === 'verification' || kind === 'integration')) {
+          const headInfo = await gitHeadInfo(verifyWorktree)
+          const priorRuns = [
+            ...task.verifiedRuns ?? [],
+            ...fresh.tasks.flatMap(candidate => candidate.verifiedRuns ?? []),
+          ]
+          serverVerifiedRuns = await runTaskVerifyCommands(verifyWorktree, task.verify!, {
+            headSha: headInfo.headSha,
+            cleanWorktree: headInfo.clean,
+            priorRuns,
+          })
+          // Never trust agent-supplied commandsRun when a bound worktree exists:
+          // server-side execution is the single source of verification truth.
+          commandsRun = serverVerifiedRuns
+        }
         const gate = evaluateQualityCompletion(task, {
           status: args.status,
           output: args.output,
@@ -2158,7 +2337,12 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           acceptanceResults,
           commandsRun,
         })
-        if (!gate.ok) throw new Error(gate.error ?? 'update_task rejected by quality gates')
+        if (!gate.ok) {
+          const detail = serverVerifiedRuns === undefined
+            ? ''
+            : ` [server-verified: ${serverVerifiedRuns.map(run => `${run.command} -> ${run.status} (exit=${run.exitCode ?? '?'})`).join('; ')}]`
+          throw new Error(`${gate.error ?? 'update_task rejected by quality gates'}${detail}`)
+        }
         if (args.status !== undefined) {
           const transition = transitionError(task.status, args.status)
           if (transition !== undefined) throw new Error(transition)
@@ -2173,7 +2357,8 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         if (input.changedPaths !== undefined) task.changedPaths = input.changedPaths
         if (acceptanceResults !== undefined) task.acceptanceResults = acceptanceResults
         if (commandsRun !== undefined) task.commandsRun = commandsRun
-        if ((taskKindOf(task) === 'implementation' || taskKindOf(task) === 'repair') && task.status === 'completed') {
+        if (serverVerifiedRuns !== undefined) task.verifiedRuns = serverVerifiedRuns
+        if ((kind === 'implementation' || kind === 'repair') && task.status === 'completed') {
           if (fresh.repository !== undefined && task.repository === undefined) {
             throw new Error(`task ${task.id} has no verified repository audit`)
           }
@@ -2191,15 +2376,24 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         }
         // A passing gate is evidence about a revision: record which one, so a
         // later edit cannot leave the team advertising an unreviewed revision.
-        bindClosingVerdict(workspace, fresh, task)
+        const auditRoot = resolveAuditRoot(workspace, fresh, task)
+        bindClosingVerdict(auditRoot, fresh, task)
+        if (task.status === 'completed' && (kind === 'review' || kind === 'requirements' || kind === 'verification')) {
+          const isPassingGate = kind === 'verification' || task.verdict === 'pass'
+          if (isPassingGate && (task.repository !== undefined || inheritedTaskRepository(fresh, task) !== undefined || fresh.repository !== undefined)) {
+            const headInfo = await gitHeadInfo(auditRoot)
+            if (headInfo.headSha !== undefined) task.reviewedHeadSha = headInfo.headSha
+          }
+        }
+        registerTeamSessions(fresh)
         task.updatedAt = Date.now()
         const priorDependencies = new Map(fresh.tasks.map(item => [item.id, [...item.dependencies]]))
         const followUp = (task.status === 'failed' && isQualityKind(taskKindOf(task)))
           ? applyQualityFollowUp(
             fresh,
             task,
-            (paths) => snapshotWorkspacePaths(workspace, paths),
-            (path) => workspacePathExists(workspace, path),
+            (paths) => snapshotWorkspacePaths(auditRoot, paths),
+            (path) => workspacePathExists(auditRoot, path),
           )
           : undefined
         let followUpSummary: string | undefined
@@ -2356,7 +2550,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           message_id: { type: 'string', required: true },
           from: { type: 'string', required: true },
           to: { type: 'string', required: true },
-          delivered: { type: 'string', required: true, description: 'live (accepted by the live captain), wake (member recipient woken), mailbox (durable inbox only), or duplicate (same message already retained).' },
+          delivered: { type: 'string', required: true, description: 'live (accepted by the live captain), wake (member recipient woken), mailbox (durable inbox only), duplicate (same message already retained), or suppressed (duplicate task-status spam capped).' },
         },
       },
       render: (args, value) => [{
@@ -2389,11 +2583,24 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         }
         const sourceFields = source?.attemptId === undefined ? {} : { sourceTaskId: source.id, sourceAttemptId: source.attemptId, sourceTaskStatus: source.status }
         const owned = to === CAPTAIN_KEY ? undefined : memberOpenTask(fresh, requireMember(fresh, to).name)
-        const duplicate = (await readMailbox(stateRoot, fresh.id, to)).find(message => message.from === from
+        const existingMailbox = await readMailbox(stateRoot, fresh.id, to)
+        const duplicate = existingMailbox.find(message => message.from === from
           && message.content === args.content && message.taskId === owned?.id && message.attemptId === owned?.attemptId
           && message.sourceTaskId === sourceFields.sourceTaskId && message.sourceAttemptId === sourceFields.sourceAttemptId && message.sourceTaskStatus === sourceFields.sourceTaskStatus
           && isCurrentMail(fresh, message) && (message.attemptId !== undefined || message.sourceAttemptId !== undefined || message.readAt === undefined))
         if (duplicate !== undefined) return { kind: 'duplicate' as const, message: duplicate, from }
+        const maxDuplicateStatus = fresh.budget?.maxDuplicateStatusMessages ?? 2
+        if (sourceFields.sourceTaskId !== undefined && sourceFields.sourceAttemptId !== undefined) {
+          const sameAttemptCount = existingMailbox.filter(message => message.from === from
+            && message.sourceTaskId === sourceFields.sourceTaskId
+            && message.sourceAttemptId === sourceFields.sourceAttemptId
+            && message.sourceTaskStatus === sourceFields.sourceTaskStatus
+            && message.discardedAt === undefined).length
+          if (sameAttemptCount >= maxDuplicateStatus) {
+            const last = existingMailbox[existingMailbox.length - 1]!
+            return { kind: 'suppressed' as const, message: last, from }
+          }
+        }
         if (to === CAPTAIN_KEY) {
           const message = { ...createMessage(from, CAPTAIN_KEY, args.content), ...sourceFields, deliveryClaimedAt: Date.now() }
           await appendMailbox(stateRoot, fresh.id, CAPTAIN_KEY, message)
@@ -2427,6 +2634,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       })
 
       if (prepared.kind === 'duplicate') return { message_id: prepared.message.id, from: prepared.from, to: prepared.message.to, delivered: 'duplicate' }
+      if (prepared.kind === 'suppressed') return { message_id: prepared.message.id, from: prepared.from, to: prepared.message.to, delivered: 'suppressed' }
       // Resolve a live lead only after releasing the state lock: the recorded
       // captain while resident, otherwise the nearest live fork descendant, so
       // a human working in a fork still receives member reports. The plugin
@@ -2519,8 +2727,15 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         }
         return { team, identity, captainInbox, ownInbox, memberInboxes, mailboxWarnings, mailboxWarningCount }
       })
+      registerTeamSessions(team)
       const activity = memberActivity(ctx, team.members.map((member) => member.id))
-      const audit = await auditor.audit(workspace, team, stateRoot)
+      const auditRoot = resolveAuditRoot(workspace, team)
+      const audit = await auditor.audit(auditRoot, team, stateRoot)
+      const telemetry = await collectTeamTelemetrySummary(ctx, team, true)
+      const deliveryAudit: DeliveryAudit = {
+        ...audit,
+        ...telemetry.budgetBlockers.length === 0 ? {} : { budgetBlockers: telemetry.budgetBlockers },
+      }
       const members = team.members
         .filter((member) => member.status !== 'removed')
         .map((member) => {
@@ -2564,7 +2779,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         status: row.status,
         ...row.evidence === undefined ? {} : { evidence: row.evidence },
       }))
-      const deliveryCheck = canDeclareDelivery(team, audit)
+      const deliveryCheck = canDeclareDelivery(team, deliveryAudit)
       const repositoryBlockers = team.repository === undefined && !team.tasks.some((item) => item.repository !== undefined)
         ? []
         : await auditTeamRepositories(team)
@@ -2577,7 +2792,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           ...officialConflict ? ['Official DSH Agent teamwork mode is also enabled on this session; disable one to avoid competing task boards.'] : [],
         ],
       }
-      const loop = describeQualityLoop(team, audit)
+      const loop = describeQualityLoop(team, deliveryAudit)
       const rc = effectiveRuntimeControl(team)
       const result = {
         team_id: team.id,
@@ -2601,6 +2816,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         deliverable: loop.deliverable,
         coverage,
         delivery,
+        telemetry,
         ...team.profile === undefined ? {} : {
           profile: {
             name: team.profile.name,
@@ -2727,6 +2943,78 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   }))
 
   registerTeamTool(defineTool({
+    name: 'agent_teams_deliver',
+    description: 'Controlled team delivery gate (captain-only). Verifies all quality gates, isolated worktree repository audit, base/head commit ancestry, server-verified test results, and review-to-commit binding before pushing only the audited worktree branch or creating a PR. Refuses delivery whenever any gate is blocked.',
+    parameters: {
+      task_id: { type: 'string', description: 'Optional target implementation/repair task id to deliver.' },
+      expected_head_sha: { type: 'string', description: 'Optional 40-char commit SHA that must match the audited worktree HEAD.' },
+      remote: { type: 'string', description: 'Git remote name (default "origin").' },
+      base_branch: { type: 'string', description: 'Base branch for PR creation (defaults to team repository baseRef).' },
+      title: { type: 'string', description: 'PR title when create_pr=true.' },
+      body: { type: 'string', description: 'PR body when create_pr=true.' },
+      create_pr: { type: 'boolean', description: 'When true, create a GitHub PR via gh after verified push.' },
+      dry_run: { type: 'boolean', description: 'When true, validate all delivery gates and return readiness without pushing.' },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: {} },
+      render: (_args, value) => {
+        const res = value as unknown as {
+          ok: boolean
+          status: string
+          blockers: string[]
+          branch?: string
+          headSha?: string
+          commitCount?: number
+          prUrl?: string
+          telemetry?: TeamTelemetrySummary
+        }
+        const head = res.headSha ? ` (${res.headSha.slice(0, 8)}, ${res.commitCount ?? 0} commit(s))` : ''
+        const lines = [
+          res.ok
+            ? `Delivery ${res.status}: ${res.branch ?? 'worktree'}${head}${res.prUrl ? ` → ${res.prUrl}` : ''}`
+            : `Delivery BLOCKED: ${res.blockers.join('; ')}`,
+        ]
+        if (res.telemetry !== undefined) {
+          const t = res.telemetry.totals
+          lines.push(`Telemetry: ${t.turns} turns, ${t.steps} steps, uncached=${t.uncached_input_tokens}, cacheRead=${t.cache_read_tokens}, output=${t.output_tokens}, wall=${Math.round(t.wall_clock_ms / 1000)}s`)
+        }
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    async execute(args, exec) {
+      const captain = requireCaptain(exec)
+      const workspace = workspaceOf(captain)
+      const stateRoot = stateRootOf(workspace, config)
+      const team = await requireCaptainTeam(ctx, workspace, config, captain)
+      const fresh = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
+      const auditRoot = resolveAuditRoot(workspace, fresh)
+      const audit = await auditor.audit(auditRoot, fresh, stateRoot)
+      const telemetry = await collectTeamTelemetrySummary(ctx, fresh, true)
+      const deliveryAudit: DeliveryAudit = {
+        ...audit,
+        ...telemetry.budgetBlockers.length === 0 ? {} : { budgetBlockers: telemetry.budgetBlockers },
+      }
+      const result = await deliverTeamWorktree(fresh, deliveryAudit, {
+        taskId: args.task_id?.trim() || undefined,
+        expectedHeadSha: args.expected_head_sha?.trim() || undefined,
+        remote: args.remote?.trim() || undefined,
+        baseBranch: args.base_branch?.trim() || undefined,
+        title: args.title,
+        body: args.body,
+        createPr: args.create_pr === true,
+        dryRun: args.dry_run === true,
+      })
+      if (!result.ok && args.dry_run !== true) {
+        throw new Error(`Delivery BLOCKED: ${result.blockers.join('; ')}`)
+      }
+      return {
+        ...result,
+        telemetry,
+      }
+    },
+  }))
+
+  registerTeamTool(defineTool({
     name: 'agent_teams_delete',
     description: 'End and archive your team: interrupts members and moves the current tasks and mailboxes out of active state for later inspection. Use when the work is done or explicitly abandoned. A same-name archive replaces its previous generation.',
     parameters: {},
@@ -2775,6 +3063,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         // Archive, not delete: tasks (with their dependency graph) and the
         // mailboxes stay on disk for later review and dependency rebuilds.
         await archiveTeamDir(stateRoot, fresh.id)
+        unregisterTeamSessions(fresh)
       })
       return { deleted: true, team_name: team.name }
     },
@@ -3049,6 +3338,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         })
       }
       await archiveTeamDir(stateRoot, fresh.id)
+      unregisterTeamSessions(fresh)
     })
     return { ok: true as const, teamId, teamName: prepared.teamName }
   }
@@ -3139,6 +3429,7 @@ async function initializeProfileTeam(input: {
     captainSessionId: input.captain.id,
     createdAt: now,
     ...input.repository === undefined ? {} : { repository: input.repository },
+    ...input.config.budget === undefined ? {} : { budget: input.config.budget },
     ...input.staged
       ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const }
       : { runtimeControl: initialRunningRuntimeControl(now) },
@@ -3179,6 +3470,7 @@ async function initializeProfileTeam(input: {
   // member with its first actual task once its dependencies are satisfied.
   if (input.inlinePlan !== undefined) delete draft.profile
   await createTeamDir(input.stateRoot, draft)
+  registerTeamSessions(draft)
   return { committed: true, state: draft }
 }
 
@@ -3226,8 +3518,8 @@ function parseAcceptanceResults(value: unknown): AcceptanceResult[] | undefined 
     if (typeof raw['criterion'] !== 'string' || raw['criterion'].trim() === '') {
       throw new Error(`acceptanceResults[${index}].criterion is required`)
     }
-    if (raw['status'] !== 'passed' && raw['status'] !== 'failed') {
-      throw new Error(`acceptanceResults[${index}].status must be passed or failed`)
+    if (raw['status'] !== 'passed' && raw['status'] !== 'failed' && raw['status'] !== 'not_run' && raw['status'] !== 'blocked') {
+      throw new Error(`acceptanceResults[${index}].status must be passed, failed, not_run, or blocked`)
     }
     return {
       criterion: raw['criterion'],
@@ -3248,8 +3540,8 @@ function parseCommandResults(value: unknown): CommandResult[] | undefined {
     if (typeof raw['command'] !== 'string' || raw['command'].trim() === '') {
       throw new Error(`commandsRun[${index}].command is required`)
     }
-    if (raw['status'] !== 'passed' && raw['status'] !== 'failed') {
-      throw new Error(`commandsRun[${index}].status must be passed or failed`)
+    if (raw['status'] !== 'passed' && raw['status'] !== 'failed' && raw['status'] !== 'not_run' && raw['status'] !== 'blocked') {
+      throw new Error(`commandsRun[${index}].status must be passed, failed, not_run, or blocked`)
     }
     return {
       command: raw['command'],
@@ -3348,7 +3640,7 @@ function memberRuntime(config: ToolsConfig): MemberRuntimeConfig {
 
 /** Render the status snapshot as compact text for the model. */
 function renderStatus(value: JsonValue): string {
-  const team = value as {
+  const team = value as unknown as {
     team_name: string
     description?: string
     profile?: { name: string; protocol?: string; task_planning?: string }
@@ -3377,6 +3669,7 @@ function renderStatus(value: JsonValue): string {
     deliverable?: boolean
     coverage?: { goal_item: string; status: string; task_ids: string[] }[]
     delivery?: { ok: boolean; blockers: string[]; warnings?: string[] }
+    telemetry?: TeamTelemetrySummary
     warnings?: string[]
   }
   const flags = [
@@ -3419,6 +3712,12 @@ function renderStatus(value: JsonValue): string {
     ],
     ...team.delivery === undefined ? [] : [
       `Delivery: ${team.delivery.ok ? 'ok' : `blocked (${team.delivery.blockers.join('; ')})`}`,
+    ],
+    ...team.telemetry === undefined ? [] : [
+      `Telemetry: turns=${team.telemetry.totals.turns}, steps=${team.telemetry.totals.steps}, uncached=${team.telemetry.totals.uncached_input_tokens}, cacheRead=${team.telemetry.totals.cache_read_tokens}, output=${team.telemetry.totals.output_tokens}, llmMs=${team.telemetry.totals.llm_ms}, wallMs=${team.telemetry.totals.wall_clock_ms}, retries=${team.telemetry.totals.retries}`,
+      ...team.telemetry.agents.map((row) => (
+        `  - ${row.agent} (${row.model}): turns=${row.turns}, steps=${row.steps}, in=${row.uncached_input_tokens}, cacheR=${row.cache_read_tokens}, out=${row.output_tokens}, llmMs=${row.llm_ms}, retries=${row.retries}`
+      )),
     ],
     ...(team.delivery?.warnings ?? []).length === 0 ? [] : [
       'Gate warnings (delivery is not blocked, but these recorded verdicts or generated work orders no longer describe the current bytes):',

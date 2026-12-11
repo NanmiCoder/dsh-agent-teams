@@ -45,6 +45,12 @@ export interface CommandResult {
     status: EvidenceStatus;
     exitCode?: number;
     evidence?: string;
+    outputSha256?: string;
+    commitSha?: string;
+    serverVerified?: boolean;
+    cached?: boolean;
+    skippedTests?: number;
+    executedAt?: number;
 }
 /**
  * Identity of one workspace path at one instant. A verdict is evidence about a
@@ -199,6 +205,10 @@ export interface TeamTask {
     reviewedTaskId?: string;
     /** Execution generation of the reviewed task at the moment of judgment. */
     reviewedAttempt?: number;
+    /** Verified worktree commit SHA judged when this verdict closed. */
+    reviewedHeadSha?: string;
+    /** Server-side verify command receipts cached by command + commit SHA. */
+    verifiedRuns?: CommandResult[];
     /**
      * Bytes this verdict judged, read from the workspace when the gate closed.
      * A later edit, deletion or re-attempt invalidates the verdict.
@@ -383,6 +393,12 @@ export interface TeamRuntimeControl {
     activeMemberNames?: string[];
     resume?: TeamRuntimeResumeState;
 }
+/** Configurable task-team budget and loop caps. */
+export interface TeamBudgetConfig {
+    maxStepsPerAttempt?: number;
+    maxDuplicateStatusMessages?: number;
+    maxTotalTokens?: number;
+}
 /** The full durable team record. */
 export interface TeamState {
     /** Original team name. */
@@ -430,4 +446,6 @@ export interface TeamState {
     reviewPolicy?: ReviewPolicy;
     /** Set when an automatic review/repair loop hits its configured ceiling. */
     escalated?: boolean;
+    /** Optional budget and duplicate-message limits for this team. */
+    budget?: TeamBudgetConfig;
 }

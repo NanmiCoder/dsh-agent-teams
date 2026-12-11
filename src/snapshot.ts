@@ -16,6 +16,7 @@ import { isOfficialAgentTeamEnabled } from './harness-compat.ts'
 import { currentCaptainModelRoute, effectiveMemberRoute, inspectColdCaptainModelRoute, memberActivity } from './members.ts'
 import { canDeclareDelivery, describeQualityLoop, verdictAuditNotes } from './quality-gates.ts'
 import { computeResumeEligibleMembers } from './runtime-control.ts'
+import { resolveAuditRoot } from './repository-guard.ts'
 import { readSessionTelemetry, type SessionTelemetry } from './telemetry.ts'
 import { workspaceAuditor } from './workspace-audit-service.ts'
 import {
@@ -301,7 +302,8 @@ export async function assembleTeamSnapshot(
     })()
   // The panel must reach the same delivery conclusion as the status tool, so
   // it reads the same current bytes instead of trusting task records alone.
-  const audit = options.workspacePath === undefined ? undefined : await workspaceAuditor(ctx).audit(options.workspacePath, state, stateRoot)
+  const auditRoot = options.workspacePath === undefined ? undefined : resolveAuditRoot(options.workspacePath, state)
+  const audit = auditRoot === undefined ? undefined : await workspaceAuditor(ctx).audit(auditRoot, state, stateRoot)
   const deliveryCheck = audit === undefined ? canDeclareDelivery(state) : canDeclareDelivery(state, audit)
   const loop = audit === undefined ? describeQualityLoop(state) : describeQualityLoop(state, audit)
   const staleById = new Map<string, string[]>()

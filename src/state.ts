@@ -1341,6 +1341,17 @@ function isTeamRuntimeControl(value: unknown): value is TeamRuntimeControl {
   return true
 }
 
+function isTeamBudgetConfig(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  const fields = ['maxStepsPerAttempt', 'maxDuplicateStatusMessages', 'maxTotalTokens'] as const
+  for (const key of fields) {
+    const item = value[key]
+    if (item === undefined) continue
+    if (!Number.isSafeInteger(item) || (item as number) < 1) return false
+  }
+  return Object.keys(value).every((key) => (fields as readonly string[]).includes(key))
+}
+
 /** Validate the full team record before it can participate in authorization. */
 function isTeamState(value: unknown, expectedId: string): value is TeamState {
   if (!isRecord(value)) return false
@@ -1368,6 +1379,7 @@ function isTeamState(value: unknown, expectedId: string): value is TeamState {
     && (value['runtimeControl'] === undefined || isTeamRuntimeControl(value['runtimeControl']))
     && (value['reviewPolicy'] === undefined || isReviewPolicy(value['reviewPolicy']))
     && (value['escalated'] === undefined || typeof value['escalated'] === 'boolean')
+    && (value['budget'] === undefined || isTeamBudgetConfig(value['budget']))
   if (!validShape) return false
 
   const members = value['members'] as TeamMember[]

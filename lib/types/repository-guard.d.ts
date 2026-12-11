@@ -1,3 +1,4 @@
+import { type DeliveryAudit } from './quality-gates.ts';
 import type { RepositoryBase, TaskRepository, TeamState, TeamTask } from './types.ts';
 export interface RepositoryAudit {
     ok: boolean;
@@ -20,6 +21,8 @@ export declare function worktreeRootFor(team: TeamState, task: TeamTask, root?: 
 export declare function prepareTaskWorktree(team: TeamState, task: TeamTask, root?: string): Promise<TaskRepository>;
 /** Reuse the implementation worktree for repair; reviewers/testers read the same bytes. */
 export declare function inheritedTaskRepository(team: TeamState, task: TeamTask): TaskRepository | undefined;
+/** Single source of truth for auditing/verdict binding: isolated worktree first, workspace fallback. */
+export declare function resolveAuditRoot(workspace: string, team: TeamState, task?: TeamTask): string;
 /** Pure declaration/diff/scope comparison, shared by completion and delivery. */
 export declare function compareRepositoryChanges(repository: TaskRepository, actualRepoPaths: readonly string[], declaredWorkspacePaths: readonly string[], inScope?: readonly string[], outOfScope?: readonly string[]): {
     blockers: string[];
@@ -39,3 +42,50 @@ export declare function auditTaskWorktree(task: TeamTask, declaredWorkspacePaths
 export declare function ensureTaskWorktree(team: TeamState, task: TeamTask): Promise<void>;
 /** Re-audit every completed implementation/repair before claiming delivery. */
 export declare function auditTeamRepositories(team: TeamState): Promise<string[]>;
+export interface DeliveryRepositoryVerification {
+    ok: boolean;
+    blockers: string[];
+    baseSha?: string;
+    headSha?: string;
+    branch?: string;
+    worktreeRoot?: string;
+    commitCount: number;
+    clean: boolean;
+    changedPaths: string[];
+}
+export declare function verifyDeliveryRepository(task: TeamTask, options?: {
+    expectedHeadSha?: string;
+    requireCommits?: boolean;
+    cleanRequired?: boolean;
+}): Promise<DeliveryRepositoryVerification>;
+export interface DeliverTeamWorktreeOptions {
+    taskId?: string;
+    expectedHeadSha?: string;
+    remote?: string;
+    baseBranch?: string;
+    title?: string;
+    body?: string;
+    dryRun?: boolean;
+    createPr?: boolean;
+}
+export interface DeliverTeamWorktreeResult {
+    ok: boolean;
+    status: 'blocked' | 'ready' | 'delivered';
+    blockers: string[];
+    warnings: string[];
+    baseRef?: string;
+    baseSha?: string;
+    branch?: string;
+    headSha?: string;
+    worktreeRoot?: string;
+    commitCount: number;
+    changedPaths: string[];
+    pushed?: boolean;
+    prUrl?: string;
+}
+/**
+ * Single controlled delivery path for AgentTeams.
+ * Verifies delivery gates, repository audits, commit/base ancestry, and
+ * review-to-commit binding before pushing only the audited worktree commit.
+ */
+export declare function deliverTeamWorktree(team: TeamState, audit: DeliveryAudit, options?: DeliverTeamWorktreeOptions): Promise<DeliverTeamWorktreeResult>;

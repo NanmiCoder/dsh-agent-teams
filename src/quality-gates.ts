@@ -174,6 +174,8 @@ export interface DeliveryAudit {
    * audit itself is incomplete, so no verdict may be confirmed from it.
    */
   gaps?: readonly ArtifactScopeGap[]
+  /** Optional server-observed budget blockers passed by runtime callers. */
+  budgetBlockers?: readonly string[]
 }
 
 export interface ResumeTeamResult {
@@ -224,6 +226,41 @@ export function isQualityKind(kind: TaskKind | undefined): boolean {
   return kind !== undefined && kind !== 'work' && (QUALITY_KINDS as readonly string[]).includes(kind)
 }
 
+function collectLineageAuthors(tasks: readonly TeamTask[], targetTaskId: string | undefined): Set<string> {
+  const authors = new Set<string>()
+  if (!nonemptyString(targetTaskId)) return authors
+  const byId = new Map(tasks.map((item) => [item.id, item]))
+  const visited = new Set<string>()
+  const queue: string[] = [targetTaskId]
+  while (queue.length > 0) {
+    const id = queue.shift()
+    if (id === undefined || visited.has(id)) continue
+    visited.add(id)
+    const item = byId.get(id)
+    if (item === undefined) continue
+    const kind = taskKindOf(item)
+    if (kind === 'implementation' || kind === 'repair' || id === targetTaskId) {
+      if (nonemptyString(item.assignee) && item.assignee !== 'captain') authors.add(item.assignee)
+      for (const author of item.authors ?? []) {
+        if (nonemptyString(author) && author !== 'captain') authors.add(author)
+      }
+      if (nonemptyString(item.sourceTaskId)) queue.push(item.sourceTaskId)
+      if (nonemptyString(item.reviewedTaskId)) queue.push(item.reviewedTaskId)
+      for (const dep of item.dependencies) {
+        const depTask = byId.get(dep)
+        const depKind = taskKindOf(depTask)
+        if (depKind === 'implementation' || depKind === 'repair') queue.push(dep)
+      }
+    }
+    for (const candidate of tasks) {
+      if (taskKindOf(candidate) === 'repair' && candidate.sourceTaskId === id && !visited.has(candidate.id)) {
+        queue.push(candidate.id)
+      }
+    }
+  }
+  return authors
+}
+
 export function reviewAssigneeError(
   tasks: readonly TeamTask[],
   reviewedTaskId: string | undefined,
@@ -232,9 +269,13 @@ export function reviewAssigneeError(
   if (!nonemptyString(reviewedTaskId) || !nonemptyString(assignee)) return undefined
   const reviewed = tasks.find((item) => item.id === reviewedTaskId)
   if (reviewed === undefined) return undefined
-  const authors = new Set([reviewed.assignee, ...(reviewed.authors ?? [])])
+  const authors = collectLineageAuthors(tasks, reviewedTaskId)
+  if (nonemptyString(reviewed.assignee)) authors.add(reviewed.assignee)
+  for (const author of reviewed.authors ?? []) {
+    if (nonemptyString(author)) authors.add(author)
+  }
   if (!authors.has(assignee)) return undefined
-  return `review assignee "${assignee}" owns or implemented reviewed task "${reviewedTaskId}"; assign an independent fallback member, never the implementation owner`
+  return `review assignee "${assignee}" owns or implemented reviewed task "${reviewedTaskId}" (or its repair lineage); assign an independent reviewer, never an implementation or repair owner`
 }
 
 export function resolveReviewPolicy(policy: ReviewPolicy | undefined): Required<typeof DEFAULT_REVIEW_POLICY> & ReviewPolicy {
@@ -548,22 +589,41 @@ function openHighFindings(findings: readonly ReviewFinding[] | undefined): Revie
   ))
 }
 
+const DECEPTIVE_PASS_EVIDENCE = /\b(?:not[_\s-]?run|not applicable|cannot be executed|env[_\s-]?blocked|is not set|unavailable)\b/i
+const ZERO_PASSED_EVIDENCE = /\b0\s+passed\b/i
+const MANDATORY_SKIPPED_EVIDENCE = /(?:^\s*skipped\b|\b(?:mandatory|required)\b[^\n]*\bskipped\b)/i
+
+export function isDeceptivePassEvidence(evidence: string | undefined): boolean {
+  if (evidence === undefined || evidence.trim() === '') return false
+  return DECEPTIVE_PASS_EVIDENCE.test(evidence)
+    || ZERO_PASSED_EVIDENCE.test(evidence)
+    || MANDATORY_SKIPPED_EVIDENCE.test(evidence)
+}
+
 function acceptanceCovered(required: readonly string[] | undefined, results: readonly AcceptanceResult[] | undefined): boolean {
   if (results === undefined) return false
   const byCriterion = new Map(results.map((item) => [item.criterion, item]))
-  if ((required ?? []).every((criterion) => byCriterion.get(criterion)?.status === 'passed')) return true
+  if ((required ?? []).every((criterion) => {
+    const entry = byCriterion.get(criterion)
+    return entry?.status === 'passed' && !isDeceptivePassEvidence(entry.evidence)
+  })) return true
   // Structured result arrays naturally preserve the contract order. Accept a
   // same-length all-pass report even when a model paraphrases punctuation or
   // whitespace in `criterion`; verification evidence remains independently
   // required below. This avoids turning display text into an opaque id.
-  return results.length === (required ?? []).length && results.every((item) => item.status === 'passed')
+  return results.length === (required ?? []).length
+    && results.every((item) => item.status === 'passed' && !isDeceptivePassEvidence(item.evidence))
 }
 
 function verifyCovered(required: readonly string[] | undefined, results: readonly CommandResult[] | undefined): boolean {
   if (results === undefined) return false
   const byCommand = new Map(results.map((item) => [item.command, item]))
-  if ((required ?? []).every((command) => byCommand.get(command)?.status === 'passed')) return true
-  return results.length === (required ?? []).length && results.every((item) => item.status === 'passed')
+  if ((required ?? []).every((command) => {
+    const entry = byCommand.get(command)
+    return entry?.status === 'passed' && !isDeceptivePassEvidence(entry.evidence)
+  })) return true
+  return results.length === (required ?? []).length
+    && results.every((item) => item.status === 'passed' && !isDeceptivePassEvidence(item.evidence))
 }
 
 export function evaluateQualityCompletion(
@@ -582,6 +642,18 @@ export function evaluateQualityCompletion(
     && ((task.acceptance?.length ?? 0) > 0 || (task.verify?.length ?? 0) > 0)
   if (kind === 'work' && !workHasEvidenceContract) return { ok: true }
 
+  if (nextStatus === 'completed') {
+    const acceptanceResults = update.acceptanceResults ?? task.acceptanceResults
+    const commands = update.commandsRun ?? task.commandsRun
+    if (acceptanceResults?.some((item) => item.status === 'passed' && isDeceptivePassEvidence(item.evidence)) === true
+      || commands?.some((item) => item.status === 'passed' && isDeceptivePassEvidence(item.evidence)) === true) {
+      return {
+        ok: false,
+        error: 'deceptive PASS evidence rejected: NOT_RUN, skipped, unavailable, or not applicable cannot be reported as passed',
+      }
+    }
+  }
+
   const verdict = update.verdict ?? task.verdict
   const findings = update.findings ?? task.findings
   if (kind === 'review' || kind === 'requirements') {
@@ -590,6 +662,12 @@ export function evaluateQualityCompletion(
       if (verdict !== 'pass') return { ok: false, error: `${kind} with verdict=${verdict} cannot complete` }
       if (openHighFindings(findings).length > 0) {
         return { ok: false, error: `${kind} pass cannot leave unresolved high/blocker findings` }
+      }
+      if ((task.acceptance?.length ?? 0) > 0) {
+        const acceptanceResults = update.acceptanceResults ?? task.acceptanceResults
+        if (acceptanceResults === undefined || !acceptanceCovered(task.acceptance, acceptanceResults)) {
+          return { ok: false, error: `${kind} completion requires passed acceptanceResults for every acceptance item` }
+        }
       }
     }
     if (nextStatus === 'failed' && (verdict === 'needs_revision' || verdict === 'reject')) {
@@ -866,16 +944,42 @@ export function amendTaskContract(
 const CAPTAIN_ASSIGNEE = 'captain'
 const OPEN_FOLLOW_UP_STATUSES: readonly TaskStatus[] = ['pending', 'claimed', 'in_progress']
 
-function schedulableAssignee(preferred: string | undefined, team: TeamState, forbidden?: string): string | undefined {
-  if (preferred !== undefined && preferred !== CAPTAIN_ASSIGNEE && preferred !== forbidden) {
-    const live = team.members.find((member) => member.name === preferred && member.status !== 'removed')
-    if (live !== undefined) return live.name
+function isWriteCapableMember(team: TeamState, member: TeamState['members'][number]): boolean {
+  if (member.toolPolicy === 'reviewer') return false
+  if ((team.reviewPolicy?.requiredReviewers ?? []).includes(member.name)) return false
+  const deny = member.toolFilter?.deny
+  if (Array.isArray(deny) && deny.includes('write') && deny.includes('edit') && member.toolPolicy !== 'cursor-delegate') {
+    return false
   }
-  return team.members.find((member) => (
+  return true
+}
+
+function schedulableAssignee(
+  preferred: string | undefined,
+  team: TeamState,
+  forbidden?: string | ReadonlySet<string>,
+  options: { requireWriter?: boolean } = {},
+): string | undefined {
+  const forbiddenSet = typeof forbidden === 'string' ? new Set([forbidden]) : forbidden
+  const eligible = (member: TeamState['members'][number]): boolean => (
     member.status !== 'removed'
     && member.name !== CAPTAIN_ASSIGNEE
-    && member.name !== forbidden
-  ))?.name
+    && !(forbiddenSet?.has(member.name) ?? false)
+    && (options.requireWriter !== true || isWriteCapableMember(team, member))
+  )
+  if (preferred !== undefined && preferred !== CAPTAIN_ASSIGNEE && !(forbiddenSet?.has(preferred) ?? false)) {
+    const live = team.members.find((member) => member.name === preferred && eligible(member))
+    if (live !== undefined) return live.name
+  }
+  return team.members.find(eligible)?.name
+}
+
+export function isEnvBlockedFailure(task: TeamTask): boolean {
+  if (task.status !== 'failed') return false
+  if ((task.findings ?? []).length > 0) return false
+  if (task.commandsRun?.some(cmd => cmd.status === 'not_run' || cmd.status === 'blocked') === true) return true
+  if (task.acceptanceResults?.some(item => item.status === 'not_run' || item.status === 'blocked') === true) return true
+  return /\b(?:NOT_RUN|ENV_BLOCKED|MTSF_TEST_DATABASE_URL\b[^\n]*(?:not set|missing|unset)|test environment (?:is )?not available|cannot be executed without)\b/i.test(task.output ?? '')
 }
 
 function countRepairAttempts(team: TeamState, sourceTaskId: string, findingIds: readonly string[]): number {
@@ -1009,6 +1113,9 @@ export function planQualityFollowUp(
   const sourceId = closed.reviewedTaskId ?? closed.sourceTaskId ?? target?.id
   if (sourceId === undefined) return empty
   const source = team.tasks.find((item) => item.id === sourceId)
+  if (kind === 'verification' && isEnvBlockedFailure(closed)) {
+    return escalate(`${closed.id} failed due to ENV_BLOCKED/NOT_RUN; automatic repair loop skipped — resolve environment prerequisite before retrying`)
+  }
   const findings = unresolvedFindings(closed)
   const excluded = excludedFindingsOf(findings, options.pathExists)
   const actionable = findings.filter((finding) => !excluded.includes(finding))
@@ -1031,8 +1138,13 @@ export function planQualityFollowUp(
   // plus any workspace-relative paths referenced by the requiredFix
   // instructions, minus everything the completion gate refuses by default.
   const repairScope = repairScopeFromFindings(actionable, source?.inScope)
-  const verifyCommands = source?.verify ?? closed.verify
-  const implementer = schedulableAssignee(source?.assignee, team)
+  const verifyCommands = kind === 'verification'
+    ? (closed.verify ?? source?.verify)
+    : (source?.verify ?? closed.verify)
+  const implementer = schedulableAssignee(source?.assignee, team, undefined, { requireWriter: true })
+  if (implementer === undefined) {
+    return escalate(`no eligible write-capable member available to repair ${sourceId}; read-only reviewers cannot own repair`)
+  }
   // The causal edge to the failed gate is recorded explicitly: it cannot be a
   // `dependencies` entry, because a failed task never reaches `completed` and
   // `unsatisfiedDependencies` would then make this repair unclaimable forever.
@@ -1057,11 +1169,16 @@ export function planQualityFollowUp(
     findingSourceTaskIds: [closed.id],
     contractPaths: repairScope,
   }
+  const forbiddenCheckers = collectLineageAuthors(team.tasks, sourceId)
+  forbiddenCheckers.add(implementer)
   const checker = schedulableAssignee(
-    closed.assignee !== implementer ? closed.assignee : undefined,
+    closed.assignee !== undefined && !forbiddenCheckers.has(closed.assignee) ? closed.assignee : undefined,
     team,
-    implementer,
+    kind === 'verification' ? implementer : forbiddenCheckers,
   )
+  if (kind !== 'verification' && checker === undefined) {
+    return escalate(`no authorized independent reviewer available for ${sourceId}; team BLOCKED`)
+  }
   const recheck: PlannedFollowUpTask = kind === 'verification'
     ? {
       id: `verification-round-${nextRound}`,
@@ -1386,6 +1503,9 @@ function verdictDrift(team: TeamState, item: TeamTask, audit: DeliveryAudit): Ar
   if (target !== undefined && item.reviewedAttempt !== undefined && (target.attempt ?? 0) !== item.reviewedAttempt) {
     issues.push({ message: `${target.id} was re-attempted after this verdict (attempt ${item.reviewedAttempt} -> ${target.attempt ?? 0})` })
   }
+  if (target !== undefined && item.reviewedHeadSha !== undefined && target.repository?.headSha !== undefined && target.repository.headSha !== item.reviewedHeadSha) {
+    issues.push({ message: `${target.id} commit changed after this verdict (${item.reviewedHeadSha.slice(0, 8)} -> ${target.repository.headSha.slice(0, 8)}); re-verification required` })
+  }
   for (const gap of gapDrift(item.reviewedGaps)) issues.push({ message: gap })
   for (const drift of item.reviewedDuringDrift ?? []) {
     issues.push({ message: `the workspace changed while this verdict was being formed (${drift}), so it does not bind a stable revision` })
@@ -1539,6 +1659,7 @@ function bindsRecordedRevision(team: TeamState, item: TeamTask, audit: DeliveryA
   if ((item.reviewedDuringDrift?.length ?? 0) > 0) return false
   const target = reviewedTargetOf(team, item)
   if (target !== undefined && item.reviewedAttempt !== undefined && (target.attempt ?? 0) !== item.reviewedAttempt) return false
+  if (target !== undefined && item.reviewedHeadSha !== undefined && target.repository?.headSha !== undefined && target.repository.headSha !== item.reviewedHeadSha) return false
   if (audit.artifacts === undefined) return false
   return artifactDriftDetails(item.reviewedArtifacts, audit.artifacts).length === 0
 }
@@ -1730,6 +1851,9 @@ export function canDeclareDelivery(team: TeamState, audit: DeliveryAudit = {}): 
     const more = auditGaps.length > shown.length ? ` (+${auditGaps.length - shown.length} more)` : ''
     blockers.push(`the current workspace audit is incomplete (${shown.join('; ')}${more}); no recorded verdict can be confirmed over partially enumerated or unreadable artifacts`)
   }
+  if ((audit.budgetBlockers?.length ?? 0) > 0) {
+    blockers.push(...(audit.budgetBlockers ?? []))
+  }
 
   return { ok: blockers.length === 0, blockers, warnings }
 }
@@ -1785,6 +1909,12 @@ export function isCommandResult(value: unknown): value is CommandResult {
     && ['passed', 'failed', 'not_run', 'blocked'].includes(value['status'] as string)
     && (value['exitCode'] === undefined || (Number.isSafeInteger(value['exitCode'])))
     && (value['evidence'] === undefined || typeof value['evidence'] === 'string')
+    && (value['outputSha256'] === undefined || (typeof value['outputSha256'] === 'string' && /^[0-9a-f]{64}$/u.test(value['outputSha256'])))
+    && (value['commitSha'] === undefined || (typeof value['commitSha'] === 'string' && /^[0-9a-f]{40}$/u.test(value['commitSha'])))
+    && (value['serverVerified'] === undefined || typeof value['serverVerified'] === 'boolean')
+    && (value['cached'] === undefined || typeof value['cached'] === 'boolean')
+    && (value['skippedTests'] === undefined || (Number.isSafeInteger(value['skippedTests']) && (value['skippedTests'] as number) >= 0))
+    && (value['executedAt'] === undefined || (typeof value['executedAt'] === 'number' && Number.isFinite(value['executedAt'])))
 }
 
 export function isTaskRevision(value: unknown): value is TaskRevision {
@@ -1922,6 +2052,12 @@ export function hasValidQualityTaskFields(value: Record<string, unknown>): boole
   if (value['reviewedTaskId'] !== undefined && !nonemptyString(value['reviewedTaskId'])) return false
   if (value['sourceTaskId'] !== undefined && !nonemptyString(value['sourceTaskId'])) return false
   if (value['reviewedAttempt'] !== undefined && !(Number.isSafeInteger(value['reviewedAttempt']) && (value['reviewedAttempt'] as number) >= 0)) {
+    return false
+  }
+  if (value['reviewedHeadSha'] !== undefined && !(typeof value['reviewedHeadSha'] === 'string' && /^[0-9a-f]{40}$/u.test(value['reviewedHeadSha']))) {
+    return false
+  }
+  if (value['verifiedRuns'] !== undefined && (!Array.isArray(value['verifiedRuns']) || !value['verifiedRuns'].every(isCommandResult))) {
     return false
   }
   const stringLists = ['inScope', 'outOfScope', 'acceptance', 'verify', 'deliverables', 'nonGoals', 'changedPaths', 'sourceFindingIds', 'findingSourceTaskIds', 'coverageOf'] as const

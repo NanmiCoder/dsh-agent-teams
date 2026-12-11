@@ -124,6 +124,8 @@ export interface DeliveryAudit {
      * audit itself is incomplete, so no verdict may be confirmed from it.
      */
     gaps?: readonly ArtifactScopeGap[];
+    /** Optional server-observed budget blockers passed by runtime callers. */
+    budgetBlockers?: readonly string[];
 }
 export interface ResumeTeamResult {
     ok?: boolean;
@@ -173,6 +175,7 @@ export declare function classifyChangedPath(path: string, inScope?: readonly str
 export declare function collectChangedPaths(gitStatusText: string): string[];
 export declare function inScopeOverlap(left: readonly string[] | undefined, right: readonly string[] | undefined): string[];
 export declare function validateCreateTask(team: TeamState, input: CreateTaskInput): ValidateCreateTaskResult;
+export declare function isDeceptivePassEvidence(evidence: string | undefined): boolean;
 export declare function evaluateQualityCompletion(task: TeamTask, update: QualityCompletionUpdate): QualityCompletionResult;
 /**
  * Derive the repair round's inScope from the findings that caused it.
@@ -244,6 +247,7 @@ export interface AmendTaskContractResult {
  * amended contract.
  */
 export declare function amendTaskContract(team: TeamState, task: TeamTask, input: ContractAmendmentInput, by: string, reason: string): AmendTaskContractResult;
+export declare function isEnvBlockedFailure(task: TeamTask): boolean;
 /** Remove drifting line anchors from generated contract text. */
 export declare function stripLineAnchors(text: string): string;
 export interface PlanQualityFollowUpOptions {

@@ -451,11 +451,32 @@ test('Scenario 4: Repair author self-review & read-only reviewer assigned repair
 test('Scenario 5: Delivery bypass outside worktree -> RED (guard + blocked agent_teams_deliver)', async () => {
   assert.equal(evaluateDeliveryBypass('bash', { command: 'gh pr create --base integration/mtsf' }, true) !== undefined, true)
   assert.equal(evaluateDeliveryBypass('bash', { command: 'git push origin task/139' }, true) !== undefined, true)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'git --git-dir=/tmp/r/.git push origin feat' }, true) !== undefined, true)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'git -C "/path with spaces" push origin feat' }, true) !== undefined, true)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'git send-pack origin feat' }, true) !== undefined, true)
   assert.equal(evaluateDeliveryBypass('bash', { command: 'dsh-push task/139' }, true) !== undefined, true)
-  assert.equal(evaluateDeliveryBypass('create_pull_request', {}, true) !== undefined, true)
-  assert.equal(evaluateDeliveryBypass('run_code', { code: 'await tools.agent_pr({})' }, true) !== undefined, true)
-  // Read-only git inspection and inactive sessions remain allowed
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'gh api repos/o/r/contents/a.ts -X PUT' }, true) !== undefined, true)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'gh api repos/o/r/merges -X POST' }, true) !== undefined, true)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'gh api graphql -f query="mutation { createPullRequest(input:{}) { clientMutationId } }"' }, true) !== undefined, true)
+  assert.equal(evaluateDeliveryBypass('bash', { command: "node -e \"fetch('https://api.github.com/repos/o/r/pulls', { method: 'POST' })\"" }, true) !== undefined, true)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'python3 -c "import urllib.request; urllib.request.urlopen(\'https://api.github.com/repos/o/r/git/refs\')"' }, true) !== undefined, true)
+  // Live dsh-github-bot and namespaced MCP GitHub write tools
+  for (const toolName of [
+    'pr_create', 'pr_merge', 'pr_update', 'review_post',
+    'create_pull_request', 'mcp__github__create_pull_request', 'mcp__github__push_files', 'mcp__github__create_or_update_file',
+  ]) {
+    assert.notEqual(evaluateDeliveryBypass(toolName, {}, true), undefined, `${toolName} should be blocked`)
+  }
+  assert.notEqual(evaluateDeliveryBypass('web_fetch', { url: 'https://api.github.com/repos/o/r/pulls', method: 'POST' }, true), undefined)
+  assert.notEqual(evaluateDeliveryBypass('run_code', { code: 'await tools.agent_pr({})' }, true), undefined)
+  assert.notEqual(evaluateDeliveryBypass('run_code', { code: 'await tools.pr_create({ title: "bypass" })' }, true), undefined)
+  assert.notEqual(evaluateDeliveryBypass('run_code', { code: 'await tools.pr_merge({ pr: "145" })' }, true), undefined)
+  // Read-only git/GitHub inspection, local commit with "push" in message, and inactive sessions remain allowed
   assert.equal(evaluateDeliveryBypass('bash', { command: 'git diff origin/integration/mtsf' }, true), undefined)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'git commit -m "do not push yet"' }, true), undefined)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'gh pr view 145' }, true), undefined)
+  assert.equal(evaluateDeliveryBypass('bash', { command: 'gh api repos/o/r' }, true), undefined)
+  assert.equal(evaluateDeliveryBypass('web_fetch', { url: 'https://api.github.com/repos/o/r', method: 'GET' }, true), undefined)
   assert.equal(evaluateDeliveryBypass('bash', { command: 'gh pr create' }, false), undefined)
 
   // Real ToolRuntime monotonic guard check
@@ -465,6 +486,16 @@ test('Scenario 5: Delivery bypass outside worktree -> RED (guard + blocked agent
     name: 'bash',
     description: 'bash',
     parameters: { command: { type: 'string', required: true } },
+    output: {
+      schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean' } }, required: ['ok'] },
+      render: () => [{ type: 'text', text: 'ok' }],
+    },
+    execute: async () => ({ ok: true }),
+  })
+  harness.definitions.push({
+    name: 'pr_create',
+    description: 'dsh-github-bot pr_create',
+    parameters: { title: { type: 'string', required: true } },
     output: {
       schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean' } }, required: ['ok'] },
       render: () => [{ type: 'text', text: 'ok' }],
@@ -488,6 +519,16 @@ test('Scenario 5: Delivery bypass outside worktree -> RED (guard + blocked agent
     })
     assert.equal(denied.isError, true)
     assert.match(JSON.stringify(denied), /agent_teams_deliver/)
+
+    const deniedBotPr = await runtime.tools.execute({
+      name: 'pr_create',
+      arguments: { title: 'bypass via dsh-github-bot' },
+      callId: 'bypass-pr-create',
+      agent: cap,
+      signal: new AbortController().signal,
+    })
+    assert.equal(deniedBotPr.isError, true)
+    assert.match(JSON.stringify(deniedBotPr), /agent_teams_deliver/)
 
     const allowed = await runtime.tools.execute({
       name: 'bash',

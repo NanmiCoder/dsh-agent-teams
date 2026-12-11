@@ -2,8 +2,10 @@
  * Monotonic delivery-bypass guard and active-team session registry.
  *
  * Prevents captains and members from bypassing `agent_teams_deliver` via direct
- * terminal commands (`git push`, `gh pr create/merge`, `gh api .../pulls`,
- * `dsh-push`) or alternative PR/push tools while an AgentTeams team is active.
+ * terminal commands (`git push`, `gh pr ...`, `gh api ...`, `dsh-push`,
+ * scripting HTTP writes), `dsh-github-bot` tools (`pr_create`, `pr_merge`,
+ * `pr_update`, `review_post`), MCP GitHub tools, or `run_code` while an
+ * AgentTeams team is active.
  * @module dsh-agent-teams/delivery-guard
  */
 /** Mark a captain or member session id as actively participating in a team. */

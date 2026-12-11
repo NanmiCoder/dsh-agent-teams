@@ -2,8 +2,10 @@
  * Monotonic delivery-bypass guard and active-team session registry.
  *
  * Prevents captains and members from bypassing `agent_teams_deliver` via direct
- * terminal commands (`git push`, `gh pr create/merge`, `gh api .../pulls`,
- * `dsh-push`) or alternative PR/push tools while an AgentTeams team is active.
+ * terminal commands (`git push`, `gh pr ...`, `gh api ...`, `dsh-push`,
+ * scripting HTTP writes), `dsh-github-bot` tools (`pr_create`, `pr_merge`,
+ * `pr_update`, `review_post`), MCP GitHub tools, or `run_code` while an
+ * AgentTeams team is active.
  * @module dsh-agent-teams/delivery-guard
  */
 
@@ -18,24 +20,55 @@ const TERMINAL_TOOL_NAMES = new Set([
   'exec',
 ])
 
-const BYPASS_PR_TOOL_NAMES = new Set([
-  'create_pull_request',
-  'github_create_pr',
-  'agent_pr',
-  'push_files',
-  'merge_pull_request',
-  'gh_pr_create',
+const HTTP_FETCH_TOOL_NAMES = new Set([
+  'web_fetch',
+  'http_request',
+  'fetch',
 ])
 
-const BYPASS_COMMAND_PATTERNS: readonly { pattern: RegExp; label: string }[] = [
-  { pattern: /\bgit\s+(?:-[Cc]\s+\S+\s+)*push\b/i, label: 'git push' },
-  { pattern: /\bgh\s+pr\s+(?:create|merge|ready)\b/i, label: 'gh pr create/merge' },
-  { pattern: /\bgh\s+api\b[^\n]*(?:\/pulls\b|\/git\/refs\b)/i, label: 'gh api pull/ref mutation' },
-  { pattern: /\b(?:curl|wget)\b[^\n]*api\.github\.com\/[^\n]*(?:\/pulls\b|\/git\/refs\b)/i, label: 'HTTP GitHub pull/ref mutation' },
-  { pattern: /\bdsh-push\b/i, label: 'dsh-push' },
-]
+const BYPASS_PR_TOOL_NAMES = new Set([
+  // Live dsh-github-bot write tools
+  'pr_create',
+  'pr_merge',
+  'pr_update',
+  'review_post',
+  // Standard / MCP GitHub write tools
+  'create_pull_request',
+  'merge_pull_request',
+  'update_pull_request',
+  'github_create_pr',
+  'gh_pr_create',
+  'agent_pr',
+  'push_files',
+  'create_or_update_file',
+  'create_branch',
+  'git_push',
+  'create_ref',
+  'update_ref',
+])
 
-const PTC_BYPASS_TOOL_PATTERN = /\btools\.(?:create_pull_request|github_create_pr|agent_pr|push_files|merge_pull_request|gh_pr_create)\s*\(/i
+const BYPASS_TOOL_NAME_PATTERN = /(?:^|[_:/.-])(?:pr_create|pr_merge|pr_update|review_post|create_pull_request|merge_pull_request|update_pull_request|push_files|create_or_update_file|github_create_pr|gh_pr_create|agent_pr|create_branch|git_push|create_ref|update_ref)$/i
+
+const PTC_BYPASS_TOOL_PATTERN = /\btools\.(?:pr_create|pr_merge|pr_update|review_post|create_pull_request|merge_pull_request|update_pull_request|github_create_pr|gh_pr_create|agent_pr|push_files|create_or_update_file|create_branch|git_push|create_ref|update_ref)\s*\(/i
+
+const GIT_FLAGS_WITH_VALUE = new Set([
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--exec-path',
+  '--super-prefix',
+  '--config-env',
+])
+
+const GH_PR_WRITE_ACTIONS = new Set(['create', 'merge', 'ready', 'edit', 'review', 'comment', 'close', 'reopen'])
+const GH_RELEASE_WRITE_ACTIONS = new Set(['create', 'upload', 'delete', 'edit'])
+const GH_REPO_WRITE_ACTIONS = new Set(['sync', 'create', 'delete', 'edit'])
+const GH_API_WRITE_PATH_PATTERN = /\/(?:pulls|git\/refs|git\/commits|git\/trees|git\/blobs|merges|contents|releases|branches)\b/i
+const GITHUB_API_HOST_PATTERN = /(?:api\.github\.com|uploads\.github\.com)/i
+const HTTP_MUTATING_METHOD_PATTERN = /\b(?:POST|PUT|PATCH|DELETE)\b/i
+const HTTP_CURL_MUTATING_FLAGS = /(?:^|\s)(?:-X\s*(?:POST|PUT|PATCH|DELETE)|--request\s*(?:POST|PUT|PATCH|DELETE)|--method(?:=|\s+)(?:POST|PUT|PATCH|DELETE)|-d\b|--data(?:-\w+)?\b|-F\b|--form\b)/i
 
 const activeSessions = new Set<string>()
 const retiredSessions = new Set<string>()
@@ -105,6 +138,99 @@ function extractCommandText(args: unknown): string {
   return parts.join('\n')
 }
 
+function tokenizeSegment(segment: string): string[] {
+  const tokens = segment.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/gu) ?? []
+  return tokens.map((token) => (
+    (token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))
+      ? token.slice(1, -1)
+      : token
+  ))
+}
+
+function stripLeadingEnvPrefix(tokens: readonly string[]): string[] {
+  let idx = 0
+  while (idx < tokens.length) {
+    const tok = tokens[idx]!
+    if (tok === 'env' || tok === 'command' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+      idx += 1
+      continue
+    }
+    break
+  }
+  return tokens.slice(idx)
+}
+
+function detectGitHubOrPushBypassInCommand(text: string): string | undefined {
+  if (/\bdsh-push\b/i.test(text)) return 'dsh-push'
+  const segments = text.split(/(?:&&|\|\||;|\||\r?\n)/u)
+  for (const rawSegment of segments) {
+    const tokens = stripLeadingEnvPrefix(tokenizeSegment(rawSegment.trim()))
+    if (tokens.length === 0) continue
+    const bin = tokens[0]!.split('/').pop()?.toLowerCase() ?? ''
+    if (bin === 'git') {
+      let i = 1
+      while (i < tokens.length) {
+        const arg = tokens[i]!
+        if (GIT_FLAGS_WITH_VALUE.has(arg)) {
+          i += 2
+          continue
+        }
+        if (arg.startsWith('-')) {
+          i += 1
+          continue
+        }
+        const sub = arg.toLowerCase()
+        if (sub === 'push' || sub === 'send-pack') {
+          return `git ${sub}`
+        }
+        break
+      }
+    }
+    if (bin === 'gh') {
+      const sub = tokens[1]?.toLowerCase() ?? ''
+      const action = tokens[2]?.toLowerCase() ?? ''
+      if (sub === 'pr' && GH_PR_WRITE_ACTIONS.has(action)) return `gh pr ${action}`
+      if (sub === 'release' && GH_RELEASE_WRITE_ACTIONS.has(action)) return `gh release ${action}`
+      if (sub === 'repo' && GH_REPO_WRITE_ACTIONS.has(action)) return `gh repo ${action}`
+      if (sub === 'api') {
+        const joined = tokens.slice(2).join(' ')
+        if (GH_API_WRITE_PATH_PATTERN.test(joined)) return 'gh api write path'
+        if (/\bgraphql\b/i.test(joined) && /\bmutation\b/i.test(joined)) return 'gh api graphql mutation'
+        for (let i = 2; i < tokens.length; i += 1) {
+          const t = tokens[i]!
+          if (t === '-f' || t === '-F' || t.startsWith('--field') || t.startsWith('--raw-field') || t.startsWith('--input')) {
+            return 'gh api write payload'
+          }
+          if (t === '-X' || t === '--method') {
+            const method = tokens[i + 1]?.toUpperCase() ?? ''
+            if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+              return `gh api ${method}`
+            }
+          } else if (/^--method=(?:POST|PUT|PATCH|DELETE)$/i.test(t)) {
+            return 'gh api write method'
+          }
+        }
+      }
+    }
+  }
+  if (GITHUB_API_HOST_PATTERN.test(text)) {
+    if (HTTP_MUTATING_METHOD_PATTERN.test(text) || GH_API_WRITE_PATH_PATTERN.test(text) || HTTP_CURL_MUTATING_FLAGS.test(text) || /\bmutation\b/i.test(text)) {
+      return 'HTTP GitHub API write'
+    }
+  }
+  return undefined
+}
+
+function detectHttpToolBypass(args: unknown): string | undefined {
+  if (typeof args !== 'object' || args === null) return undefined
+  const serialized = JSON.stringify(args)
+  if (!/(?:api\.github\.com|uploads\.github\.com|github\.com)/i.test(serialized)) return undefined
+  if (HTTP_MUTATING_METHOD_PATTERN.test(serialized) || GH_API_WRITE_PATH_PATTERN.test(serialized) || /\bmutation\b/i.test(serialized)) {
+    return 'HTTP GitHub write request'
+  }
+  return undefined
+}
+
 /**
  * Evaluate whether a tool call attempts to bypass `agent_teams_deliver`.
  * Returns a denial reason when blocked, or `undefined` when permitted.
@@ -116,15 +242,20 @@ export function evaluateDeliveryBypass(
 ): string | undefined {
   if (!activeTeam) return undefined
   const normalizedName = toolName.trim().toLowerCase()
-  if (BYPASS_PR_TOOL_NAMES.has(normalizedName)) {
+  if (BYPASS_PR_TOOL_NAMES.has(normalizedName) || BYPASS_TOOL_NAME_PATTERN.test(normalizedName)) {
     return `direct delivery tool "${toolName}" is blocked during an active team; use agent_teams_deliver so delivery gates, repository audit, and verified commit checks run first`
+  }
+  if (HTTP_FETCH_TOOL_NAMES.has(normalizedName)) {
+    const reason = detectHttpToolBypass(args)
+    if (reason !== undefined) {
+      return `direct delivery channel (${reason}) via "${toolName}" is blocked during an active team; use agent_teams_deliver instead`
+    }
   }
   if (TERMINAL_TOOL_NAMES.has(normalizedName)) {
     const text = extractCommandText(args)
-    for (const rule of BYPASS_COMMAND_PATTERNS) {
-      if (rule.pattern.test(text)) {
-        return `direct delivery command (${rule.label}) via "${toolName}" is blocked during an active team; use agent_teams_deliver instead`
-      }
+    const reason = detectGitHubOrPushBypassInCommand(text)
+    if (reason !== undefined) {
+      return `direct delivery command (${reason}) via "${toolName}" is blocked during an active team; use agent_teams_deliver instead`
     }
   }
   if (normalizedName === 'run_code') {
@@ -132,10 +263,9 @@ export function evaluateDeliveryBypass(
     if (PTC_BYPASS_TOOL_PATTERN.test(text)) {
       return 'direct PR/push tool inside run_code is blocked during an active team; use agent_teams_deliver instead'
     }
-    for (const rule of BYPASS_COMMAND_PATTERNS) {
-      if (rule.pattern.test(text)) {
-        return `direct delivery command (${rule.label}) inside run_code is blocked during an active team; use agent_teams_deliver instead`
-      }
+    const reason = detectGitHubOrPushBypassInCommand(text)
+    if (reason !== undefined) {
+      return `direct delivery command (${reason}) inside run_code is blocked during an active team; use agent_teams_deliver instead`
     }
   }
   return undefined

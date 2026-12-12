@@ -92,6 +92,11 @@ dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.33
 - 一个队长同一时间只能带一个活动团队。
 - 状态基于本地文件并在单 DSH 进程内串行操作，不协调多进程同时修改同一团队。
 - 面板如实展示磁盘持久化状态；若模型完成工作但漏调状态更新，队长会以 `agent_teams_status` 为准汇总。
+- 成员的 `role` 字符串只是标签，不等于技能：专业性来自底座模型、任务合同与执行提示词——见下方角色合同库。
+
+## 角色合同库
+
+[`roles/`](roles/README.md) 内置可复用的角色合同（代码审查、安全审查、需求分析、实现、性能、整合六类），可直接粘贴进 `agent_teams_add_member` 的 `executionPrompt` 参数（或计划页成员行）。合同把"贴标签的角色"变成"有边界的角色"：职责、输入、输出格式、禁止事项、验证步骤一次写清。审查者建议与实现者使用不同模型，避免同源盲区。质量门禁仍为 opt-in 且相互正交——角色合同是对 [docs/quality-gates.md](docs/quality-gates.md) 的补充而非替代。
 
 ## 文档与开发
 

@@ -1195,7 +1195,14 @@ export async function spawnMember(
       + 'check that the subagent provider row (e.g. subagent-spawn) is mounted in the composition',
     )
   }
-  if (provider.prepareContinuable === undefined) {
+  // DSH v0.2.3-alpha.4 removed `SubagentProvider.prepareContinuable()` in favour of
+  // `readonly continuable = true`; on such a host `startActivation` creates the child
+  // and the legacy hook is not needed at all. Accept either declaration instead of
+  // probing the removed one, which turned every spawn into
+  // "does not support continuable members" on 0.2.3-alpha.4 .. 0.3.x.
+  const legacyContinuableHook = typeof provider.prepareContinuable === 'function'
+  const modernContinuableFlag = (provider as { readonly continuable?: boolean }).continuable === true
+  if (!legacyContinuableHook && !modernContinuableFlag && !usesManagedActivations(ctx.subagents)) {
     throw new Error(`agent-teams: provider "${config.provider}" does not support continuable members`)
   }
   const legacyCapabilities = provider.capabilities as unknown as { persona?: boolean; toolFilter?: boolean }

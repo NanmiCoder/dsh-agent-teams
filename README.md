@@ -66,10 +66,10 @@ Start a team with `/agent-teams` (or plain natural language like *"Use AgentTeam
 
 1. **Review the draft** — by default, the captain stages the roster and task DAG and pauses without spawning sub-agents.
 2. **Approve & Run** — edit member models or tasks in the panel (or return to chat to revise), then click **Approve & Run** (or confirm in CLI) to start scheduling.
-3. **Track live** — click **View team** in the chat header or reply card to open the native **Team collaboration** tab; closing it does not stop the team, and finished teams remain archived.
+3. **Track live** — click **View team** in the chat header or reply card to open **Team collaboration** on the right. Select **Team console** at the top of the panel to browse other workspaces and archived teams. Closing the tab keeps the team running.
 
 <p align="center">
-  <img src="./assets/readme/showcase.png" width="100%" alt="AgentTeams Porcelain Mist Glass UI showcase: chat card & control dock, pre-run plan approval, live Team collaboration workspace with Hero KPI & blueprint DAG, Deep Frost Slate dark mode, and mid-flight model switching">
+  <img src="./assets/readme/showcase.png" width="100%" alt="AgentTeams Porcelain Mist Glass UI showcase: chat card, pre-run plan approval, live Team collaboration workspace with Hero KPI & blueprint DAG, Deep Frost Slate dark mode, and mid-flight model switching">
 </p>
 
 ## Configuration

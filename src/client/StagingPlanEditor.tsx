@@ -80,8 +80,8 @@ function Feedback({ value }: { readonly value: PlanFeedback | undefined }) {
     >
       <span aria-hidden>
         {value.tone === 'success'
-          ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m2.5 6.2 2.2 2.2 4.8-5" /></svg>
-          : <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 2.3v4.1M6 8.8v.1" /></svg>}
+          ? <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m2.5 6.2 2.2 2.2 4.8-5" /></svg>
+          : <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 2.3v4.1M6 8.8v.1" /></svg>}
       </span>
       {value.message}
     </span>
@@ -590,7 +590,7 @@ function StagedMemberEditor({ team, member, modelDirectory, selectable, selected
           onClick={() => { setOpen((current) => !current) }}
         >
           {artUrl !== null ? (
-            <img className={css.planMemberArt} src={artUrl} alt="" aria-hidden />
+            <img className={css.planMemberArt} width="30" height="30" src={artUrl} alt="" aria-hidden />
           ) : (
             <span className={css.planMemberInitial} aria-hidden>{member.name.trim().slice(0, 1).toUpperCase() || '?'}</span>
           )}

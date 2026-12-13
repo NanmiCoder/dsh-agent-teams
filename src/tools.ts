@@ -759,9 +759,8 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   installMailboxAdmission(ctx, config.stateDir)
   const inFlightResumes = new Map<string, Promise<ResumeTeamResult>>()
   const registerTeamTool = (definition: Parameters<typeof ctx.tools.register>[0]): void => {
-    // Harness 0.2.3-alpha.4+ defaults tools without `environment` to local-only,
-    // failing remote-environment sessions with ENVIRONMENT_UNSUPPORTED.
-    ctx.tools.register(Object.assign(definition, { environment: 'independent' }))
+    // Team calls resolve their own workspace. Harness 0.3 renamed environment to host.
+    ctx.tools.register(Object.assign(definition, { environment: 'independent', host: 'independent' } as const))
   }
   const attachCaptainInWorkspace = async (workspace: string, team: TeamState): Promise<Agent | undefined> => (
     resolveExistingCaptainAgent(ctx, team.captainSessionId, ` in "${workspace}"`)

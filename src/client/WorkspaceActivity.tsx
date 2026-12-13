@@ -1,5 +1,5 @@
 /** Native workspace content; discovery remains mounted independently of tab lifetime. */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ISidebarRight } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ActivityPanel, TeamSection, historicCardTeam, type ActivityPanelProps } from './ActivityPanel.tsx'
@@ -83,12 +83,14 @@ export type WorkspaceActivityProps = PropsRuntime<'sidebar.right.pane.tab'> & Pr
   state: WorkspaceActivityState
   modelDirectories: ActivityPanelProps['modelDirectories']
   openMember: ActivityPanelProps['openMember']
+  openConsole: () => void
   openMemberInSidebar?: ActivityPanelProps['openMember']
   remote?: unknown
 }
 
-export function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirectories, openMember, openMemberInSidebar, remote }: WorkspaceActivityProps) {
+export function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirectories, openMember, openConsole, openMemberInSidebar, remote }: WorkspaceActivityProps) {
   const { tab } = useTabInfo()
+  const root = useRef<HTMLDivElement>(null)
   const snapshots = useSyncExternalStore(subscribeActivitySnapshots, getActivitySnapshotsSnapshot)
   const local = useSyncExternalStore(state.subscribe, state.getSnapshot)
   const [retry, setRetry] = useState(0)
@@ -109,17 +111,21 @@ export function WorkspaceActivity({ sessionId, useTabInfo, t, state, modelDirect
     return () => { controller.stop() }
   }, [retry, sessionId, state, tab.visible])
   const backToChat = (): void => {
-    // Closing this occurrence does not cancel a team or destroy other workspace tabs.
+    // Script isolation puts the plugin in a different document. Capture the
+    // rendered tab's document before closing it unmounts the ref.
+    const owner = root.current?.ownerDocument
     tab.actions.close()
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-composer-card] [contenteditable="true"][role="textbox"], [data-composer-card] textarea')?.focus())
+    owner?.defaultView?.requestAnimationFrame(() => owner.querySelector<HTMLElement>(
+      '[data-composer-card] [contenteditable="true"][role="textbox"], [data-composer-card] textarea',
+    )?.focus())
   }
   return (
-    <div className={`${css.root} ${theme.porcelainScope}`} data-agent-teams-workspace data-session-id={sessionId}>
+    <div ref={root} className={`${css.root} ${theme.porcelainScope}`} data-agent-teams-workspace data-session-id={sessionId}>
       <div className={css.content}>
         <header className={css.heading}>
-          <img src={LEAD_ART} alt="" aria-hidden />
+          <img src={LEAD_ART} width="22" height="22" alt="" aria-hidden />
           <h2>AgentTeams</h2>
-          <span>{t('workspace.title')}</span>
+          <button type="button" onClick={openConsole}>{t('console.title')}</button>
         </header>
         {status === 'error' && <div className={css.error} role="alert"><span>{t('workspace.error')}</span><button onClick={() => setRetry(value => value + 1)}>{t('workspace.retry')}</button></div>}
         {records.length > 1 && <nav className={css.selector} aria-label={t('workspace.title')}>

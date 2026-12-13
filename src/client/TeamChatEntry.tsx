@@ -13,7 +13,7 @@ export function TeamChatEntry({ sessionId, t }: PropsRuntime<'conversation.sessi
   if (!team) return null
   return <button className={css.chatEntry} data-team-chat-entry type="button" title={t('workspace.focus')}
     onClick={() => openActivityPanel({ teamId: team.teamId, captainSessionId: sessionId, teamName: team.name, members: team.members })}>
-    <img src={LEAD_ART} alt="" aria-hidden />{t('workspace.focus')}
+    <img src={LEAD_ART} width="20" height="20" alt="" aria-hidden />{t('workspace.focus')}
   </button>
 }
 

@@ -145,6 +145,12 @@ interface CreationBoundary {
     result: Promise<unknown>
   }>
 }
+/** Harness 0.3 moved child preparation into the manager. Older providers supply the hook. */
+export function supportsContinuableMembers(provider: object): boolean {
+  if ('continuable' in provider) return provider.continuable === true
+  return 'prepareContinuable' in provider && typeof provider.prepareContinuable === 'function'
+}
+
 export function usesManagedActivations(runtime: Context['subagents']): boolean {
   return typeof (runtime as unknown as CreationBoundary).startActivation === 'function'
 }

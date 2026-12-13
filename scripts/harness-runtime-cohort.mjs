@@ -3,6 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
+// These Harness tags shipped vendor/cordis 4.0.2 but published ^4.0.2. A fresh
+// install can resolve 4.2.0, which rejects the legacy connection's ctx.root
+// access before the Web fixture starts. From 0.1.5-rc.3 the host pins its own.
+const legacyHosts = new Set(['0.1.2-alpha.2', '0.1.2-alpha.5', '0.1.2-rc.1', '0.1.5-rc.1', '0.1.5-rc.2']);
+const cordis = '@deepseek-ai/cordis';
+
+export function runtimeVendorOverrides(version) {
+    return legacyHosts.has(version) ? { [cordis]: '4.0.2' } : {};
+}
+
 function admits(values, actual) {
     if (values === undefined) return true;
     const list = typeof values === 'string' ? [values] : values;
@@ -15,6 +25,13 @@ function admits(values, actual) {
 export function inspectRuntimeCohort(runtime, version, { platform = process.platform, arch = process.arch } = {}) {
     const bytes = readFileSync(join(runtime, 'package-lock.json'));
     const lock = JSON.parse(bytes), cohort = [], skipped = [];
+    const vendors = runtimeVendorOverrides(version);
+    for (const [name, expected] of Object.entries(vendors)) {
+        const path = 'node_modules/' + name;
+        const installed = JSON.parse(readFileSync(join(runtime, path, 'package.json'), 'utf8'));
+        if (installed.name !== name || installed.version !== expected || lock.packages[path]?.version !== expected)
+            throw Error(`Expected ${name}@${expected} for Harness ${version} in both the lock and installation`);
+    }
     for (const [path, entry] of Object.entries(lock.packages)) {
         if (!/node_modules\/@deepseek-ai\/dsh(?:-[^/]+)?$/.test(path)) continue;
         if (entry.version !== version) throw Error(`Mixed host cohort ${path}: lock ${entry.version}, expected ${version}`);
@@ -31,5 +48,5 @@ export function inspectRuntimeCohort(runtime, version, { platform = process.plat
         cohort.push({ path, name: installed.name, version: entry.version, integrity: entry.integrity });
     }
     if (!cohort.some(entry => entry.name === '@deepseek-ai/dsh')) throw Error('No actual Harness installation');
-    return { version, count: cohort.length, lockSha256: createHash('sha256').update(bytes).digest('hex'), cohort, skipped };
+    return { version, count: cohort.length, lockSha256: createHash('sha256').update(bytes).digest('hex'), cohort, skipped, vendors };
 }

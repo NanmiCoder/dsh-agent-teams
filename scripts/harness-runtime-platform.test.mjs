@@ -11,22 +11,33 @@ test('only legacy hosts with loose Cordis ranges use the vendor version from the
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const name = '@deepseek-ai/cordis';
     const path = 'node_modules/' + name;
-    const host = 'node_modules/@deepseek-ai/dsh';
     const version = '0.1.5-rc.2';
-    for (const v of ['0.1.2-alpha.2', '0.1.2-alpha.5', '0.1.2-rc.1', '0.1.5-rc.1', version])
-        assert.deepEqual(runtimeVendorOverrides(v), { [name]: '4.0.2' });
+    const vendors = runtimeVendorOverrides(version);
+    assert.equal(vendors[name], '4.0.2');
+    assert.equal(vendors['@deepseek-ai/cordis-plugin-include'], '1.0.7');
+    assert.equal(vendors['@deepseek-ai/cordis-plugin-loader'], '1.0.3');
+    for (const v of ['0.1.2-alpha.2', '0.1.2-alpha.5', '0.1.2-rc.1', '0.1.5-rc.1'])
+        assert.deepEqual(runtimeVendorOverrides(v), vendors);
     for (const v of ['0.1.5-rc.3', '0.2.2-rc.5', '0.3.0-rc.1'])
         assert.deepEqual(runtimeVendorOverrides(v), {});
-    for (const dir of [host, path]) mkdirSync(join(root, dir), { recursive: true });
-    writeFileSync(join(root, host, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version }));
+    const packages = {};
+    for (const [id, value] of Object.entries({ '@deepseek-ai/dsh': version, ...vendors })) {
+        const dir = 'node_modules/' + id;
+        packages[dir] = { version: value };
+        mkdirSync(join(root, dir), { recursive: true });
+        writeFileSync(join(root, dir, 'package.json'), JSON.stringify({ name: id, version: value }));
+    }
     const inspect = (locked, actual) => {
-        writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ packages: { [host]: { version }, [path]: { version: locked } } }));
+        packages[path].version = locked;
+        writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ packages }));
         writeFileSync(join(root, path, 'package.json'), JSON.stringify({ name, version: actual }));
         return inspectRuntimeCohort(root, version);
     };
-    assert.deepEqual(inspect('4.0.2', '4.0.2').vendors, { [name]: '4.0.2' });
+    assert.deepEqual(inspect('4.0.2', '4.0.2').vendors, vendors);
     assert.throws(() => inspect('4.2.0', '4.0.2'), /Expected @deepseek-ai\/cordis/);
     assert.throws(() => inspect('4.0.2', '4.2.0'), /Expected @deepseek-ai\/cordis/);
+    packages['node_modules/@deepseek-ai/cordis-plugin-include'].version = '1.2.0';
+    assert.throws(() => inspect('4.0.2', '4.0.2'), /Expected @deepseek-ai\/cordis-plugin-include/);
 });
 
 test('cohort inspection admits only platform-excluded optional omissions and still rejects missing or mixed packages', t => {

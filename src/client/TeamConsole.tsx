@@ -16,7 +16,7 @@ import { startConsolePolling } from './team-console-state.ts'
 import theme from './ThemeTokens.module.css'
 import css from './TeamConsole.module.css'
 
-/** Sidebar list id and main-panel key; they must stay identical. */
+/** Main-panel key used by the workspace and member return action. */
 export const CONSOLE_PANEL_ID = 'agent-teams-console'
 
 export interface TeamConsoleInjected {
@@ -121,7 +121,7 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
     >
       <header className={css.head}>
         <div className={css.heading}>
-          <img src={LEAD_ART} alt="" aria-hidden />
+          <img src={LEAD_ART} width="40" height="40" alt="" aria-hidden />
           <div>
             <span className={css.eyebrow}>{t('console.eyebrow')}</span>
             <h1>{t('console.title')}</h1>

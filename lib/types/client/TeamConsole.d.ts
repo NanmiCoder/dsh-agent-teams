@@ -4,7 +4,7 @@ import type { ModelDirectoryResolver } from '@deepseek-ai/dsh-client-ui-model-se
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { ConsoleReturnTarget, ConsoleReturnTargetStore } from './session-navigation.ts';
 import type { TeamConsoleStore } from './team-console-state.ts';
-/** Sidebar list id and main-panel key; they must stay identical. */
+/** Main-panel key used by the workspace and member return action. */
 export declare const CONSOLE_PANEL_ID = "agent-teams-console";
 export interface TeamConsoleInjected {
     readonly state: TeamConsoleStore;

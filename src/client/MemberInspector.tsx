@@ -164,7 +164,7 @@ export function MemberInspector({
     <section className={`${css.inspector} ${theme.porcelainScope}`} data-member-inspector={member.name} aria-label={t('inspector.title')}>
       <header className={css.header}>
         <div className={css.identity}>
-          {artUrl !== null && <img className={css.avatar} src={artUrl} alt="" aria-hidden />}
+          {artUrl !== null && <img className={css.avatar} width="30" height="30" src={artUrl} alt="" aria-hidden />}
           <span className={css.name}>{member.name}</span>
           {member.role !== '' && <span className={css.role}>{member.role}</span>}
         </div>

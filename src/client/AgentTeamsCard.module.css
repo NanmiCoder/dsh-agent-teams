@@ -1,6 +1,7 @@
 /* Inline conversation summary card — clean porcelain bento card harmonizing with host chat chrome. */
 
 .root {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -219,12 +220,41 @@
 
 .turnCards {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 8px;
   margin-block: 10px;
 }
 
-@media (max-width: 600px) {
+/* Either side panel can narrow the transcript on a wide screen. */
+@container (max-width: 480px) {
   .head {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .leadAvatar {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+
+  .teamName {
+    grid-area: 1 / 2;
+  }
+
+  .statusPill {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+
+  .memberCount {
+    grid-area: 2 / 2;
+    margin-left: 0;
+    white-space: normal;
+  }
+
+  .panelButton {
+    grid-area: 2 / 3;
+    justify-self: end;
   }
 }

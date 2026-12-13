@@ -79,7 +79,7 @@ export function CommunicationFeed({
               >
                 <span className={css.feedAvatar} aria-hidden>
                   {senderArt !== null
-                    ? <img src={senderArt} alt="" />
+                    ? <img src={senderArt} width="24" height="24" alt="" />
                     : <span>{entry.message.from.slice(0, 1).toUpperCase()}</span>}
                 </span>
                 <div className={css.feedContent}>

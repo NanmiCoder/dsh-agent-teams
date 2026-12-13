@@ -9,9 +9,5 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 /** Required services: conversation nodes, slots, sessions navigation, and locale. */
 export declare const inject: string[];
-/**
- * Register the activity monitor in the shell's additive overlay and the
- * in-conversation team card. The card's activity button re-opens a folded
- * monitor via a window event — the recovery path for an old session.
- */
+/** Register conversation cards, the team workspace and the legacy overlay. */
 export declare function apply(ctx: ClientContext): void;

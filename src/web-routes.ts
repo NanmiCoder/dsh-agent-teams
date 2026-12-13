@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 
 /** Host-admitted peer passed by WebServer when route authentication runs upstream (0.2.3+). */
 export interface WebAdmittedPeer {
@@ -19,7 +18,7 @@ export interface WebRouteHost {
 }
 
 export interface BrowserRequestGate {
-  requestRejection?: HostConnectionService['requestRejection']
+  requestRejection?: (request: IncomingMessage) => 401 | 403 | undefined
   admit?: (request: IncomingMessage) => { readonly peer: WebAdmittedPeer } | { readonly rejection: 401 | 403 | 503 }
 }
 

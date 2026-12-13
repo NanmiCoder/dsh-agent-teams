@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: pulls the official browser locale service into ClientContext.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Conversation folding is target-neutral; keyed Chat rendering is owned by
@@ -28,17 +28,11 @@ import { ConsoleReturnButton, TeamConsole, CONSOLE_PANEL_ID, type ConsoleReturnI
 import { createTeamConsoleState } from './team-console-state.ts'
 import { createConsoleReturnTarget, openMemberFromConsole } from './session-navigation.ts'
 import {
-  AgentTeamsComposerToggle,
-  ConsoleNavBadge,
   createTeamSessionActivitySource,
   SessionPanelTeamActions,
   SessionPanelTeamSection,
-  SessionRowTeamBadge,
-  SessionRowTeamHover,
   TeamActivityIcon,
-  TeamInputDock,
-} from './TeamDockAndEntry.tsx'
-import { IconTeamsConsole } from './icons.tsx'
+} from './TeamSessionPanel.tsx'
 import {
   AGENT_TEAMS_LOCALE_NAMESPACE, en, zh, type AgentTeamsLocaleKey,
 } from './locales.ts'
@@ -65,12 +59,30 @@ function HiddenAgentTeamsCommand(): null {
   return null
 }
 
-/**
- * Register the activity monitor in the shell's additive overlay and the
- * in-conversation team card. The card's activity button re-opens a folded
- * monitor via a window event — the recovery path for an old session.
- */
+// Bound once by the client bundle. Harness 0.2.3-alpha.1+ installs these descriptors
+// into the presentation document and owns their disposal and replacement.
+declare const __agentTeamsStylesheets: Record<string, { text(): string }>
+
+function installLegacyStyles(ctx: ClientContext): void {
+  if (typeof document === 'undefined' || typeof __agentTeamsStylesheets === 'undefined') return
+  const modules = ctx.get('modules' as never) as { activeRecords?: unknown } | undefined
+  if (typeof modules?.activeRecords === 'function') return
+  ctx.effect(() => {
+    const tags = Object.entries(__agentTeamsStylesheets).map(([path, sheet]) => {
+      const tag = document.createElement('style')
+      tag.dataset.plugin = '@nanmicoder/dsh-agent-teams'
+      tag.dataset.pluginCss = path
+      tag.textContent = sheet.text()
+      document.head.appendChild(tag)
+      return tag
+    })
+    return () => { for (const tag of tags) tag.remove() }
+  }, 'agent-teams: legacy client styles')
+}
+
+/** Register conversation cards, the team workspace and the legacy overlay. */
 export function apply(ctx: ClientContext): void {
+  installLegacyStyles(ctx)
   const bridge = createWorkspaceBridge()
   const state = createWorkspaceState()
   const consoleState = createTeamConsoleState()
@@ -120,9 +132,6 @@ export function apply(ctx: ClientContext): void {
       () => openMemberRequest(parentId, childId),
     )
   }
-  const ConsolePanelIcon = ({ size, active }: PropsRuntime<'sidebar.panellist'>) => (
-    <IconTeamsConsole size={size} active={active} />
-  )
   const Panel = ({ t, usePanelInfo }: PropsLocale<'agentTeams'> & PanelNavigationProps) => {
     // A host's standard hook set is fixed for this mounted plugin instance.
     const usePanel = usePanelInfo ?? useLegacyPanelInfo
@@ -163,6 +172,7 @@ export function apply(ctx: ClientContext): void {
         inject: () => ({
           state,
           modelDirectories: native.modelDirectories,
+          openConsole: () => openConsole(CONSOLE_PANEL_ID),
           openMember,
           openMemberInSidebar,
           remote: remoteClient(),
@@ -181,11 +191,8 @@ export function apply(ctx: ClientContext): void {
     locale: AGENT_TEAMS_LOCALE_NAMESPACE,
   }, Panel))
 
-  // Global console. Register the main panel before exposing the sidebar entry
-  // and return button so clicking either control can never target an
-  // unregistered main key; reverse-order disposal also tears down navigation
-  // before removing the panel. Older hosts without sidebar.panellist keep the
-  // existing card, floater, and right-tab behavior with no sidebar entry.
+  // The right workspace opens the cross-workspace console. Member transcripts
+  // can return to that console without requiring a left navigation entry.
   ctx.slots.inject('main', () => {
     const disposePanel = ctx.slots.register({
       name: 'main',
@@ -200,27 +207,18 @@ export function apply(ctx: ClientContext): void {
         navigation: consoleNavigation,
       }),
     }, TeamConsole)
-    const disposeEntry = ctx.slots.inject('sidebar.panellist', () => {
-      const disposeNav = ctx.slots.register({
-        name: 'sidebar.panellist',
-        id: CONSOLE_PANEL_ID,
-        order: 20,
-        label: () => ctx.locale.bind(AGENT_TEAMS_LOCALE_NAMESPACE)('console.navLabel'),
-      }, ConsolePanelIcon)
-      const disposeReturn = ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
-        name: 'conversation.session.header.actions',
-        id: 'agent-teams-console-return',
-        order: 51,
-        locale: AGENT_TEAMS_LOCALE_NAMESPACE,
-        inject: (): ConsoleReturnInjected => ({
-          navigation: consoleNavigation,
-          state: consoleState,
-          openConsole,
-        }),
-      }, ConsoleReturnButton))
-      return [disposeNav, disposeReturn]
-    })
-    return [disposePanel, disposeEntry]
+    const disposeReturn = ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+      name: 'conversation.session.header.actions',
+      id: 'agent-teams-console-return',
+      order: 51,
+      locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+      inject: (): ConsoleReturnInjected => ({
+        navigation: consoleNavigation,
+        state: consoleState,
+        openConsole,
+      }),
+    }, ConsoleReturnButton))
+    return [disposePanel, disposeReturn]
   })
 
   // The host command is only the slash-menu/admission surface. Its input is
@@ -241,73 +239,24 @@ export function apply(ctx: ClientContext): void {
     }),
   }, AgentTeamsCard))
 
-  // Additive Harness 0.2.2+ & 0.2.3-alpha.4 surfaces: registered strictly
-  // behind optional slot/service guards so 0.2.1-rc.2 and 0.2.2-rc.5 hosts
-  // ignore any seam they do not declare.
+  // Session panel slots and activity service are optional on older clients.
   const dynamicSlots = ctx.slots as unknown as {
     inject(name: string, setup: () => unknown): () => void
     register(spec: Record<string, unknown>, component: unknown): () => void
   }
 
-  // Above-composer control dock (0.2.2+ & 0.2.3+): Pause / Switch Models / Resume / Staged review.
-  dynamicSlots.inject('conversation.input.dock', () => dynamicSlots.register({
-    name: 'conversation.input.dock',
-    id: 'agent-teams-dock',
-    order: 15,
-    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
-  }, ({ sessionId, t }: { sessionId: string; t: PropsLocale<'agentTeams'>['t'] }) => (
-    <TeamInputDock sessionId={sessionId} remote={remoteClient()} t={t} />
-  )))
-
-  // Composer toolbar AgentTeams launcher with dismissible cost notice (0.2.2+ & 0.2.3+).
-  dynamicSlots.inject('conversation.input.left', () => dynamicSlots.register({
-    name: 'conversation.input.left',
-    id: 'agent-teams-toggle',
-    order: 40,
-    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
-  }, ({ t }: PropsLocale<'agentTeams'>) => (
-    <AgentTeamsComposerToggle t={t} />
-  )))
-
-  // Left sidebar Console active-team badge (0.2.3-alpha.1+).
-  dynamicSlots.inject('sidebar.panellist.trailing', () => dynamicSlots.register({
-    name: 'sidebar.panellist.trailing',
-    id: CONSOLE_PANEL_ID,
-  }, () => <ConsoleNavBadge state={consoleState} />))
-
-  // Captain session row team indicator & hover summary (0.2.2-rc.5+ & 0.2.3+).
-  dynamicSlots.inject('sidebar.session.row.trailing', () => dynamicSlots.register({
-    name: 'sidebar.session.row.trailing',
-    id: 'agent-teams-row',
-    order: 20,
-    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
-  }, ({ sessionId, t }: { sessionId: string; t: PropsLocale<'agentTeams'>['t'] }) => (
-    <SessionRowTeamBadge sessionId={sessionId} consoleState={consoleState} t={t} />
-  )))
-  dynamicSlots.inject('sidebar.session.row.hover', () => dynamicSlots.register({
-    name: 'sidebar.session.row.hover',
-    id: 'agent-teams-row-hover',
-    order: 20,
-    locale: AGENT_TEAMS_LOCALE_NAMESPACE,
-  }, ({ sessionId, t }: { sessionId: string; t: PropsLocale<'agentTeams'>['t'] }) => (
-    <SessionRowTeamHover sessionId={sessionId} consoleState={consoleState} t={t} />
-  )))
-
-  // DSH 0.2.3-alpha.4 Session Panel & Session Island (PR #9408).
   const optionalInject = ctx.inject as unknown as (
     deps: readonly string[],
     setup: (scope: ClientContext & {
-      sessionActivities?: { registerSource(source: ReturnType<typeof createTeamSessionActivitySource>): () => void }
+      sessionPanelActivities: { register(source: ReturnType<typeof createTeamSessionActivitySource>): () => void }
     }) => void,
   ) => void
-  optionalInject.call(ctx, ['sessionActivities'], (panelCtx) => {
-    const tPanel = panelCtx.locale.bind(AGENT_TEAMS_LOCALE_NAMESPACE)
-    if (panelCtx.sessionActivities !== undefined) {
-      panelCtx.effect(
-        () => panelCtx.sessionActivities!.registerSource(createTeamSessionActivitySource(() => tPanel('sessionPanel.title'))),
-        'agent-teams: session island activity source',
-      )
-    }
+  optionalInject.call(ctx, ['sessionPanelActivities'], (panelCtx) => {
+    const t = panelCtx.locale.bind(AGENT_TEAMS_LOCALE_NAMESPACE)
+    panelCtx.effect(
+      () => panelCtx.sessionPanelActivities.register(createTeamSessionActivitySource(() => t('sessionPanel.title'))),
+      'agent-teams: session island activity source',
+    )
   })
   dynamicSlots.inject('conversation.session.panel.activity.icon', () => dynamicSlots.register({
     name: 'conversation.session.panel.activity.icon',

@@ -103,7 +103,7 @@ export function AgentTeamsSummary({ data, openMember, sessionId, t }: AgentTeams
   return (
     <section className={`${css.root} ${theme.porcelainScope}`} data-agent-teams-card data-team-id={resolved.teamId}>
       <header className={css.head}>
-        <img className={css.leadAvatar} src={LEAD_ART} alt="" aria-hidden />
+        <img className={css.leadAvatar} width="30" height="30" src={LEAD_ART} alt="" aria-hidden />
         <span className={css.teamName} title={resolved.teamName}>{resolved.teamName}</span>
         {liveTone !== undefined && (
           <span className={css.statusPill} data-tone={liveTone}>
@@ -145,7 +145,7 @@ export function AgentTeamsSummary({ data, openMember, sessionId, t }: AgentTeams
               title={member.role === '' ? member.name : `${member.name} · ${member.role}`}
             >
               {memberArtUrl(member.name, member.role) !== null ? (
-                <img className={css.memberArt} src={memberArtUrl(member.name, member.role) ?? ''} alt="" aria-hidden />
+                <img className={css.memberArt} width="24" height="24" src={memberArtUrl(member.name, member.role) ?? ''} alt="" aria-hidden />
               ) : (
                 <span className={css.memberInitial}>{member.name.trim().slice(0, 1).toUpperCase() || '?'}</span>
               )}

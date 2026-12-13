@@ -157,13 +157,6 @@ export declare function subscribeActivitySnapshots(listener: () => void): () => 
 export declare function getActivitySnapshotsSnapshot(): ActivitySnapshots;
 /** Read the rows owned by one route and optional scope for ETag comparison. */
 export declare function getPublishedActivityRows(field: keyof ActivitySnapshots, scope?: string): readonly ActivityTeam[] | undefined;
-/** Which captain session scopes currently have authoritative live rows in the activity store. */
-export interface ActivityLiveCoverage {
-    readonly global: boolean;
-    readonly scopes: ReadonlySet<string>;
-}
-/** Read which scopes have been freshly fetched into the shared activity store. */
-export declare function getActivityLiveCoverage(): ActivityLiveCoverage;
 /** Publish full state-route responses or replace the rows for just one captain. */
 export declare function updateActivitySnapshots(update: Partial<ActivitySnapshots>, scope?: string): void;
 /** Poll cadence for the live host snapshot route. */

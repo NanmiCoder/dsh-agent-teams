@@ -47,14 +47,19 @@ export interface SessionTelemetry {
   readonly retry?: SessionRetryTelemetry
 }
 
+type ReadProjections = (session: Session, keys?: readonly string[]) => {
+  readonly values?: Readonly<Record<string, unknown>>
+} | undefined
+
 interface SessionProjectionsLike {
-  snapshot?(session: Session, keys?: readonly string[]): { readonly values?: Readonly<Record<string, unknown>> } | undefined
+  getProjections?: ReadProjections
+  snapshot?: ReadProjections
   stateOf?(session: Session, key: string): unknown
   viewOf?(session: Session, key: string): unknown
 }
 
 interface SessionControllerLike {
-  projections?(request: { readonly sessionId: SessionId }, signal?: AbortSignal): Promise<{
+  projections?(request: { readonly sessionId: SessionId }, signal: AbortSignal): Promise<{
     readonly values?: Readonly<Record<string, unknown>>
   } | undefined>
 }
@@ -188,14 +193,13 @@ function assembleFromMap(values: Readonly<Record<string, unknown>>): SessionTele
 }
 
 function readLiveProjections(projections: SessionProjectionsLike, session: Session): SessionTelemetry | undefined {
-  // Real DSH `SessionProjectionRegistry` exposes `snapshot(session, keys)` for
-  // wire views (including `contextPressure.projectedTokens` after compaction)
-  // and `stateOf(session, key)` for internal projections without wire views
-  // (such as `llmRetry`). Prefer `snapshot()` first, then `viewOf`/`stateOf`.
+  // Harness 0.3 calls the wire view getProjections. Older registries use
+  // snapshot. Internal projections like llmRetry still require stateOf.
+  const read = projections.getProjections ?? projections.snapshot
   let wireValues: Readonly<Record<string, unknown>> | undefined
-  if (typeof projections.snapshot === 'function') {
+  if (typeof read === 'function') {
     try {
-      wireValues = projections.snapshot(session, ['tokenUsage', 'contextPressure', 'sessionStats'])?.values
+      wireValues = read.call(projections, session, ['tokenUsage', 'contextPressure', 'sessionStats'])?.values
     } catch {
       wireValues = undefined
     }
@@ -259,7 +263,7 @@ export async function readSessionTelemetry(
   const controller = get('sessionController') as SessionControllerLike | undefined
   if (typeof controller?.projections !== 'function') return undefined
   try {
-    const response = await controller.projections({ sessionId: sessionId as SessionId })
+    const response = await controller.projections({ sessionId: sessionId as SessionId }, AbortSignal.timeout(5000))
     if (response?.values === undefined) return undefined
     return assembleFromMap(response.values)
   } catch {

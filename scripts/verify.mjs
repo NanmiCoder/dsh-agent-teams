@@ -201,7 +201,7 @@ const teamConsoleStateSource = await readFile(new URL('../src/client/team-consol
 const teamListSource = await readFile(new URL('../src/client/TeamList.tsx', import.meta.url), 'utf8')
 const sessionNavigationSource = await readFile(new URL('../src/client/session-navigation.ts', import.meta.url), 'utf8')
 const agentTeamsCardCss = await readFile(new URL('../src/client/AgentTeamsCard.module.css', import.meta.url), 'utf8')
-const teamDockCss = await readFile(new URL('../src/client/TeamDockAndEntry.module.css', import.meta.url), 'utf8')
+const sessionPanelCss = await readFile(new URL('../src/client/TeamSessionPanel.module.css', import.meta.url), 'utf8')
 const runtimeControlsCss = await readFile(new URL('../src/client/RuntimeControls.module.css', import.meta.url), 'utf8')
 const memberInspectorCss = await readFile(new URL('../src/client/MemberInspector.module.css', import.meta.url), 'utf8')
 const workspaceActivityCss = await readFile(new URL('../src/client/WorkspaceActivity.module.css', import.meta.url), 'utf8')
@@ -230,14 +230,12 @@ check(
     && (clientIndexSource.match(/locale:\s*AGENT_TEAMS_LOCALE_NAMESPACE/gu)?.length ?? 0) >= 7,
 )
 check(
-  'global console registers the main key before the sidebar entry and reserves leading clearance',
-  clientIndexSource.includes("ctx.slots.inject('sidebar.panellist'")
-    && clientIndexSource.includes("name: 'sidebar.panellist'")
-    && clientIndexSource.includes('id: CONSOLE_PANEL_ID')
-    && clientIndexSource.includes("ctx.slots.inject('main'")
+  'global console stays reachable from the right workspace without a sidebar or composer entry',
+  clientIndexSource.includes("ctx.slots.inject('main'")
     && clientIndexSource.includes("name: 'main'")
     && clientIndexSource.includes('key: CONSOLE_PANEL_ID')
-    && clientIndexSource.indexOf("ctx.slots.inject('main'") < clientIndexSource.indexOf("ctx.slots.inject('sidebar.panellist'")
+    && clientIndexSource.includes('openConsole: () => openConsole(CONSOLE_PANEL_ID)')
+    && !/sidebar\.(?:panellist|session\.row)|conversation\.input\./u.test(clientBundle)
     && teamConsoleSource.includes("export const CONSOLE_PANEL_ID = 'agent-teams-console'")
     && teamConsoleCss.includes('--dsh-frame-leading-clearance'),
 )
@@ -425,7 +423,7 @@ check(
   [
     activityPanelCss,
     agentTeamsCardCss,
-    teamDockCss,
+    sessionPanelCss,
     runtimeControlsCss,
     memberInspectorCss,
     workspaceActivityCss,
@@ -439,12 +437,10 @@ check(
   'light-only palette bridges, invented --dsh-* color tokens, or undefined legacy tokens break dark mode and portaled surfaces',
 )
 check(
-  'staged plan checkboxes are excluded from full-width input rules and dock follows composer width',
+  'staged plan checkboxes are excluded from full-width input rules',
   !/\.planCard\s+input\s*[,{]/.test(activityPanelCss)
-    && activityPanelCss.includes(".planCard input:not([type='checkbox'])")
-    && teamDockCss.includes('--dsh-composer-side-clearance')
-    && teamDockCss.includes('--dsh-composer-dock-inset'),
-  'broad .planCard input rules crush member rows when checkboxes are present, and composer docks must stay inside DSH composer inset geometry',
+    && activityPanelCss.includes(".planCard input:not([type='checkbox'])"),
+  'broad .planCard input rules crush member rows when checkboxes are present',
 )
 check(
   'working member and captain states use the host semantic business color',

@@ -162,7 +162,6 @@ const scopedSnapshots = {
   teams: new Map<string, readonly ActivityTeam[]>(),
   archivedTeams: new Map<string, readonly ActivityTeam[]>(),
 }
-let hasGlobalTeamsSnapshot = false
 
 function targetKey(sessionId: string, teamId: string): string {
   return `${sessionId}\u0000${teamId}`
@@ -275,33 +274,13 @@ function replaceActivityRows(
   return otherRows.length === current.length && rows.length === 0 ? current : [...otherRows, ...rows]
 }
 
-/** Which captain session scopes currently have authoritative live rows in the activity store. */
-export interface ActivityLiveCoverage {
-  readonly global: boolean
-  readonly scopes: ReadonlySet<string>
-}
-
-/** Read which scopes have been freshly fetched into the shared activity store. */
-export function getActivityLiveCoverage(): ActivityLiveCoverage {
-  return {
-    global: hasGlobalTeamsSnapshot,
-    scopes: new Set(scopedSnapshots.teams.keys()),
-  }
-}
-
 /** Publish full state-route responses or replace the rows for just one captain. */
 export function updateActivitySnapshots(update: Partial<ActivitySnapshots>, scope?: string): void {
-  const coverageChanged = update.teams !== undefined && (
-    scope === undefined ? !hasGlobalTeamsSnapshot : !scopedSnapshots.teams.has(scope)
-  )
-  if (update.teams !== undefined && scope === undefined) {
-    hasGlobalTeamsSnapshot = true
-  }
   const next = {
     teams: replaceActivityRows('teams', update.teams, scope),
     archivedTeams: replaceActivityRows('archivedTeams', update.archivedTeams, scope),
   }
-  if (!coverageChanged && next.teams === activitySnapshots.teams && next.archivedTeams === activitySnapshots.archivedTeams) return
+  if (next.teams === activitySnapshots.teams && next.archivedTeams === activitySnapshots.archivedTeams) return
   activitySnapshots = next
   for (const listener of snapshotListeners) listener()
 }

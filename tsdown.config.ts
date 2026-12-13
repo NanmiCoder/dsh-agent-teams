@@ -5,15 +5,15 @@
  * - CJS closure-factory artifact: `window.__ModuleLoader__.load({ id,
  *   factory: (require) => ... })`; externals resolve through the loader
  *   module table (platform seed entries + parser-preloaded runtime rows).
- * - CSS Modules compiled by lightningcss into hashed class maps; the css
- *   text auto-injects a `<style data-plugin>` tag at factory execution.
+ * - CSS Modules compiled into class maps and renderer-owned meta().stylesheets.
+ *   The same descriptors back the fallback for pre-metadata clients.
  * - Every other @deepseek-ai value import is a build error (purity gate):
  *   cross-plugin value imports would either inline a duplicate runtime
  *   instance or require a specifier the frozen module table cannot answer.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { basename, dirname, resolve as resolvePath, sep } from 'node:path'
+import { dirname, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { transform } from 'lightningcss'
 import { defineConfig, type UserConfig } from 'tsdown'
@@ -44,6 +44,8 @@ const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 /** Virtual-id wrapper keeping module CSS away from tsdown's own css pipeline. */
 const CSS_VIRTUAL_PREFIX = '\0dsh-css:'
 const CSS_VIRTUAL_SUFFIX = '.mjs'
+const packageDir = dirname(fileURLToPath(import.meta.url))
+const styles = new Map<string, { path: string; css: string }>()
 
 /**
  * Module id this bundle registers under via `__ModuleLoader__.load`. The host
@@ -88,18 +90,23 @@ const config: UserConfig = {
     },
   }, {
     name: 'dsh-css-modules-inline',
+    buildStart() { styles.clear() },
     resolveId(source: string, importer: string | undefined) {
       if (!source.endsWith('.module.css')) return null
       const abs = importer !== undefined ? sourceAssetPath(source, importer) : source
-      return CSS_VIRTUAL_PREFIX + abs + CSS_VIRTUAL_SUFFIX
+      // The bundler prints virtual IDs in region comments. Keep the checkout
+      // path out of both the published JS and the CSS module hash.
+      const path = relative(packageDir, abs).split(sep).join('/')
+      return CSS_VIRTUAL_PREFIX + path + CSS_VIRTUAL_SUFFIX
     },
     async load(virtualId: string) {
       if (!virtualId.startsWith(CSS_VIRTUAL_PREFIX)) return null
-      const fileId = virtualId.slice(CSS_VIRTUAL_PREFIX.length, -CSS_VIRTUAL_SUFFIX.length)
+      const path = virtualId.slice(CSS_VIRTUAL_PREFIX.length, -CSS_VIRTUAL_SUFFIX.length)
+      const fileId = resolvePath(packageDir, path)
       this.addWatchFile(fileId)
       const source = readFileSync(fileId)
       const { code, exports: cssExports } = transform({
-        filename: fileId,
+        filename: path,
         code: source,
         cssModules: { pattern: '[hash]_[local]' },
         minify: true,
@@ -110,24 +117,27 @@ const config: UserConfig = {
       const classMap: Record<string, string> = {}
       const sorted = Object.entries(cssExports ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       for (const [local, exp] of sorted) classMap[local] = exp.name
-      return [
-        `const css = ${JSON.stringify(code.toString())};`,
-        `const tagId = ${JSON.stringify(`${PLUGIN_ID}/${basename(fileId)}`)};`,
-        'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
-        '  const tag = document.createElement(\'style\');',
-        `  tag.dataset.plugin = ${JSON.stringify(PLUGIN_ID)};`,
-        '  tag.dataset.pluginCss = tagId;',
-        '  tag.textContent = css;',
-        '  document.head.appendChild(tag);',
-        '}',
-        `export default ${JSON.stringify(classMap)};`,
-      ].join('\n')
+      styles.set(virtualId, { path, css: code.toString() })
+      return { code: `export default ${JSON.stringify(classMap)};`, moduleSideEffects: 'no-treeshake' }
     },
   }],
   outputOptions: {
     entryFileNames: 'client.js',
-    banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PLUGIN_ID)}, factory: (require) => {`,
-    footer: 'return module.exports; } });',
+    banner(chunk) {
+      // Keep the CSS in the registration's closure, not the factory's document.
+      // Module order determines CSS cascade order, even when loads finish out of order.
+      const entries = chunk.moduleIds.flatMap(id => {
+        const style = styles.get(id)
+        return style ? [`${JSON.stringify(style.path)}: { text: () => ${JSON.stringify(style.css)} }`] : []
+      })
+      if (!entries.length) throw new Error('AgentTeams client has no stylesheets')
+      return `;(() => {
+        const __agentTeamsStylesheets = { ${entries.join(',')} };
+        window.__ModuleLoader__.load({ id: ${JSON.stringify(PLUGIN_ID)},
+          meta: () => ({ stylesheets: __agentTeamsStylesheets }),
+          factory: (require) => {`
+    },
+    footer: 'return module.exports; } }); })();',
     intro: 'var module = { exports: {} }; var exports = module.exports;',
   },
 }

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
-import { drainMemberChildren, guardSubagentCreation, guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, findOwnSessionEvent, startMember, steerMemberPrompt } from '../lib/harness-compat.js'
+import { drainMemberChildren, guardSubagentCreation, guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, findOwnSessionEvent, startMember, supportsContinuableMembers, steerMemberPrompt } from '../lib/harness-compat.js'
 import { installMemberSelectionRuntime, spawnMember } from '../lib/members.js'
 import { createTeamDir } from '../lib/state.js'
 import { CAPTAIN_TOOL_NAMES } from '../lib/tool-names.js'
@@ -421,6 +421,14 @@ for (const fallbackActive of [false, true]) {
     }
   })
 }
+
+await test('continuable provider declarations work across the 0.3 boundary and reject one-shot providers', () => {
+  assert.equal(supportsContinuableMembers({ continuable: true }), true)
+  assert.equal(supportsContinuableMembers({ prepareContinuable() {} }), true)
+  assert.equal(supportsContinuableMembers({ start() {} }), false)
+  assert.equal(supportsContinuableMembers({ continuable: false, prepareContinuable() {} }), false)
+  assert.equal(supportsContinuableMembers({ continuable: 'true' }), false)
+})
 
 await test('spawn explicitly passes reasoning effort, preserving persona and tool filters', async () => {
   let received

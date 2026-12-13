@@ -353,7 +353,7 @@ function WorkspaceSummary({ team, t, discarded }: { readonly team: ActivityTeam;
         <h3>{t('progress.title')}</h3>
         <div className={css.completionBody}>
           <div className={css.completionRing} role="img" aria-label={t('team.stats.completed', { completed, total })} data-completed={completed} data-total={total}>
-            <svg viewBox="0 0 120 120" aria-hidden>
+            <svg width="104" height="104" fill="none" viewBox="0 0 120 120" aria-hidden>
               <circle className={css.ringTrack} cx="60" cy="60" r="51" />
               <circle className={css.ringValue} cx="60" cy="60" r="51" pathLength="100" strokeDasharray={`${total === 0 ? 0 : completed / total * 100} 100`} />
             </svg>
@@ -376,7 +376,7 @@ function WorkspaceSummary({ team, t, discarded }: { readonly team: ActivityTeam;
             const member = team.members.find(candidate => candidate.name === message.from)
             const art = message.from === CAPTAIN_ASSIGNEE ? LEAD_ART : memberArtUrl(message.from, member?.role ?? '')
             return <li key={`${index}:${message.from}`}>
-              {art === null ? <span className={css.inboxInitial} aria-hidden>{memberInitial(message.from)}</span> : <img src={art} alt="" aria-hidden />}
+              {art === null ? <span className={css.inboxInitial} aria-hidden>{memberInitial(message.from)}</span> : <img src={art} width="30" height="30" alt="" aria-hidden />}
               <div><strong>{message.from}</strong><p>{message.content}</p></div>
             </li>
           })}
@@ -595,7 +595,7 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
                     {workspace && (
                       <span className={css.dagNodeFoot}>
                         <span className={css.dagAssignee}>
-                          {ownerArt !== null && <img src={ownerArt} alt="" aria-hidden />}
+                          {ownerArt !== null && <img src={ownerArt} width="18" height="18" alt="" aria-hidden />}
                           <span className={css.dagOwner}>{task.assignee || t('task.assignee.unclaimed')}</span>
                         </span>
                         {shortModel !== '' && <span className={css.dagModelMini} title={model}>{shortModel}</span>}
@@ -626,7 +626,7 @@ function DependencyMap({ tasks, members, team, t, discarded = false, workspace =
               </span>
               {workspace && detailTask.assignee !== '' && (
                 <span className={css.taskDetailOwner}>
-                  {detailArt !== null && <img src={detailArt} alt="" aria-hidden />}
+                  {detailArt !== null && <img src={detailArt} width="18" height="18" alt="" aria-hidden />}
                   <span>{detailTask.assignee}</span>
                 </span>
               )}
@@ -848,7 +848,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
         <>
           <div className={css.captainNode}>
             <span className={css.captainAvatar}>
-              <img className={css.leadAvatar} src={LEAD_ART} alt="" aria-hidden />
+              <img className={css.leadAvatar} width="40" height="40" src={LEAD_ART} alt="" aria-hidden />
             </span>
             <span className={css.captainInfo}>
               <span className={css.captainLine}>
@@ -912,11 +912,11 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                 >
                   <span className={css.memberAvatar} data-unread={member.unread > 0}>
                     {memberArtUrl(member.name, member.role) !== null ? (
-                      <img className={css.memberArt} src={memberArtUrl(member.name, member.role) ?? ''} alt="" aria-hidden />
+                      <img className={css.memberArt} width="36" height="36" src={memberArtUrl(member.name, member.role) ?? ''} alt="" aria-hidden />
                     ) : (
                       <span className={css.memberInitial} style={{ background: accentOf(member.id) }}>{memberInitial(member.name)}</span>
                     )}
-                    <img className={css.stateArt} data-activity={member.activity} src={ACTION_ART[member.activity]} alt="" aria-hidden />
+                    <img className={css.stateArt} width="22" height="22" data-activity={member.activity} src={ACTION_ART[member.activity]} alt="" aria-hidden />
                   </span>
                   <span className={css.memberInfo}>
                     <span className={css.memberLine}>
@@ -1015,7 +1015,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
             <div className={css.heroTop}>
               <div className={css.heroIdentity}>
                 <span className={css.heroMascot}>
-                  <img className={css.leadAvatar} src={LEAD_ART} alt="" aria-hidden />
+                  <img className={css.leadAvatar} width="40" height="40" src={LEAD_ART} alt="" aria-hidden />
                 </span>
                 <div className={css.heroCopy}>
                   <div className={css.heroTitleRow}>
@@ -1061,7 +1061,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                   </span>
                 </div>
                 <div className={css.kpiRing} aria-hidden>
-                  <svg viewBox="0 0 44 44">
+                  <svg width="48" height="48" fill="none" viewBox="0 0 44 44">
                     <circle className={css.kpiRingTrack} cx="22" cy="22" r="18" />
                     <circle
                       className={css.kpiRingFill}

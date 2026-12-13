@@ -26,6 +26,8 @@ export interface MemberStartSpec {
     };
     signal: AbortSignal;
 }
+/** Harness 0.3 moved child preparation into the manager. Older providers supply the hook. */
+export declare function supportsContinuableMembers(provider: object): boolean;
 export declare function usesManagedActivations(runtime: Context['subagents']): boolean;
 export declare function startMember(runtime: Context['subagents'], spec: MemberStartSpec): Promise<{
     childId: SessionId;

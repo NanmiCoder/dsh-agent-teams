@@ -533,7 +533,7 @@ export function RuntimeControls({
               <div className={`${css.memberCard} ${css.captainModalCard}`} data-model-row="captain" data-modified={captainTouched || undefined}>
                 <div className={css.memberCardHead}>
                   <span className={css.memberIdentity}>
-                    <img className={css.modalAvatar} src={LEAD_ART} alt="" aria-hidden />
+                    <img className={css.modalAvatar} width="24" height="24" src={LEAD_ART} alt="" aria-hidden />
                     <span>{t('runtime.modal.captainLabel')}</span>
                   </span>
                   {team.captainModel !== undefined && (
@@ -618,7 +618,7 @@ export function RuntimeControls({
                               }}
                             />
                           )}
-                          {artUrl !== null && <img className={css.modalAvatar} src={artUrl} alt="" aria-hidden />}
+                          {artUrl !== null && <img className={css.modalAvatar} width="24" height="24" src={artUrl} alt="" aria-hidden />}
                           <span>{member.name}</span>
                         </label>
                         {currentRoute !== '' && (

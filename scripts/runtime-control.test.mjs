@@ -82,11 +82,9 @@ const { RuntimeControls } = await import('../lib/client/RuntimeControls.js')
 const { MemberInspector } = await import('../lib/client/MemberInspector.js')
 const { CommunicationFeed } = await import('../lib/client/CommunicationFeed.js')
 const {
-  TeamInputDock,
   SessionPanelTeamSection,
   createTeamSessionActivitySource,
-  mergeSidebarTeams,
-} = await import('../lib/client/TeamDockAndEntry.js')
+} = await import('../lib/client/TeamSessionPanel.js')
 const { StagingPlanEditor } = await import('../lib/client/StagingPlanEditor.js')
 const { updateActivitySnapshots } = await import('../lib/client/activity-monitor.js')
 cssHook.deregister()
@@ -522,7 +520,7 @@ test('telemetry reader collects live and cold DSH projections and host catalog e
           },
         },
         sessionController: {
-          projections: async ({ sessionId }) => sessionId === 'cold-1'
+          projections: async ({ sessionId }, signal) => sessionId === 'cold-1' && signal instanceof AbortSignal
             ? { values: { tokenUsage: { uncachedInputTokens: 500, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 } } }
             : undefined,
         },
@@ -545,7 +543,7 @@ test('telemetry reader collects live and cold DSH projections and host catalog e
   }
 })
 
-test('client pure helpers & UI components render paused controls, inspector, feed, dock, and 3-way merge', async () => {
+test('client pure helpers & UI components render paused controls, inspector, feed, session panel, and 3-way merge', async () => {
   // Reasoning effort filter hides `off` for deepseek-official unless default
   const filtered = filterReasoningEfforts('deepseek-official', {
     efforts: [{ id: 'off', name: 'Off' }, { id: 'high', name: 'High' }],
@@ -666,22 +664,14 @@ test('client pure helpers & UI components render paused controls, inspector, fee
   assert.match(feedHtml, /data-communication-feed/)
   assert.ok(feedHtml.includes('Halfway done'))
 
-  // Session Island activity source & input dock & session panel section
+  // Session Island activity source and session panel section
   updateActivitySnapshots({ teams: [pausedTeam] })
   const source = createTeamSessionActivitySource(() => 'AgentTeams')
   const observed = source.observe('cap-1')
   assert.equal(observed.getSnapshot()[0].status, 'inactive')
 
-  const dockHtml = renderToStaticMarkup(React.createElement(TeamInputDock, { sessionId: 'cap-1', t }))
-  assert.match(dockHtml, /data-agent-teams-input-dock/)
-  assert.match(dockHtml, /data-tone="paused"/)
-  assert.match(dockHtml, /data-compact="true"/)
-  // Staged and halted teams do not render a redundant duplicate dock strip above the composer.
-  updateActivitySnapshots({ teams: [{ ...pausedTeam, phase: 'staged' }] })
-  assert.equal(renderToStaticMarkup(React.createElement(TeamInputDock, { sessionId: 'cap-1', t })), '')
-  updateActivitySnapshots({ teams: [{ ...pausedTeam, halted: true }] })
-  assert.equal(renderToStaticMarkup(React.createElement(TeamInputDock, { sessionId: 'cap-1', t })), '')
-  updateActivitySnapshots({ teams: [pausedTeam] })
+  assert.equal(observed.getSnapshot()[0].text, pausedTeam.name)
+  assert.deepEqual(source.observe('unrelated').getSnapshot(), [])
 
   const panelHtml = renderToStaticMarkup(React.createElement(SessionPanelTeamSection, {
     sessionId: 'cap-1',
@@ -1397,7 +1387,22 @@ test('Bug 5 (P1): maintenance timing before resident.set, A->B->A native switch,
   }
 })
 
-test('Bug 6 (P1): telemetry reads real DSH snapshot() wire views and Record<string, { retry, retryId }> llmRetry state', async () => {
+test('Harness 0.3 telemetry prefers the bound getProjections method over its deprecated alias', async () => {
+  const live = makeFakeAgent('current', '/workspace')
+  const sessionProjections = {
+    getProjections(session, keys) {
+      assert.equal(this, sessionProjections)
+      assert.equal(session, live.session)
+      assert.ok(keys.includes('sessionStats'))
+      return { values: { sessionStats: { turns: 5, steps: 8 } } }
+    },
+    snapshot() { throw new Error('deprecated') },
+  }
+  const ctx = makeFakeCtx([live], { services: { sessionProjections } })
+  assert.equal((await readSessionTelemetry(ctx, live.id))?.stats?.turns, 5)
+})
+
+test('Bug 6 (P1): telemetry reads legacy snapshot() wire views and Record<string, { retry, retryId }> llmRetry state', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'agent-teams-bug6-'))
   try {
     const live = makeFakeAgent('live-real', workspace)
@@ -1405,7 +1410,7 @@ test('Bug 6 (P1): telemetry reads real DSH snapshot() wire views and Record<stri
     const ctx = makeFakeCtx([live], {
       services: {
         sessionProjections: {
-          // Real DSH SessionProjectionRegistry has snapshot() + stateOf() (NO viewOf!)
+          // Older SessionProjectionRegistry with snapshot() and stateOf() only.
           snapshot: (_session, keys) => {
             assert.ok(keys.includes('contextPressure'))
             return {
@@ -1615,50 +1620,7 @@ test('Bug 8 (P1): UI reassign retries failed drain cleanly and UI archive cancel
   }
 })
 
-test('Bug 9 (P2): mergeSidebarTeams drops ghost/stale console entries and StagingPlanEditor renders per-member checkboxes', () => {
-  const staleRunning = {
-    workspace: 'demo',
-    teamId: 't1',
-    name: 'Alpha',
-    captainSessionId: 'cap-a',
-    phase: 'running',
-    runtimeControl: { status: 'running', revision: 1, epoch: 0, resumeEligibleCount: 1 },
-    members: [],
-    tasks: [],
-    messageCount: 0,
-    captainInbox: [],
-  }
-  const freshPaused = {
-    ...staleRunning,
-    runtimeControl: { status: 'paused', revision: 2, epoch: 1, resumeEligibleCount: 1 },
-  }
-  const otherUnpolled = {
-    ...staleRunning,
-    teamId: 't2',
-    name: 'Beta',
-    captainSessionId: 'cap-b',
-  }
-
-  // 1. Fresh paused state overrides stale running console row!
-  const pausedMerged = mergeSidebarTeams(
-    { teams: [freshPaused], archivedTeams: [] },
-    [staleRunning, otherUnpolled],
-    { global: false, scopes: new Set(['cap-a']) },
-  )
-  assert.equal(pausedMerged.find(t => t.teamId === 't1').runtimeControl.status, 'paused')
-  assert.equal(pausedMerged.find(t => t.teamId === 't2').runtimeControl.status, 'running')
-
-  // 2. Archived team disappears completely (no ghost badge!) even when consoleSnap.live is frozen.
-  const archivedMerged = mergeSidebarTeams(
-    { teams: [], archivedTeams: [staleRunning] },
-    [staleRunning, otherUnpolled],
-    { global: false, scopes: new Set(['cap-a']) },
-  )
-  assert.equal(archivedMerged.some(t => t.teamId === 't1'), false)
-  assert.equal(archivedMerged.length, 1)
-  assert.equal(archivedMerged[0].teamId, 't2')
-
-  // 3. StagingPlanEditor renders accessible per-member checkboxes alongside batch model bar when >1 member.
+test('StagingPlanEditor renders per-member checkboxes alongside the batch model bar', () => {
   const stagedTeam = {
     workspace: 'demo',
     teamId: 'staged-1',

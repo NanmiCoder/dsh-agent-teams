@@ -5,7 +5,7 @@
  * Optional: --runtime-dir <already prepared directory> --prepare-only
  */
 import { runRuntimeScenarios, runtimeScenarios, runPluginInstallation } from './harness-runtime-scenarios.mjs';
-import { inspectRuntimeCohort } from './harness-runtime-cohort.mjs';
+import { inspectRuntimeCohort, runtimeVendorOverrides } from './harness-runtime-cohort.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, copyFileSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
@@ -128,6 +128,7 @@ if (manifest?.dependencies?.['@deepseek-ai/dsh'] !== version) {
     json(join(report, 'registry-cohort.json'), { capturedAt: new Date().toISOString(), registry, version, packages: [...cohort.values()].map(p => ({ name: p.name, version: p.version, gitHead: p.gitHead, dist: p.dist })) });
     manifest = { name: 'agentteams-harness-runtime-test', version: '0.0.0', private: true, type: 'module', dependencies: { '@deepseek-ai/dsh': version }, overrides: Object.fromEntries([...cohort.keys()].map(name => [name, version])) };
 }
+manifest.overrides = { ...manifest.overrides, ...runtimeVendorOverrides(version) };
 if (flags.has('--artifact')) {
     const artifact = resolve(flags.get('--artifact'));
     artifactSha = hash(artifact);

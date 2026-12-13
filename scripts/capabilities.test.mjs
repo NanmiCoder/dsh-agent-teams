@@ -70,6 +70,10 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
     agents: { get: id => agents.find(agent => agent.id === id) },
     subagents: { followup: async () => {}, registerContinuableSetup: () => noop },
   }, { stateDir: '.agent-teams', memberProvider: 'spawn', memberMaxDepth: 1, maxMembers: 8, profiles: {} })
+  for (const tool of definitions) {
+    assert.equal(tool.host, 'independent', tool.name)
+    assert.equal(tool.environment, 'independent', tool.name)
+  }
   const business = host.plugin({ inject: ['tools'], apply(ctx) {
     owned = ctx
     for (const definition of definitions) ctx.tools.register(definition)

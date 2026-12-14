@@ -51,6 +51,7 @@ import {
   unsatisfiedDependencies,
   withTeamLock,
   writeTeam,
+  losslessJson,
   validateCreateTask,
   evaluateQualityCompletion,
   planQualityFollowUp,
@@ -89,7 +90,8 @@ import {
 import { runTaskVerifyCommands } from './verify-runner.ts'
 import { registerActiveTeamSession, unregisterActiveTeamSessions } from './delivery-guard.ts'
 import { runTeamPreflight } from './delivery-preflight.ts'
-import { repairRepositoryBinding, repairTaskRepository } from './team-recovery.ts'
+import { resolveDeliveryScope } from './delivery-scope.ts'
+import { recoverTeam } from './team-recovery.ts'
 import { evaluateDeliveryBypass } from './delivery-guard.ts'
 import { readSessionTelemetry, type SessionTelemetry } from './telemetry.ts'
 import { readArtifactScope, snapshotWorkspacePaths, workspacePathExists } from './artifacts.ts'
@@ -109,7 +111,7 @@ import {
 import type { ModelSwitchRequest } from './members.ts'
 import { memberSpawnRelaxableDeny, optionalToolPolicy, requireToolPolicy, resolveMemberToolFilter, type MemberToolFilter, type MemberToolPolicy } from './tool-policies.ts'
 import type { ContractAmendmentInput } from './state.ts'
-import type { AcceptanceResult, ArtifactDigest, ArtifactSnapshot, CommandResult, ReviewFinding, ReviewVerdict, TaskKind } from './types.ts'
+import type { AcceptanceResult, ArtifactDigest, ArtifactSnapshot, CommandResult, DeliveryRecord, DeliveryScope, DeliveryStatus, RepositoryBase, ReviewFinding, ReviewVerdict, TaskKind } from './types.ts'
 import {
   deliverToMember,
   effectiveMemberRoute,
@@ -203,6 +205,11 @@ export interface AgentTeamsRuntime {
   compactMember(input: { workspace: string; teamId: string; memberName: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly compacted: boolean; readonly sessionId: string; readonly memberName: string }>
   reassignTask(input: { workspace: string; teamId: string; captain?: Agent; taskId: string; assignee: string; reason?: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly taskId: string; readonly previousAssignee: string; readonly assignee: string; readonly status: string }>
   archiveTeam(input: { workspace: string; teamId: string; captain?: Agent; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly teamId: string; readonly teamName: string }>
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  return String(error)
 }
 
 /** The caller agent, or a loud failure for non-agent callers. */
@@ -1235,6 +1242,14 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         type: 'string',
         description: 'Git ref resolved once to the team base SHA. Implementation and repair tasks then start in an isolated worktree, and delivery re-audits that diff.',
       },
+      requires_repository: {
+        type: 'boolean',
+        description: 'When true, require a verified repository binding (base_ref) before the team can start write work.',
+      },
+      repository_path: {
+        type: 'string',
+        description: 'Absolute repository path to bind together with base_ref (allows binding outside the captain workspace).',
+      },
     },
     output: {
       schema: {
@@ -1296,6 +1311,23 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       // the profile / inline-plan exclusion below stays untouched.
       const inlinePlan = args.plan !== undefined && !isEmptyInlinePlan(args.plan) ? args.plan : undefined
       if (profileName !== undefined && inlinePlan !== undefined) throw new Error('choose either a configured profile or an inline plan')
+
+      // ── Spec §4.2: requires_repository / repository_path validation ──
+      if (args.requires_repository === true && !args.base_ref?.trim()) {
+        throw new Error('team requires a verified repository binding: pass base_ref (and optionally repository_path)')
+      }
+      if (args.repository_path !== undefined && args.repository_path.trim() !== '' && !args.base_ref?.trim()) {
+        throw new Error('team requires a verified repository binding: pass base_ref (and optionally repository_path)')
+      }
+      let resolvedRepository: RepositoryBase | undefined
+      if (args.repository_path !== undefined && args.repository_path.trim() !== '' && args.base_ref?.trim()) {
+        try {
+          resolvedRepository = await resolveRepositoryBaseAt(args.repository_path.trim(), args.base_ref.trim(), workspace)
+        } catch (error: unknown) {
+          throw new Error(`team requires a verified repository binding: failed to bind ${args.repository_path}@${args.base_ref}: ${errorMessage(error)}`)
+        }
+      }
+
       const created = await withTeamLock(captainLockKey(stateRoot, captain.id), async () => {
         const current = await findTeamByParticipant(stateRoot, captain.id, await leadIdentityOfAsync(ctx, captain.session))
         if (current !== undefined) {
@@ -1313,7 +1345,8 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           }
           if (profileName === undefined && inlinePlan === undefined) {
             const now = Date.now()
-            const repository = await repositoryBaseFor(workspace, args.base_ref)
+            const repositoryBase = await repositoryBaseFor(workspace, args.base_ref)
+            const repository = resolvedRepository ?? repositoryBase
             const state: TeamState = {
               name: teamName,
               id: teamId,
@@ -1781,6 +1814,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       sourceTaskId: { type: 'string', description: 'Source implementation/artifact. Required for kind=repair.' },
       sourceFindingIds: { type: 'array', items: { type: 'string' }, description: 'Finding ids this repair must close.' },
       coverageOf: { type: 'array', items: { type: 'string' }, description: 'User-constraint / goal items this task covers.' },
+      phase: { type: 'string', description: 'Delivery phase this task belongs to (scoped delivery target).' },
       resume: { type: 'boolean', description: 'If true, clear halted in the same lock before creating the task.' },
       resumeReason: { type: 'string', description: 'Required non-empty reason when resume=true.' },
     },
@@ -1855,6 +1889,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         }
         if (args.assignee !== undefined) requireMember(fresh, args.assignee)
         const kind = gate.kind ?? 'work'
+
         const objective = kind === 'review' || kind === 'requirements'
           ? sanitizeReviewObjective(input.objective)
           : input.objective
@@ -1884,6 +1919,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           ...input.sourceTaskId === undefined ? {} : { sourceTaskId: input.sourceTaskId },
           ...input.sourceFindingIds === undefined ? {} : { sourceFindingIds: input.sourceFindingIds },
           ...input.coverageOf === undefined ? {} : { coverageOf: input.coverageOf },
+          ...input.phase === undefined ? {} : { phase: input.phase },
         }
         fresh.taskSeq += 1
         fresh.tasks.push(task)
@@ -2773,6 +2809,12 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         findings_open: (task.findings ?? []).filter((finding) => finding.resolved !== true).length,
         ...task.profileSeedId === undefined ? {} : { seed_id: task.profileSeedId },
         ...task.output !== undefined ? { output: task.output } : {},
+        ...task.phase === undefined ? {} : { phase: task.phase },
+        ...identity.kind === 'captain' && task.repository !== undefined ? {
+          worktree_path: task.repository.worktreePath,
+          branch: task.repository.branch,
+          repository_base_sha: task.repository.baseSha,
+        } : {},
       }))
       const coverage = buildCoverageMatrix(
         [...new Set(team.tasks.flatMap((item) => item.coverageOf ?? []))],
@@ -2803,6 +2845,19 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         team_name: team.name,
         description: team.description ?? '',
         phase: team.phase ?? 'running',
+        ...team.checkpoint === undefined ? {} : { checkpoint: team.checkpoint },
+        ...team.repository === undefined || identity.kind !== 'captain' ? {} : {
+          delivery_targets: resolveDeliveryScope(team, { scope: 'team' }).tips.map((task) => {
+            const repo = task.repository
+            const entry: { task_id: string; branch?: string; head_sha?: string; blockers: string[] } = {
+              task_id: task.id,
+              blockers: [],
+            }
+            if (repo?.branch !== undefined) entry.branch = repo.branch
+            if (repo?.headSha !== undefined) entry.head_sha = repo.headSha
+            return entry
+          }),
+        },
         halted: loop.halted,
         paused: isTeamPaused(team),
         ...team.runtimeControl === undefined ? {} : {
@@ -2857,7 +2912,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           await acknowledgeMailbox(stateRoot, team.id, recipient.name, acknowledged)
         })
       }
-      return result
+      return losslessJson(result) as unknown as Record<string, JsonValue>
     },
   }))
 
@@ -2950,7 +3005,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     name: 'agent_teams_deliver',
     description: 'Controlled team delivery gate (captain-only). Verifies all quality gates, isolated worktree repository audit, base/head commit ancestry, server-verified test results, and review-to-commit binding before pushing only the audited worktree branch or creating a PR. Refuses delivery whenever any gate is blocked.',
     parameters: {
+      scope: { type: 'string', enum: ['task', 'phase', 'team'], description: 'Delivery scope: one task, one phase, or the whole team. Defaults to team unless task_id/phase/task_ids is set.' },
       task_id: { type: 'string', description: 'Optional target implementation/repair task id to deliver.' },
+      phase: { type: 'string', description: 'Phase name when scope=phase.' },
+      task_ids: { type: 'array', items: { type: 'string' }, description: 'Explicit task id list (completed tips only).' },
       expected_head_sha: { type: 'string', description: 'Optional 40-char commit SHA that must match the audited worktree HEAD.' },
       remote: { type: 'string', description: 'Git remote name (default "origin").' },
       base_branch: { type: 'string', description: 'Base branch for PR creation (defaults to team repository baseRef).' },
@@ -2958,6 +3016,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       body: { type: 'string', description: 'PR body when create_pr=true.' },
       create_pr: { type: 'boolean', description: 'When true, create a GitHub PR via gh after verified push.' },
       dry_run: { type: 'boolean', description: 'When true, validate all delivery gates and return readiness without pushing.' },
+      preflight: { type: 'boolean', description: 'When false, skip preflight checks.' },
     },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: {} },
@@ -2966,6 +3025,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           ok: boolean
           status: string
           blockers: string[]
+          targets?: Array<{ taskId: string; branch?: string; headSha?: string; commitCount?: number; pushed?: boolean; prUrl?: string; blockers: string[]; status: string }>
           branch?: string
           headSha?: string
           commitCount?: number
@@ -2978,9 +3038,15 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             ? `Delivery ${res.status}: ${res.branch ?? 'worktree'}${head}${res.prUrl ? ` → ${res.prUrl}` : ''}`
             : `Delivery BLOCKED: ${res.blockers.join('; ')}`,
         ]
+        for (const target of res.targets ?? []) {
+          lines.push(`  target ${target.taskId}: ${target.status} ${target.branch ?? ''}${target.headSha ? ` (${target.headSha.slice(0, 8)})` : ''}${target.prUrl ? ` → ${target.prUrl}` : ''}${target.blockers.length > 0 ? ` BLOCKED: ${target.blockers.join('; ')}` : ''}`)
+        }
         if (res.telemetry !== undefined) {
           const t = res.telemetry.totals
           lines.push(`Telemetry: ${t.turns} turns, ${t.steps} steps, uncached=${t.uncached_input_tokens}, cacheRead=${t.cache_read_tokens}, output=${t.output_tokens}, wall=${Math.round(t.wall_clock_ms / 1000)}s`)
+        }
+        if (!res.ok && res.status === 'partial') {
+          lines.push('Hint: retry with the same target to resume push/PR.')
         }
         return [{ type: 'text', text: lines.join('\n') }]
       },
@@ -2998,8 +3064,25 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         ...audit,
         ...telemetry.budgetBlockers.length === 0 ? {} : { budgetBlockers: telemetry.budgetBlockers },
       }
+
+      // Derive scope: explicit scope wins; task_id → task; phase → phase; otherwise team.
+      let scope: DeliveryScope = 'team'
+      if (args.scope === 'task' || args.scope === 'phase' || args.scope === 'team') {
+        scope = args.scope
+      } else if (args.task_id !== undefined && args.task_id !== '') {
+        scope = 'task'
+      } else if (args.phase !== undefined && args.phase !== '') {
+        scope = 'phase'
+      }
+
+      // Load prior delivery records from the fresh team.
+      const priorRecords: readonly DeliveryRecord[] = fresh.deliveries ?? []
+
       const result = await deliverTeamWorktree(fresh, deliveryAudit, {
+        scope,
         taskId: args.task_id?.trim() || undefined,
+        phase: args.phase?.trim() || undefined,
+        taskIds: args.task_ids?.map((id) => id.trim()).filter(Boolean),
         expectedHeadSha: args.expected_head_sha?.trim() || undefined,
         remote: args.remote?.trim() || undefined,
         baseBranch: args.base_branch?.trim() || undefined,
@@ -3007,14 +3090,36 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         body: args.body,
         createPr: args.create_pr === true,
         dryRun: args.dry_run === true,
+        preflight: args.preflight !== false,
+        priorRecords,
+        onDeliveryRecord: async (record: DeliveryRecord) => {
+          await withTeamLock(teamLockKey(stateRoot, fresh.id), async () => {
+            const current = await requireFreshCaptainTeam(ctx, stateRoot, fresh.id, captain.id)
+            const existing = current.deliveries?.find((r) => r.id === record.id)
+            const updated = { ...record, updatedAt: Date.now() }
+            const next = existing === undefined
+              ? [updated, ...(current.deliveries ?? [])].slice(0, 20)
+              : current.deliveries?.map((r) => r.id === record.id ? updated : r) ?? []
+            await writeTeam(stateRoot, { ...current, deliveries: next })
+          })
+          appendTeamEvent(ctx, captain.session, 'agent-teams/delivery-step', {
+            teamId: fresh.id,
+            deliveryId: record.id,
+            step: record.steps[record.steps.length - 1]?.name ?? '',
+            status: record.status,
+            baseRef: record.branch !== undefined ? fresh.repository?.baseRef : undefined,
+            baseSha: record.baseSha,
+            sha: record.headSha ?? '',
+          } as any)
+        },
       })
       if (!result.ok && args.dry_run !== true) {
         throw new Error(`Delivery BLOCKED: ${result.blockers.join('; ')}`)
       }
-      return {
+      return losslessJson({
         ...result,
         telemetry,
-      }
+      }) as unknown as Record<string, JsonValue>
     },
   }))
 
@@ -3061,12 +3166,17 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
 
   registerTeamTool(defineTool({
     name: 'agent_teams_recover',
-    description: 'Repair a team\'s repository binding after the captain workspace or repository moved. Rebinding base_ref is refused once completed implementation/repair work exists; worktree path and branch may be repointed.',
+    description: 'Recover a team: rebind repository, recreate worktrees, repair sessions, and/or reset delivery state — without ever deleting or archiving the team. The team id, createdAt, and all tasks are preserved.',
     parameters: {
       repository_path: { type: 'string', description: 'New repository path (binds via resolveRepositoryBaseAt).' },
       base_ref: { type: 'string', description: 'New base ref (refused if completed implementation/repair work exists and baseSha would change).' },
       worktree_path: { type: 'string', description: 'Repointed isolated worktree path.' },
       branch: { type: 'string', description: 'Repointed branch name.' },
+      reason: { type: 'string', description: 'Human-readable recovery reason.' },
+      recreate_worktrees: { type: 'boolean', description: 'Recreate missing worktrees for implementation/repair tasks.' },
+      repair_sessions: { type: 'boolean', description: 'Clear stale member spawn errors and pause runtime control.' },
+      reset_delivery: { type: 'boolean', description: 'Mark prior deliveries as failed/blocked when reset.' },
+      dry_run: { type: 'boolean', description: 'Report what would change without persisting.' },
     },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: {} },
@@ -3084,18 +3194,25 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       const stateRoot = stateRootOf(workspace, config)
       const team = await requireCaptainTeam(ctx, workspace, config, captain)
       const fresh = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
-      const result = await repairRepositoryBinding(fresh, {
-        repositoryPath: args.repository_path?.trim() || undefined,
+      const result = await recoverTeam({
+        readTeam: (root, id) => readTeam(root, id),
+        writeTeam,
+        emitEvent: async (event) => appendTeamEvent(ctx, captain.session, event.type as import('./event-types.ts').AgentTeamsEventType, event as any),
+      }, stateRoot, fresh, {
+        reason: args.reason ?? 'captain-initiated recovery',
         baseRef: args.base_ref?.trim() || undefined,
-        worktreePath: args.worktree_path?.trim() || undefined,
-        branch: args.branch?.trim() || undefined,
+        repositoryPath: args.repository_path?.trim() || undefined,
+        recreateWorktrees: args.recreate_worktrees === true,
+        repairSessions: args.repair_sessions === true,
+        resetDelivery: args.reset_delivery === true,
+        dryRun: args.dry_run === true,
       })
       if (!result.ok) throw new Error(`Recovery BLOCKED: ${result.blockers.join('; ')}`)
-      await withTeamLock(teamLockKey(stateRoot, team.id), async () => {
-        const current = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
-        await writeTeam(stateRoot, { ...current, repository: result.team.repository })
-      })
-      return { ok: result.ok, repairs: result.repairs, blockers: result.blockers } as unknown as Record<string, JsonValue>
+      return {
+        ok: result.ok,
+        repairs: result.changed,
+        blockers: result.blockers,
+      } as unknown as Record<string, JsonValue>
     },
   }))
 

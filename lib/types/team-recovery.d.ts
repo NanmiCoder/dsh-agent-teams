@@ -3,37 +3,62 @@
  * team; tasks and team id are preserved.
  * @module dsh-agent-teams/team-recovery
  */
-import type { TeamState, TeamTask } from './types.ts';
+import type { PreflightCheck, TeamState } from './types.ts';
+export interface RecoveryRequest {
+    reason: string;
+    baseRef?: string;
+    repositoryPath?: string;
+    recreateWorktrees?: boolean;
+    repairSessions?: boolean;
+    resetDelivery?: boolean;
+    dryRun?: boolean;
+}
 export interface RecoveryResult {
     ok: boolean;
-    team: TeamState;
-    repairs: string[];
+    teamId: string;
+    changed: string[];
     blockers: string[];
+    checks: PreflightCheck[];
 }
 /**
- * Repair the team's repository binding.
+ * Full team recovery: rebind repository, recreate worktrees, repair sessions,
+ * and/or reset delivery state — without ever deleting or archiving the team.
  *
- * - Before any completed implementation/repair work exists, `baseRef` can be
- *   rebound to a new repository path / ref (rebind allowed).
- * - After completed implementation/repair work exists, rebinding `baseSha` is
- *   refused (preserve delivered work); only `worktreePath`/`branch` may be
- *   repointed to a repaired worktree.
+ * Recovery deps are injected so this module stays testable without a real
+ * Captain/scheduler.
  */
-export declare function repairRepositoryBinding(team: TeamState, input: {
+export interface RecoveryDeps {
+    readTeam: (stateRoot: string, teamId: string) => Promise<TeamState | undefined>;
+    writeTeam: (stateRoot: string, state: TeamState) => Promise<void>;
+    emitEvent: (event: {
+        type: string;
+        [key: string]: unknown;
+    }) => Promise<void>;
+    git?: (root: string, args: readonly string[]) => Promise<string>;
+}
+export declare function recoverTeam(deps: RecoveryDeps, stateRoot: string, team: TeamState, request: RecoveryRequest): Promise<RecoveryResult>;
+/**
+ * Rebinding: refuse base_ref change when completed implementation/repair work
+ * exists; otherwise update path/branch/worktreeReference. Returns `team` with
+ * updated repository.
+ */
+export declare function repairRepositoryBinding(team: TeamState, request: {
     repositoryPath?: string;
     baseRef?: string;
     worktreePath?: string;
     branch?: string;
-}): Promise<RecoveryResult>;
-/**
- * Repair one task's repository binding (worktree/branch repoint). Fails when
- * the task has completed implementation/repair work and baseSha would change.
- */
-export declare function repairTaskRepository(task: TeamTask, input: {
-    worktreePath?: string;
-    branch?: string;
-}): Promise<{
+}): {
     ok: boolean;
-    task: TeamTask;
     blockers: string[];
-}>;
+    repairs: string[];
+    team: TeamState;
+};
+/**
+ * Rebind a single task's repository when the team-level base changed but the
+ * task is not completed.
+ */
+export declare function repairTaskRepository(team: TeamState, taskId: string): {
+    ok: boolean;
+    blockers: string[];
+    team: TeamState;
+};

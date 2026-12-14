@@ -1,5 +1,6 @@
 import { type DeliveryAudit } from './quality-gates.ts';
 import type { RepositoryBase, TaskRepository, TeamState, TeamTask } from './types.ts';
+import type { DeliveryRecord, DeliveryScope } from './types.ts';
 export interface RepositoryAudit {
     ok: boolean;
     blockers: string[];
@@ -74,10 +75,28 @@ export interface DeliverTeamWorktreeOptions {
     body?: string;
     dryRun?: boolean;
     createPr?: boolean;
+    scope?: DeliveryScope;
+    phase?: string;
+    taskIds?: string[];
+    preflight?: boolean;
+    onDeliveryRecord?: (record: DeliveryRecord) => Promise<void>;
+    priorRecords?: readonly DeliveryRecord[];
+}
+export interface DeliverTeamWorktreeTargetResult {
+    taskId: string;
+    branch?: string;
+    headSha?: string;
+    baseSha?: string;
+    commitCount: number;
+    changedPaths: string[];
+    status: 'blocked' | 'ready' | 'delivered';
+    pushed: boolean;
+    prUrl?: string;
+    blockers: string[];
 }
 export interface DeliverTeamWorktreeResult {
     ok: boolean;
-    status: 'blocked' | 'ready' | 'delivered';
+    status: 'blocked' | 'ready' | 'delivered' | 'partial';
     blockers: string[];
     warnings: string[];
     baseRef?: string;
@@ -89,6 +108,7 @@ export interface DeliverTeamWorktreeResult {
     changedPaths: string[];
     pushed?: boolean;
     prUrl?: string;
+    targets: DeliverTeamWorktreeTargetResult[];
 }
 /**
  * Single controlled delivery path for AgentTeams.

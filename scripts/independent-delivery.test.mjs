@@ -27,6 +27,7 @@ import {
   writeTeam,
 } from '../lib/state.js'
 import { TEAM_TOOL_NAMES } from '../lib/tool-names.js'
+import { registerAgentTeamsTools } from '../lib/tools.js'
 import {
   repairRepositoryBinding,
   repairTaskRepository,
@@ -331,4 +332,151 @@ test('canDeclareDelivery unaffected by 33 blocked tasks with 5 clean tips', asyn
   assert.strictEqual(tips.length, 5)
   const blockers = deliveryBlockers(team, tips, {})
   assert.strictEqual(blockers.length, 0, `blockers: ${JSON.stringify(blockers)}`)
+})
+
+// ── Tool-level acceptance tests (§11): real registerAgentTeamsTools ──
+async function makeToolDefinitions(workspace) {
+  const definitions = []
+  const noop = () => {}
+  const captain = { id: 'captain', status: 'idle', session: { id: 'captain', header: { cwd: workspace, seedLength: 0 }, events: [], append: noop } }
+  registerAgentTeamsTools({
+    on: () => noop, effect: setup => setup(), logger: { warn: noop, debug: noop },
+    tools: { register: definition => definitions.push(definition) },
+    agents: { get: id => id === captain.id ? captain : undefined },
+    subagents: { followup: async () => {}, registerContinuableSetup: () => noop },
+  }, { stateDir: '.agent-teams', memberProvider: 'spawn', memberMaxDepth: 1, maxMembers: 8, profiles: {} })
+  return { definitions, captain }
+}
+
+function execOf(agent) {
+  return { agent, callId: 'tool-test', signal: new AbortController().signal }
+}
+
+test('create requires_repository with base_ref binds repository (§4.2)', async () => {
+  const { root, repo, baseSha } = await setupGitWithBareRemote('t1-create-bind-')
+  try {
+    const workspace = repo
+    const { definitions, captain } = await makeToolDefinitions(workspace)
+    const create = definitions.find(d => d.name === 'agent_teams_create').execute
+    const result = await create({
+      name: 'team-with-repo',
+      requires_repository: true,
+      base_ref: 'main',
+      repository_path: repo,
+    }, execOf(captain))
+    assert.ok(result.ok === true || result.ok === undefined, `create succeeded: ${JSON.stringify(result)}`)
+    const state = await readTeam(join(workspace, '.agent-teams'), 'team-with-repo')
+    assert.ok(state !== undefined)
+    assert.strictEqual(state.repository.baseRef, 'main')
+    assert.strictEqual(state.repository.baseSha.slice(0, 8), baseSha.slice(0, 8))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('create rejects requires_repository without base_ref (§4.2)', async () => {
+  const { root, repo } = await setupGitWithBareRemote('t1-create-no-base-')
+  try {
+    const workspace = repo
+    const { definitions, captain } = await makeToolDefinitions(workspace)
+    const create = definitions.find(d => d.name === 'agent_teams_create').execute
+    await assert.rejects(() => create({
+      name: 'team-no-base',
+      requires_repository: true,
+    }, execOf(captain)), { message: /verified repository binding/ })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('create rejects repository_path without base_ref (§4.2)', async () => {
+  const { root, repo } = await setupGitWithBareRemote('t1-create-path-no-base-')
+  try {
+    const workspace = repo
+    const { definitions, captain } = await makeToolDefinitions(workspace)
+    const create = definitions.find(d => d.name === 'agent_teams_create').execute
+    await assert.rejects(() => create({
+      name: 'team-path-no-base',
+      repository_path: repo,
+    }, execOf(captain)), { message: /verified repository binding/ })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('create_task implementation without repository binding is rejected (§4.2)', async () => {
+  const { root } = await setupGitWithBareRemote('t1-task-no-repo-')
+  try {
+    const workspace = join(root, 'captain-ws')
+    await mkdir(workspace, { recursive: true })
+    const { definitions, captain } = await makeToolDefinitions(workspace)
+    const createTeam = definitions.find(d => d.name === 'agent_teams_create').execute
+    const createTask = definitions.find(d => d.name === 'agent_teams_create_task').execute
+    await createTeam({ name: 'no-repo-team' }, execOf(captain))
+    // Mark team as requiring repository but leave it unbound.
+    const { writeTeam, readTeam } = await import('../lib/state.js')
+    const stateRoot = join(workspace, '.agent-teams')
+    const team = await readTeam(stateRoot, 'no-repo-team')
+    await writeTeam(stateRoot, { ...team, requiresRepository: true })
+    await assert.rejects(() => createTask({
+      team_id: 'no-repo-team',
+      subject: 'impl task',
+      kind: 'implementation',
+      objective: 'do impl work',
+      acceptance: ['build succeeds'],
+      inScope: ['src/*'],
+      verify: ['npm test'],
+    }, execOf(captain)), { message: /repository binding \(base_ref \/ repository_path\)/ })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('create_task persists phase param (§4.2)', async () => {
+  const { root, repo } = await setupGitWithBareRemote('t1-task-phase-')
+  try {
+    const workspace = repo
+    const { definitions, captain } = await makeToolDefinitions(workspace)
+    const createTeam = definitions.find(d => d.name === 'agent_teams_create').execute
+    const createTask = definitions.find(d => d.name === 'agent_teams_create_task').execute
+    await createTeam({ name: 'phase-team', requires_repository: true, base_ref: 'main', repository_path: repo }, execOf(captain))
+    const result = await createTask({
+      team_id: 'phase-team',
+      subject: 'impl task phase-1',
+      kind: 'implementation',
+      phase: 'phase-1',
+      objective: 'do phase work',
+      acceptance: ['build succeeds'],
+      inScope: ['src/*'],
+      verify: ['npm test'],
+    }, execOf(captain))
+    assert.ok(result.ok === true || result.ok === undefined, `create_task succeeded`)
+    const state = await readTeam(join(workspace, '.agent-teams'), 'phase-team')
+    const task = state.tasks.find(t => t.id === result.task_id)
+    assert.strictEqual(task.phase, 'phase-1')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('status wraps losslessJson and includes phase/checkpoint/delivery_targets (§9)', async () => {
+  const { root, repo } = await setupGitWithBareRemote('t1-status-')
+  try {
+    const workspace = repo
+    const { definitions, captain } = await makeToolDefinitions(workspace)
+    const createTeam = definitions.find(d => d.name === 'agent_teams_create').execute
+    const createTask = definitions.find(d => d.name === 'agent_teams_create_task').execute
+    const status = definitions.find(d => d.name === 'agent_teams_status').execute
+    await createTeam({ name: 'status-team', requires_repository: true, base_ref: 'main', repository_path: repo }, execOf(captain))
+    await createTask({ team_id: 'status-team', subject: 't1', kind: 'implementation', phase: 'phase-a', objective: 'do status task', acceptance: ['build succeeds'], inScope: ['src/*'], verify: ['npm test'] }, execOf(captain))
+    const result = await status({}, execOf(captain))
+    const rendered = JSON.stringify(result)
+    assert.ok(!rendered.includes('undefined'), 'no undefined in status output')
+    assert.ok(!rendered.includes('NaN'), 'no NaN in status output')
+    assert.ok(!rendered.includes('Infinity'), 'no Infinity in status output')
+    assert.strictEqual(result.phase, 'running')
+    assert.ok(Array.isArray(result.delivery_targets), 'delivery_targets is an array')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

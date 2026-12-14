@@ -66,15 +66,31 @@ export function isDshInfrastructurePath(path: string): boolean {
  * remain workspace-relative even when the captain starts in a subdirectory.
  */
 export async function resolveRepositoryBase(workspace: string, baseRef: string): Promise<RepositoryBase> {
+  return resolveRepositoryBaseAt(workspace, baseRef, workspace)
+}
+
+/**
+ * Resolve the git worktree root of `repositoryPath` and `baseRef^{commit}` to a
+ * full 40-char SHA. When `workspace` is inside the root, `workspaceRelative` is
+ * the relative POSIX path; otherwise it is `''`. This lets a team bind a
+ * repository the captain's session workspace is not inside.
+ */
+export async function resolveRepositoryBaseAt(repositoryPath: string, baseRef: string, workspace: string): Promise<RepositoryBase> {
   const ref = baseRef.trim()
   if (ref === '') throw new Error('base_ref must not be empty')
   if (ref.startsWith('-') || ref.includes('\0')) throw new Error('base_ref is not a safe Git ref')
-  const root = await realpath(await git(workspace, ['rev-parse', '--show-toplevel']))
+  const root = await realpath(await git(repositoryPath, ['rev-parse', '--show-toplevel']))
   const baseSha = await git(root, ['rev-parse', '--verify', `${ref}^{commit}`])
   if (!FULL_SHA.test(baseSha)) throw new Error(`base_ref ${ref} did not resolve to a full commit SHA`)
-  const workspaceRelative = relative(root, await realpath(workspace)).split(/\\/gu).join('/')
-  if (workspaceRelative === '..' || workspaceRelative.startsWith('../') || resolve(root, workspaceRelative) !== await realpath(workspace)) {
-    throw new Error('captain workspace is outside the resolved repository root')
+  let workspaceRelative = ''
+  try {
+    const workspaceReal = await realpath(workspace)
+    const resolvedRelative = relative(root, workspaceReal).split(/\\/gu).join('/')
+    if (resolvedRelative !== '..' && !resolvedRelative.startsWith('../') && resolve(root, resolvedRelative) === workspaceReal) {
+      workspaceRelative = resolvedRelative
+    }
+  } catch {
+    // Workspace outside the root: leave workspaceRelative empty.
   }
   return { root, workspaceRelative, baseRef: ref, baseSha }
 }

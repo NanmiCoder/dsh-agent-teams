@@ -45,6 +45,75 @@ export const TASK_KINDS: readonly TaskKind[] = [
 /** Review / requirements conclusion. Only `pass` may complete those kinds. */
 export type ReviewVerdict = 'pass' | 'needs_revision' | 'reject'
 
+/** One independent delivery may target a single task, one phase, or the whole team. */
+export type DeliveryScope = 'task' | 'phase' | 'team'
+
+/** Lifecycle of one delivery record. */
+export type DeliveryStatus =
+  | 'planned'
+  | 'ready'
+  | 'pushing'
+  | 'pushed'
+  | 'pull_requested'
+  | 'delivered'
+  | 'failed'
+  | 'partial'
+
+/** One durable delivery step. */
+export type DeliveryStepName = 'preflight' | 'gates' | 'repository' | 'push' | 'pull_request'
+export type DeliveryStepStatus = 'pending' | 'completed' | 'failed' | 'skipped'
+
+export interface DeliveryStep {
+  name: DeliveryStepName
+  status: DeliveryStepStatus
+  at: number
+  detail?: string
+  sha?: string
+  url?: string
+}
+
+export interface DeliveryRecord {
+  id: string
+  scope: DeliveryScope
+  taskIds: string[]
+  phase?: string
+  branch?: string
+  remote?: string
+  baseSha?: string
+  headSha?: string
+  pushedSha?: string
+  prUrl?: string
+  status: DeliveryStatus
+  steps: DeliveryStep[]
+  blockers?: string[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** One preflight check result. */
+export interface PreflightCheck {
+  id: string
+  ok: boolean
+  required: boolean
+  detail: string
+}
+
+/** One preflight run result. */
+export interface PreflightResult {
+  ok: boolean
+  checks: PreflightCheck[]
+  blockers: string[]
+}
+
+export interface TeamCheckpoint {
+  at: number
+  revision: number
+  completedTaskIds: string[]
+  openTaskIds: string[]
+  headShas: Record<string, string>
+  deliveryId?: string
+}
+
 export const REVIEW_VERDICTS: readonly ReviewVerdict[] = ['pass', 'needs_revision', 'reject']
 
 /** Finding severity used by review / requirements output. */
@@ -199,6 +268,8 @@ export interface TeamTask {
   subject: string
   /** What needs to be done. */
   description?: string
+  /** Delivery phase this task belongs to (optional, for phase-scoped delivery). */
+  phase?: string
   status: TaskStatus
   /** Member name (or `captain`) the task is assigned to; unassigned tasks await a claim. */
   assignee?: string
@@ -459,6 +530,8 @@ export interface TeamState {
   createdAt: number
   /** Verified base for isolated implementation worktrees in this workspace. */
   repository?: RepositoryBase
+  /** When true, every implementation/repair task requires a repository binding before work starts. */
+  requiresRepository?: boolean
   /** Teammates only; the captain is implicit (the owning session). */
   members: TeamMember[]
   tasks: TeamTask[]
@@ -493,4 +566,8 @@ export interface TeamState {
   escalated?: boolean
   /** Optional budget and duplicate-message limits for this team. */
   budget?: TeamBudgetConfig
+  /** Delivery records, newest first, capped at the latest 20. */
+  deliveries?: DeliveryRecord[]
+  /** Latest checkpoint capturing completed/open tasks and worktree HEADs. */
+  checkpoint?: TeamCheckpoint
 }

@@ -71,6 +71,10 @@ export interface DispatchTicket {
     readonly verify?: readonly string[];
     readonly reviewedTaskId?: string;
     readonly findingSourceTaskIds?: readonly string[];
+    readonly worktreeRoot?: string;
+    readonly worktreePath?: string;
+    readonly branch?: string;
+    readonly headSha?: string;
 }
 /**
  * Recursively collect `status=completed` ancestors of `taskId` in topological

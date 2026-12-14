@@ -16,6 +16,13 @@ export declare function isDshInfrastructurePath(path: string): boolean;
  * remain workspace-relative even when the captain starts in a subdirectory.
  */
 export declare function resolveRepositoryBase(workspace: string, baseRef: string): Promise<RepositoryBase>;
+/**
+ * Resolve the git worktree root of `repositoryPath` and `baseRef^{commit}` to a
+ * full 40-char SHA. When `workspace` is inside the root, `workspaceRelative` is
+ * the relative POSIX path; otherwise it is `''`. This lets a team bind a
+ * repository the captain's session workspace is not inside.
+ */
+export declare function resolveRepositoryBaseAt(repositoryPath: string, baseRef: string, workspace: string): Promise<RepositoryBase>;
 export declare function worktreeRootFor(team: TeamState, task: TeamTask, root?: string): string;
 /** Create or reattach one implementation branch at the exact verified base SHA. */
 export declare function prepareTaskWorktree(team: TeamState, task: TeamTask, root?: string): Promise<TaskRepository>;

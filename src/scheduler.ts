@@ -106,6 +106,10 @@ export interface DispatchTicket {
   readonly verify?: readonly string[]
   readonly reviewedTaskId?: string
   readonly findingSourceTaskIds?: readonly string[]
+  readonly worktreeRoot?: string
+  readonly worktreePath?: string
+  readonly branch?: string
+  readonly headSha?: string
 }
 
 function taskProfileSeedId(task: TeamTask): string | undefined {
@@ -246,6 +250,10 @@ export function assignmentPrompt(
     ticket.verify === undefined || ticket.verify.length === 0 ? '' : `Verify: ${ticket.verify.join('; ')}`,
     ticket.reviewedTaskId === undefined ? '' : `Reviewed task: ${ticket.reviewedTaskId}`,
     ticket.findingSourceTaskIds === undefined || ticket.findingSourceTaskIds.length === 0 ? '' : `Fixes findings of: ${ticket.findingSourceTaskIds.join(', ')}`,
+    ticket.worktreeRoot === undefined ? '' : `Worktree root: ${ticket.worktreeRoot}`,
+    ticket.worktreePath === undefined ? '' : `Worktree path: ${ticket.worktreePath}`,
+    ticket.branch === undefined ? '' : `Branch: ${ticket.branch}`,
+    ticket.headSha === undefined ? '' : `Base SHA: ${ticket.headSha}`,
   ].filter((line) => line !== '').join('\n')
   const structuredCompletion = ['implementation', 'repair', 'verification', 'integration'].includes(kind)
     ? `
@@ -454,6 +462,10 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
             ...task.verify === undefined ? {} : { verify: task.verify },
             ...task.reviewedTaskId === undefined ? {} : { reviewedTaskId: task.reviewedTaskId },
             ...task.findingSourceTaskIds === undefined ? {} : { findingSourceTaskIds: task.findingSourceTaskIds },
+            ...task.repository === undefined || task.repository.worktreeRoot === undefined ? {} : { worktreeRoot: task.repository.worktreeRoot },
+            ...task.repository === undefined || task.repository.worktreePath === undefined ? {} : { worktreePath: task.repository.worktreePath },
+            ...task.repository === undefined || task.repository.branch === undefined ? {} : { branch: task.repository.branch },
+            ...task.repository === undefined || task.repository.headSha === undefined ? {} : { headSha: task.repository.headSha },
             dependencyOutputs: collectCompletedDependencyOutputs(
               fresh.tasks,
               task.id,

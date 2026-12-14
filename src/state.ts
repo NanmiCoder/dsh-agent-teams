@@ -20,8 +20,9 @@ import { join } from 'node:path'
 import type { MemberToolFilter } from './tool-policies.ts'
 import {
   FINDING_SEVERITIES, REVIEW_VERDICTS, TASK_KINDS, TERMINAL_TASK_STATUSES,
-  type ReviewFinding, type TaskStatus, type TeamMember, type TeamMessage,
-  type TeamProfileSnapshot, type TeamRuntimeControl, type TeamRuntimeControlStatus,
+  type DeliveryRecord, type ReviewFinding, type TaskStatus, type TeamCheckpoint,
+  type TeamMember, type TeamMessage, type TeamProfileSnapshot,
+  type TeamRuntimeControl, type TeamRuntimeControlStatus,
   type TeamRuntimeResumeState, type TeamState, type TeamTask,
 } from './types.ts'
 import { hasValidQualityTaskFields, isReviewPolicy, isValidFindingLine, normalizeBlankOptionalTaskFields } from './quality-gates.ts'
@@ -84,6 +85,27 @@ export function isZeroFilledContent(raw: string): boolean {
 /** Error raised when a team state file is completely zero-filled or blank (power-loss signature). */
 export class ZeroFilledTeamStateError extends Error {
   override readonly name = 'ZeroFilledTeamStateError'
+}
+
+/**
+ * Deep copy dropping `undefined` object properties, converting `undefined`
+ * array items to `null`, and converting non-finite numbers to `null`. The
+ * result is safe to serialize with `JSON.stringify` as lossless JSON (no
+ * `undefined`/`NaN`/`Infinity` holes).
+ */
+export function losslessJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value, (_key, value) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) return null
+    if (Array.isArray(value)) return value.map(item => item === undefined ? null : item)
+    if (value !== null && typeof value === 'object') {
+      const cleaned: Record<string, unknown> = {}
+      for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+        if (val !== undefined) cleaned[key] = val
+      }
+      return cleaned
+    }
+    return value
+  })) as T
 }
 
 /**
@@ -465,6 +487,7 @@ interface TeamWriteCommit {
  * @param commit - gate and synchronous effect for a cancellation-sensitive replacement.
  */
 export async function writeTeam(stateRoot: string, state: TeamState, commit?: TeamWriteCommit): Promise<void> {
+  state.checkpoint = applyTeamCheckpoint(state)
   await atomicWriteText(join(stateRoot, state.id, 'team.json'), JSON.stringify(state, null, 2), commit)
 }
 
@@ -1279,6 +1302,46 @@ function isTaskRepository(value: unknown): boolean {
     && (value['auditedAt'] === undefined || isFiniteNumber(value['auditedAt']))
 }
 
+function isDeliveryStep(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return typeof value['name'] === 'string'
+    && ['preflight', 'gates', 'repository', 'push', 'pull_request'].includes(value['name'] as string)
+    && ['pending', 'completed', 'failed', 'skipped'].includes(value['status'] as string)
+    && isFiniteNumber(value['at'])
+    && (value['detail'] === undefined || typeof value['detail'] === 'string')
+    && (value['sha'] === undefined || (typeof value['sha'] === 'string' && /^[0-9a-f]{40}$/u.test(value['sha'])))
+    && (value['url'] === undefined || typeof value['url'] === 'string')
+}
+
+function isDeliveryRecord(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return typeof value['id'] === 'string' && value['id'].trim() !== ''
+    && ['task', 'phase', 'team'].includes(value['scope'] as string)
+    && Array.isArray(value['taskIds']) && value['taskIds'].every((item) => typeof item === 'string')
+    && (value['phase'] === undefined || typeof value['phase'] === 'string')
+    && (value['branch'] === undefined || typeof value['branch'] === 'string')
+    && (value['remote'] === undefined || typeof value['remote'] === 'string')
+    && (value['baseSha'] === undefined || (typeof value['baseSha'] === 'string' && /^[0-9a-f]{40}$/u.test(value['baseSha'])))
+    && (value['headSha'] === undefined || (typeof value['headSha'] === 'string' && /^[0-9a-f]{40}$/u.test(value['headSha'])))
+    && (value['pushedSha'] === undefined || (typeof value['pushedSha'] === 'string' && /^[0-9a-f]{40}$/u.test(value['pushedSha'])))
+    && (value['prUrl'] === undefined || typeof value['prUrl'] === 'string')
+    && ['planned', 'ready', 'pushing', 'pushed', 'pull_requested', 'delivered', 'failed', 'partial'].includes(value['status'] as string)
+    && Array.isArray(value['steps']) && value['steps'].every(isDeliveryStep)
+    && (value['blockers'] === undefined || (Array.isArray(value['blockers']) && value['blockers'].every((item) => typeof item === 'string')))
+    && isFiniteNumber(value['createdAt'])
+    && isFiniteNumber(value['updatedAt'])
+}
+
+function isTeamCheckpoint(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return isFiniteNumber(value['at'])
+    && Number.isSafeInteger(value['revision']) && (value['revision'] as number) >= 0
+    && Array.isArray(value['completedTaskIds']) && value['completedTaskIds'].every((item) => typeof item === 'string')
+    && Array.isArray(value['openTaskIds']) && value['openTaskIds'].every((item) => typeof item === 'string')
+    && isRecord(value['headShas']) && Object.values(value['headShas']).every((item) => typeof item === 'string')
+    && (value['deliveryId'] === undefined || typeof value['deliveryId'] === 'string')
+}
+
 export function isTeamTask(value: unknown): value is TeamTask {
   if (!isRecord(value)) return false
   return typeof value['id'] === 'string'
@@ -1303,6 +1366,7 @@ export function isTeamTask(value: unknown): value is TeamTask {
     && isOptionalString(value['handoffFromMemberId'])
     && isOptionalHandoffProgress(value['handoffProgress'])
     && (value['reassigning'] === undefined || typeof value['reassigning'] === 'boolean')
+    && (value['phase'] === undefined || nonemptyString(value['phase']))
     && isFiniteNumber(value['createdAt'])
     && isFiniteNumber(value['updatedAt'])
     && hasValidQualityTaskFields(value)
@@ -1380,6 +1444,8 @@ function isTeamState(value: unknown, expectedId: string): value is TeamState {
     && (value['reviewPolicy'] === undefined || isReviewPolicy(value['reviewPolicy']))
     && (value['escalated'] === undefined || typeof value['escalated'] === 'boolean')
     && (value['budget'] === undefined || isTeamBudgetConfig(value['budget']))
+    && (value['deliveries'] === undefined || (Array.isArray(value['deliveries']) && value['deliveries'].every(isDeliveryRecord)))
+    && (value['checkpoint'] === undefined || isTeamCheckpoint(value['checkpoint']))
   if (!validShape) return false
 
   const members = value['members'] as TeamMember[]
@@ -1590,4 +1656,42 @@ export function taskDepthsById(tasks: readonly TeamTask[]): Map<string, number> 
   }
   for (const task of tasks) depthOf(task.id)
   return depths
+}
+
+/**
+ * Compute the team checkpoint: completed task ids (stable order), open task
+ * ids (pending/claimed/in_progress), task id -> headSha, newest delivery id,
+ * and a monotonic revision.
+ * @param state - current team state.
+ * @param at - timestamp to stamp; defaults to now.
+ */
+export function applyTeamCheckpoint(state: Pick<TeamState, 'createdAt' | 'tasks' | 'deliveries'> & Partial<Pick<TeamState, 'checkpoint'>>, at = Date.now()): TeamCheckpoint | undefined {
+  const tasks = state.tasks ?? []
+  if (tasks.length === 0 && !state.deliveries && !state.checkpoint) return undefined
+  const completedTaskIds = tasks
+    .filter(task => task.status === 'completed')
+    .map(task => task.id)
+  const openTaskIds = tasks
+    .filter(task => task.status === 'pending' || task.status === 'claimed' || task.status === 'in_progress')
+    .map(task => task.id)
+  const headShas: Record<string, string> = {}
+  for (const task of tasks) {
+    const repository = task.repository
+    if (task.status !== 'completed') continue
+    if (repository !== undefined && repository.headSha !== undefined && repository.headSha !== '') {
+      headShas[task.id] = repository.headSha
+    }
+  }
+  const previousRevision = state.checkpoint?.revision ?? 0
+  const newestDelivery = state.deliveries !== undefined && state.deliveries.length > 0
+    ? state.deliveries[0]!.id
+    : state.checkpoint?.deliveryId
+  return {
+    at,
+    revision: previousRevision + 1,
+    completedTaskIds,
+    openTaskIds,
+    headShas,
+    ...newestDelivery === undefined ? {} : { deliveryId: newestDelivery },
+  }
 }

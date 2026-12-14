@@ -12,7 +12,7 @@
  * `fs` service offers no directory deletion.
  * @module dsh-agent-teams/state
  */
-import { type TaskStatus, type TeamMessage, type TeamRuntimeControl, type TeamState, type TeamTask } from './types.ts';
+import { type TaskStatus, type TeamCheckpoint, type TeamMessage, type TeamRuntimeControl, type TeamState, type TeamTask } from './types.ts';
 import { type LeadIdentity } from './lineage.ts';
 export { amendTaskContract, buildCoverageMatrix, canDeclareDelivery, classifyChangedPath, collectChangedPaths, defaultQualityDeliveryGraph, describeQualityLoop, evaluateQualityCompletion, hasValidQualityTaskFields, isQualityKind, isTaskRevision, isValidFindingLine, normalizeBlankOptionalTaskFields, normalizeSentinelNumericTaskFields, pathMatchesScope, planQualityFollowUp, qualityPlanningPrompt, resumeTeamState, reviewAssigneeError, sanitizeReviewAcceptance, sanitizeReviewObjective, taskKindOf, validateCreateTask, } from './quality-gates.ts';
 export type { ContractAmendmentInput } from './quality-gates.ts';
@@ -29,6 +29,13 @@ export declare function isZeroFilledContent(raw: string): boolean;
 export declare class ZeroFilledTeamStateError extends Error {
     readonly name = "ZeroFilledTeamStateError";
 }
+/**
+ * Deep copy dropping `undefined` object properties, converting `undefined`
+ * array items to `null`, and converting non-finite numbers to `null`. The
+ * result is safe to serialize with `JSON.stringify` as lossless JSON (no
+ * `undefined`/`NaN`/`Infinity` holes).
+ */
+export declare function losslessJson<T>(value: T): T;
 /**
  * Quarantine a zero-filled `team.json` file into `team.json.zero-filled-<ts>`
  * so operators can diagnose a power-loss crash without losing evidence.
@@ -301,3 +308,11 @@ export declare function taskVisualState(status: string, dependencies: readonly s
  * Longest dependency path depth per task id (each depth = one lane column).
  */
 export declare function taskDepthsById(tasks: readonly TeamTask[]): Map<string, number>;
+/**
+ * Compute the team checkpoint: completed task ids (stable order), open task
+ * ids (pending/claimed/in_progress), task id -> headSha, newest delivery id,
+ * and a monotonic revision.
+ * @param state - current team state.
+ * @param at - timestamp to stamp; defaults to now.
+ */
+export declare function applyTeamCheckpoint(state: Pick<TeamState, 'createdAt' | 'tasks' | 'deliveries'> & Partial<Pick<TeamState, 'checkpoint'>>, at?: number): TeamCheckpoint | undefined;

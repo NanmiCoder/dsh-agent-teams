@@ -84,9 +84,13 @@ import {
   inheritedTaskRepository,
   resolveAuditRoot,
   resolveRepositoryBase,
+  resolveRepositoryBaseAt,
 } from './repository-guard.ts'
 import { runTaskVerifyCommands } from './verify-runner.ts'
 import { registerActiveTeamSession, unregisterActiveTeamSessions } from './delivery-guard.ts'
+import { runTeamPreflight } from './delivery-preflight.ts'
+import { repairRepositoryBinding, repairTaskRepository } from './team-recovery.ts'
+import { evaluateDeliveryBypass } from './delivery-guard.ts'
 import { readSessionTelemetry, type SessionTelemetry } from './telemetry.ts'
 import { readArtifactScope, snapshotWorkspacePaths, workspacePathExists } from './artifacts.ts'
 import { agentTeamsSource, isOfficialAgentTeamEnabled, observedSessionFormatVersion, restrictableToolNames } from './harness-compat.ts'
@@ -3011,6 +3015,87 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         ...result,
         telemetry,
       }
+    },
+  }))
+
+  registerTeamTool(defineTool({
+    name: 'agent_teams_preflight',
+    description: 'Run pre-flight checks before delivery: repository binding, root/HEAD ancestry, remote reachability, GitHub auth, member model routes, and team delivery state. Returns blockers when any required check fails.',
+    parameters: {
+      remote: { type: 'string', description: 'Git remote name (default "origin").' },
+      create_pr: { type: 'boolean', description: 'When true, also require GitHub write permission.' },
+      check_remote: { type: 'boolean', description: 'When false, skip remote reachability.' },
+      check_models: { type: 'boolean', description: 'When false, skip member model route checks.' },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: {} },
+      render: (_args: { remote?: string; create_pr?: boolean; check_remote?: boolean; check_models?: boolean }, value: unknown) => {
+        const res = value as unknown as { ok: boolean; blockers: string[]; checks?: Array<{ id: string; ok: boolean; required: boolean; detail: string }> }
+        const lines = [
+          res.ok
+            ? `Preflight OK: ${res.checks?.length ?? 0} check(s) passed`
+            : `Preflight BLOCKED: ${res.blockers.join('; ')}`,
+        ]
+        for (const check of res.checks ?? []) {
+          lines.push(`  [${check.ok ? 'ok' : 'fail'}] ${check.id}: ${check.detail}`)
+        }
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    async execute(args, exec) {
+      const captain = requireCaptain(exec)
+      const workspace = workspaceOf(captain)
+      const stateRoot = stateRootOf(workspace, config)
+      const team = await requireCaptainTeam(ctx, workspace, config, captain)
+      const fresh = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
+      const result = await runTeamPreflight(ctx, fresh, {
+        workspace,
+        remote: args.remote?.trim() || undefined,
+        createPr: args.create_pr === true,
+        checkRemote: args.check_remote !== false,
+        checkModels: args.check_models !== false,
+      })
+      return { ok: result.ok, blockers: result.blockers, checks: result.checks } as unknown as Record<string, JsonValue>
+    },
+  }))
+
+  registerTeamTool(defineTool({
+    name: 'agent_teams_recover',
+    description: 'Repair a team\'s repository binding after the captain workspace or repository moved. Rebinding base_ref is refused once completed implementation/repair work exists; worktree path and branch may be repointed.',
+    parameters: {
+      repository_path: { type: 'string', description: 'New repository path (binds via resolveRepositoryBaseAt).' },
+      base_ref: { type: 'string', description: 'New base ref (refused if completed implementation/repair work exists and baseSha would change).' },
+      worktree_path: { type: 'string', description: 'Repointed isolated worktree path.' },
+      branch: { type: 'string', description: 'Repointed branch name.' },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: {} },
+      render: (_args: { repository_path?: string; base_ref?: string; worktree_path?: string; branch?: string }, value: unknown) => {
+        const res = value as unknown as { ok: boolean; repairs: string[]; blockers: string[] }
+        const lines = [
+          res.ok ? `Recovery OK: ${res.repairs.join('; ')}` : `Recovery BLOCKED: ${res.blockers.join('; ')}`,
+        ]
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+    },
+    async execute(args, exec) {
+      const captain = requireCaptain(exec)
+      const workspace = workspaceOf(captain)
+      const stateRoot = stateRootOf(workspace, config)
+      const team = await requireCaptainTeam(ctx, workspace, config, captain)
+      const fresh = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
+      const result = await repairRepositoryBinding(fresh, {
+        repositoryPath: args.repository_path?.trim() || undefined,
+        baseRef: args.base_ref?.trim() || undefined,
+        worktreePath: args.worktree_path?.trim() || undefined,
+        branch: args.branch?.trim() || undefined,
+      })
+      if (!result.ok) throw new Error(`Recovery BLOCKED: ${result.blockers.join('; ')}`)
+      await withTeamLock(teamLockKey(stateRoot, team.id), async () => {
+        const current = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
+        await writeTeam(stateRoot, { ...current, repository: result.team.repository })
+      })
+      return { ok: result.ok, repairs: result.repairs, blockers: result.blockers } as unknown as Record<string, JsonValue>
     },
   }))
 

@@ -456,6 +456,10 @@ export function validateCreateTask(team: TeamState, input: CreateTaskInput): Val
     }
   }
 
+  if (team.requiresRepository === true && team.repository === undefined) {
+    return { ok: false, error: 'team requires a repository binding (base_ref / repository_path) before tasks can be created' }
+  }
+
   if (isQualityKind(kind)) {
     if (!nonemptyString(input.objective)) {
       return { ok: false, error: `${kind} tasks require a non-empty objective` }

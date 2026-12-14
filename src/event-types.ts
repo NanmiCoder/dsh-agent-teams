@@ -159,6 +159,26 @@ declare module '@deepseek-ai/dsh-session/types' {
      * @param data - stable team identity.
      */
     'agent-teams/plan-discarded': AgentTeamsPlanDiscardedData
+    /**
+     * Records one repository binding / rebind.
+     * @param data - team identity, root, base ref and SHA.
+     */
+    'agent-teams/repository-bound': AgentTeamsRepositoryBoundData
+    /**
+     * Records one team recovery (repository binding or worktree repaired).
+     * @param data - team identity and applied repairs.
+     */
+    'agent-teams/team-recovered': AgentTeamsTeamRecoveredData
+    /**
+     * Records one delivery step completed/failed.
+     * @param data - team identity, delivery id, step, status.
+     */
+    'agent-teams/delivery-step': AgentTeamsDeliveryStepData
+    /**
+     * Records one delivery record finalized.
+     * @param data - team identity, delivery id, scope, task ids, status.
+     */
+    'agent-teams/delivery-record': AgentTeamsDeliveryRecordData
   }
 }
 
@@ -175,3 +195,41 @@ export type AgentTeamsEventType =
   | 'agent-teams/team-resumed'
   | 'agent-teams/team-deleted'
   | 'agent-teams/plan-discarded'
+  | 'agent-teams/repository-bound'
+  | 'agent-teams/team-recovered'
+  | 'agent-teams/delivery-step'
+  | 'agent-teams/delivery-record'
+
+/** Team repository was bound or rebound. */
+export interface AgentTeamsRepositoryBoundData {
+  readonly teamId: string
+  readonly root: string
+  readonly baseRef: string
+  readonly baseSha: string
+  readonly branch?: string
+}
+
+/** Team was recovered (repository binding or worktree repaired). */
+export interface AgentTeamsTeamRecoveredData {
+  readonly teamId: string
+  readonly repairs: readonly string[]
+}
+
+/** One delivery step completed/failed during a delivery attempt. */
+export interface AgentTeamsDeliveryStepData {
+  readonly teamId: string
+  readonly deliveryId: string
+  readonly step: string
+  readonly status: string
+  readonly sha?: string
+}
+
+/** One delivery record finalized (delivered / partial / failed). */
+export interface AgentTeamsDeliveryRecordData {
+  readonly teamId: string
+  readonly deliveryId: string
+  readonly scope: string
+  readonly taskIds: readonly string[]
+  readonly status: string
+  readonly prUrl?: string
+}

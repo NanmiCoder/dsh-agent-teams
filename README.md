@@ -92,6 +92,19 @@ For `toolPolicies`, `fallback`, `executionPrompt`, named multi-role `profiles`, 
 - One captain leads one active team at a time.
 - State is file-backed inside one DSH process; concurrent processes editing the same team are not coordinated.
 - The panel displays persisted disk state as-is; if a model finishes work without updating its task status, the captain reconciles via `agent_teams_status`.
+- A member's `role` string is a label, not a skill: expertise comes from the base model, the task contract, and the execution prompt — see the role contract library below.
+
+## Role contract library
+
+[`roles/`](roles/README.md) ships reusable role contracts (reviewer,
+security-reviewer, requirements-analyst, implementer, performance-engineer,
+integration-engineer) as drop-in `executionPrompt` bodies. A contract turns a
+labeled role into a bounded one: responsibilities, inputs, output format,
+prohibitions, and verification steps. Paste one into
+`agent_teams_add_member`'s `executionPrompt` (or a staged plan row), and pair
+reviewers with a different model than implementers to avoid same-source blind
+spots. Quality gates stay opt-in and orthogonal — a role contract complements
+[docs/quality-gates.md](docs/quality-gates.md), it does not replace them.
 
 ## Documentation & development
 

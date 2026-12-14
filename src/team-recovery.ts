@@ -171,7 +171,7 @@ export async function recoverTeam(
         worktreeMissing = true
       }
 
-      if (worktreeMissing || repo.worktreeRoot !== resolvedRepositoryRoot(next.repository)) {
+      if (worktreeMissing || repo.root !== resolvedRepositoryRoot(next.repository)) {
         try {
           const binding = await prepareTaskWorktree(next, task)
           task.repository = binding

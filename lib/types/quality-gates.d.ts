@@ -26,6 +26,7 @@ export interface CreateTaskInput {
     sourceTaskId?: string;
     sourceFindingIds?: string[];
     coverageOf?: string[];
+    phase?: string;
     resume?: boolean;
     resumeReason?: string;
 }
@@ -67,6 +68,7 @@ export interface PlannedFollowUpTask {
     sourceFindingIds?: string[];
     findingSourceTaskIds?: string[];
     reviewedTaskId?: string;
+    phase?: string;
     /**
      * Paths whose current bytes the generated contract was derived from. The
      * caller snapshots them so the work order can later be marked stale.
@@ -174,7 +176,9 @@ export declare function isDefaultExcludedPath(path: string): boolean;
 export declare function classifyChangedPath(path: string, inScope?: readonly string[], outOfScope?: readonly string[]): PathClassification;
 export declare function collectChangedPaths(gitStatusText: string): string[];
 export declare function inScopeOverlap(left: readonly string[] | undefined, right: readonly string[] | undefined): string[];
-export declare function validateCreateTask(team: TeamState, input: CreateTaskInput): ValidateCreateTaskResult;
+export declare function validateCreateTask(team: TeamState, input: CreateTaskInput, options?: {
+    requireRepository?: boolean;
+}): ValidateCreateTaskResult;
 export declare function isDeceptivePassEvidence(evidence: string | undefined): boolean;
 export declare function evaluateQualityCompletion(task: TeamTask, update: QualityCompletionUpdate): QualityCompletionResult;
 /**

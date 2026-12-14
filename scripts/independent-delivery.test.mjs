@@ -413,11 +413,7 @@ test('create_task implementation without repository binding is rejected (§4.2)'
     const createTeam = definitions.find(d => d.name === 'agent_teams_create').execute
     const createTask = definitions.find(d => d.name === 'agent_teams_create_task').execute
     await createTeam({ name: 'no-repo-team' }, execOf(captain))
-    // Mark team as requiring repository but leave it unbound.
-    const { writeTeam, readTeam } = await import('../lib/state.js')
-    const stateRoot = join(workspace, '.agent-teams')
-    const team = await readTeam(stateRoot, 'no-repo-team')
-    await writeTeam(stateRoot, { ...team, requiresRepository: true })
+    // Natural unbound team: neither repository nor requiresRepository is set.
     await assert.rejects(() => createTask({
       team_id: 'no-repo-team',
       subject: 'impl task',
@@ -426,7 +422,7 @@ test('create_task implementation without repository binding is rejected (§4.2)'
       acceptance: ['build succeeds'],
       inScope: ['src/*'],
       verify: ['npm test'],
-    }, execOf(captain)), { message: /repository binding \(base_ref \/ repository_path\)/ })
+    }, execOf(captain)), { message: /no verified repository binding/ })
   } finally {
     await rm(root, { recursive: true, force: true })
   }

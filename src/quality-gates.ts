@@ -67,6 +67,7 @@ export interface CreateTaskInput {
   sourceTaskId?: string
   sourceFindingIds?: string[]
   coverageOf?: string[]
+  phase?: string
   resume?: boolean
   resumeReason?: string
 }
@@ -112,6 +113,7 @@ export interface PlannedFollowUpTask {
   sourceFindingIds?: string[]
   findingSourceTaskIds?: string[]
   reviewedTaskId?: string
+  phase?: string
   /**
    * Paths whose current bytes the generated contract was derived from. The
    * caller snapshots them so the work order can later be marked stale.
@@ -440,7 +442,7 @@ function dependencyClosureContains(
   return false
 }
 
-export function validateCreateTask(team: TeamState, input: CreateTaskInput): ValidateCreateTaskResult {
+export function validateCreateTask(team: TeamState, input: CreateTaskInput, options: { requireRepository?: boolean } = {}): ValidateCreateTaskResult {
   const kind = input.kind ?? 'work'
   if (!(TASK_KINDS as readonly string[]).includes(kind)) {
     return { ok: false, error: `unknown task kind "${String(kind)}"` }
@@ -458,6 +460,14 @@ export function validateCreateTask(team: TeamState, input: CreateTaskInput): Val
 
   if (team.requiresRepository === true && team.repository === undefined) {
     return { ok: false, error: 'team requires a repository binding (base_ref / repository_path) before tasks can be created' }
+  }
+  const requestedKind = input.kind ?? 'work'
+  if (options.requireRepository === true && team.repository === undefined
+    && (requestedKind === 'implementation' || requestedKind === 'repair' || requestedKind === 'integration')) {
+    return { ok: false, error: 'team has no verified repository binding; create the team with base_ref/repository_path or call agent_teams_recover first' }
+  }
+  if (input.phase !== undefined && (typeof input.phase !== 'string' || input.phase.trim() === '')) {
+    return { ok: false, error: 'phase must be a non-empty string when provided' }
   }
 
   if (isQualityKind(kind)) {
@@ -1958,7 +1968,7 @@ export function isArtifactSnapshot(value: unknown): value is ArtifactSnapshot {
 // optional tool parameters as "" instead of omitting them (e.g. GPT-5.6
 // sending reviewedTaskId:"" or profile:""), which would otherwise be written
 // to team.json and then brick the whole team state on reload.
-const BLANK_SENSITIVE_STRING_FIELDS = ['objective', 'reviewedTaskId', 'sourceTaskId'] as const
+const BLANK_SENSITIVE_STRING_FIELDS = ['objective', 'reviewedTaskId', 'sourceTaskId', 'phase'] as const
 const BLANK_SENSITIVE_STRING_LIST_FIELDS = [
   'inScope',
   'outOfScope',

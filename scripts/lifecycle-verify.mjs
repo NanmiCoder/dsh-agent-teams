@@ -281,6 +281,7 @@ function directPrompt(parent, childId, content, options) {
 }
 
 const agentTeamsRuntime = registerAgentTeamsTools(ctx, {
+  allowUnboundRepository: true,
   stateDir: '.agent-teams',
   memberProvider: 'spawn',
   fallback: { provider: 'backup', model: 'backup-model' },

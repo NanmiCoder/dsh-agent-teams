@@ -157,6 +157,12 @@ export interface ToolsConfig {
   toolPolicies: Record<string, MemberToolPolicy>
   /** Optional default budget and duplicate-message limits applied to new teams. */
   budget?: TeamBudgetConfig
+  /**
+   * Test/legacy harnesses only: allow implementation/repair tasks in a team
+   * without a repository binding. Production config leaves this unset, which
+   * enforces the binding requirement.
+   */
+  allowUnboundRepository?: boolean
 }
 
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
@@ -631,6 +637,11 @@ function taskDetails(team: TeamState, task: TeamTask): string {
     `In scope: ${(task.inScope ?? []).join(', ')}; Out of scope: ${(task.outOfScope ?? []).join(', ')}`,
     `Acceptance: ${(task.acceptance ?? []).join('; ')}`,
     `Verify: ${(task.verify ?? []).join('; ')}`,
+    ...task.repository === undefined ? [] : [
+      `Repository worktree: ${task.repository.worktreePath}`,
+      `Worktree root: ${task.repository.worktreeRoot}`,
+      `Branch: ${task.repository.branch} (base ${task.repository.baseSha})`,
+    ],
     `Dependency results:\n${formatDependencyOutputs(collectCompletedDependencyOutputs(team.tasks, task.id))}`,
   ].join('\n')
 }
@@ -1411,6 +1422,14 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             ...created.state.description !== undefined ? { description: created.state.description } : {},
             ...created.state.profile?.name === undefined ? {} : { profile: created.state.profile.name },
           })
+          if (created.state.repository !== undefined) {
+            appendTeamEvent(ctx, captain.session, 'agent-teams/repository-bound', {
+              teamId: created.state.id,
+              root: created.state.repository.root,
+              baseRef: created.state.repository.baseRef,
+              baseSha: created.state.repository.baseSha,
+            })
+          }
           for (const member of created.state.members) {
             appendTeamEvent(ctx, captain.session, 'agent-teams/member-added', {
               teamId: created.state.id,
@@ -1879,9 +1898,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           sourceTaskId: input.sourceTaskId,
           sourceFindingIds: input.sourceFindingIds,
           coverageOf: input.coverageOf,
+          phase: input.phase,
           resume: input.resume,
           resumeReason: input.resumeReason,
-        })
+        }, { requireRepository: config.allowUnboundRepository !== true })
         if (!gate.ok) throw new Error(gate.error ?? 'create_task rejected by quality gates')
         if (fresh.halted === true) {
           const resumed = resumeTeamState(fresh, args.resumeReason ?? '')
@@ -3234,6 +3254,17 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         dryRun: args.dry_run === true,
       })
       if (!result.ok) throw new Error(`Recovery BLOCKED: ${result.blockers.join('; ')}`)
+      if (result.changed.some((change) => change.includes('repository'))) {
+        const current = await readTeam(stateRoot, team.id).catch(() => undefined)
+        if (current?.repository !== undefined) {
+          appendTeamEvent(ctx, captain.session, 'agent-teams/repository-bound', {
+            teamId: current.id,
+            root: current.repository.root,
+            baseRef: current.repository.baseRef,
+            baseSha: current.repository.baseSha,
+          })
+        }
+      }
       return {
         ok: result.ok,
         repairs: result.changed,

@@ -3,6 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { canDeclareDelivery, classifyChangedPath, normalizeWorkspacePath, taskKindOf, type DeliveryAudit } from './quality-gates.ts'
+import { deliveryTipTasks } from './delivery-scope.ts'
 import type { RepositoryBase, TaskRepository, TeamState, TeamTask } from './types.ts'
 import type { DeliveryRecord, DeliveryScope, DeliveryStatus, DeliveryStep } from './types.ts'
 import { resolveDeliveryScope } from './delivery-scope.ts'
@@ -311,8 +312,10 @@ export async function ensureTaskWorktree(team: TeamState, task: TeamTask): Promi
 /** Re-audit every completed implementation/repair before claiming delivery. */
 export async function auditTeamRepositories(team: TeamState): Promise<string[]> {
   const blockers: string[] = []
-  for (const task of team.tasks) {
-    if (task.status !== 'completed' || (task.kind !== 'implementation' && task.kind !== 'repair')) continue
+  // Audit the current delivery tips only: a completed repair supersedes the
+  // implementation it fixed, whose recorded HEAD intentionally predates the
+  // repair commit. Auditing the old task would block every repaired delivery.
+  for (const task of deliveryTipTasks(team)) {
     if (task.repository === undefined) {
       blockers.push(`${task.id} has no verified repository audit`)
       continue

@@ -1114,6 +1114,7 @@ console.log('quality-gates TDD — tool-level closed loop')
     logger: { debug() {}, warn() {} },
   }
   registerAgentTeamsTools(ctx, {
+    allowUnboundRepository: true,
     stateDir: '.agent-teams',
     memberProvider: 'spawn',
     memberMaxDepth: 1,

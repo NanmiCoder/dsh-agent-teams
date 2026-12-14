@@ -40,6 +40,12 @@ export interface ToolsConfig {
     toolPolicies: Record<string, MemberToolPolicy>;
     /** Optional default budget and duplicate-message limits applied to new teams. */
     budget?: TeamBudgetConfig;
+    /**
+     * Test/legacy harnesses only: allow implementation/repair tasks in a team
+     * without a repository binding. Production config leaves this unset, which
+     * enforces the binding requirement.
+     */
+    allowUnboundRepository?: boolean;
 }
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
 export type StagedPlanMutation = {

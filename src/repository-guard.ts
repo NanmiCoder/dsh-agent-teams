@@ -303,7 +303,19 @@ export async function ensureTaskWorktree(team: TeamState, task: TeamTask): Promi
   if (team.repository === undefined && task.repository === undefined) return
   if (task.repository === undefined && READ_KINDS.has(kind)) {
     const inherited = inheritedTaskRepository(team, task)
-    if (inherited !== undefined) task.repository = inherited
+    if (inherited !== undefined) {
+      // A repair/review inherits the worktree bytes, not the source task's
+      // completed audit receipt: its own completion must record the HEAD it
+      // produced. Keeping the source headSha would reject the repair commit as
+      // "HEAD changed after the recorded repository audit".
+      task.repository = {
+        ...inherited,
+        headSha: undefined,
+        commitCount: undefined,
+        actualChangedPaths: undefined,
+        auditedAt: undefined,
+      }
+    }
   }
   if (!WRITE_KINDS.has(kind) || team.repository === undefined) return
   task.repository = await prepareTaskWorktree(team, task)

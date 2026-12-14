@@ -318,6 +318,17 @@ export async function ensureTaskWorktree(team: TeamState, task: TeamTask): Promi
     }
   }
   if (!WRITE_KINDS.has(kind) || team.repository === undefined) return
+  if (kind === 'repair' && task.repository !== undefined) {
+    // A repair inherits the worktree bytes from its source, not the source's
+    // completed audit receipt. Its own completion records the HEAD it produced.
+    task.repository = {
+      ...task.repository,
+      headSha: undefined,
+      commitCount: undefined,
+      actualChangedPaths: undefined,
+      auditedAt: undefined,
+    }
+  }
   task.repository = await prepareTaskWorktree(team, task)
 }
 

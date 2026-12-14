@@ -169,3 +169,13 @@ profiles:
 - 离线与生命周期：`pnpm build && pnpm typecheck && pnpm verify`。除基础检查外，还包含 8 成员、31 节点多层 DAG（运行中扩展至 38 任务）的故障矩阵：并发接管/移除、50 次迟到写入、4 个开放任务冷重启、7 路认领竞争、40 次终态覆盖、42 条消息突发和最终归档；组合验证 `dsh --profile agent-teams-check --dump-config`
 - 真实 e2e：`dsh plugin --profile headless add <path>` 后 `dsh --profile headless "用 AgentTeams …"`，核对 `.agent-teams/` 状态文件与会话日志事件流
 - GUI：独立实例 + ego-browser（详见 `verification-guide.md`）
+
+## Bağımsız teslimat, repository binding, kurtarma ve preflight
+
+Takımlar `base_ref` (ve istenirse `repository_path`) ile doğrulanmış bir repoya bağlanır;
+`implementation`/`repair` işi binding olmadan oluşturulamaz. `agent_teams_deliver` `task`, `phase`
+veya `team` kapsamında çalışır; yalnız hedefin bağımlılık kapanışı, kapsamı ve zorunlu denetimleri
+değerlendirilir. `agent_teams_preflight` repoyu, worktree yazılabilirliğini, remote erişimini,
+GitHub yetkisini ve model rotalarını doğrular. `agent_teams_recover` takımı arşivlemeden binding,
+worktree, oturum ve teslimat durumunu onarır. Kısmi push/PR adımları kalıcı kaydedilir ve aynı
+hedefle güvenli biçimde sürdürülür. Ayrıntılar: [independent-delivery.md](independent-delivery.md).

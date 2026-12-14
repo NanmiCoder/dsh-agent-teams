@@ -87,6 +87,8 @@ Works out of the box. Override defaults under `agent-teams` in your profile's `c
 
 For `toolPolicies`, `fallback`, `executionPrompt`, named multi-role `profiles`, and quality gates, see [docs/usage.md](https://github.com/NanmiCoder/dsh-agent-teams/blob/main/docs/usage.md).
 
+Repository binding (`base_ref`/`repository_path`), task/phase/team-scoped delivery, preflight, recovery and resumable delivery are described in [docs/independent-delivery.md](https://github.com/NanmiCoder/dsh-agent-teams/blob/main/docs/independent-delivery.md).
+
 ## Limits
 
 - One captain leads one active team at a time.

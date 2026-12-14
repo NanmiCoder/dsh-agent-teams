@@ -1356,11 +1356,24 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
               members: [],
               tasks: [],
               taskSeq: 0,
+              ...args.requires_repository === true || args.repository_path !== undefined ? { requiresRepository: true } : {},
               ...repository === undefined ? {} : { repository },
               ...config.budget === undefined ? {} : { budget: config.budget },
               ...staged
                 ? { phase: 'staged' as const, planReviewState: 'awaiting_review' as const }
                 : { runtimeControl: initialRunningRuntimeControl(now) },
+            }
+            if (state.repository !== undefined || state.requiresRepository === true) {
+              const preflight = await runTeamPreflight(ctx, state, {
+                workspace,
+                remote: 'origin',
+                createPr: false,
+                checkRemote: false,
+                checkModels: true,
+              })
+              if (!preflight.ok) {
+                throw new Error(`team preflight failed: ${preflight.blockers.join('; ')}`)
+              }
             }
             await createTeamDir(stateRoot, state)
             registerTeamSessions(state)
@@ -1380,6 +1393,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             description: args.description,
             staged,
             repository: await repositoryBaseFor(workspace, args.base_ref),
+            requiresRepository: args.requires_repository === true || args.repository_path !== undefined,
           })
         })
       })
@@ -3092,6 +3106,18 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         dryRun: args.dry_run === true,
         preflight: args.preflight !== false,
         priorRecords,
+        auditFor: async (task: TeamTask) => {
+          // Persisting a delivery step changes team.json. The audit service
+          // rejects a result whose source record moved under it, so read the
+          // current record first instead of auditing the stale tool snapshot.
+          const currentTeam = await readTeam(stateRoot, fresh.id) ?? fresh
+          const root = resolveAuditRoot(workspace, currentTeam, task)
+          const scopedAudit = await auditor.audit(root, currentTeam, stateRoot)
+          return {
+            ...scopedAudit,
+            ...telemetry.budgetBlockers.length === 0 ? {} : { budgetBlockers: telemetry.budgetBlockers },
+          }
+        },
         onDeliveryRecord: async (record: DeliveryRecord) => {
           await withTeamLock(teamLockKey(stateRoot, fresh.id), async () => {
             const current = await requireFreshCaptainTeam(ctx, stateRoot, fresh.id, captain.id)
@@ -3583,6 +3609,7 @@ async function initializeProfileTeam(input: {
   description?: string
   staged: boolean
   repository?: TeamState['repository']
+  requiresRepository?: boolean
 }): Promise<{ committed: true; state: TeamState }> {
   // Tool gateways can materialize omitted optional strings as blanks (#234).
   // Normalize only the tool-supplied roster; owner profile validation remains
@@ -3630,6 +3657,7 @@ async function initializeProfileTeam(input: {
     ...profile.reviewPolicy === undefined ? {} : { reviewPolicy: profile.reviewPolicy },
     captainSessionId: input.captain.id,
     createdAt: now,
+    ...input.requiresRepository === true ? { requiresRepository: true } : {},
     ...input.repository === undefined ? {} : { repository: input.repository },
     ...input.config.budget === undefined ? {} : { budget: input.config.budget },
     ...input.staged
@@ -3671,6 +3699,16 @@ async function initializeProfileTeam(input: {
   // Roster creation is durable planning only. The scheduler starts each
   // member with its first actual task once its dependencies are satisfied.
   if (input.inlinePlan !== undefined) delete draft.profile
+  if (draft.repository !== undefined || draft.requiresRepository === true) {
+    const preflight = await runTeamPreflight(input.ctx, draft, {
+      workspace: input.captain.session.header.cwd ?? process.cwd(),
+      remote: 'origin',
+      createPr: false,
+      checkRemote: false,
+      checkModels: false,
+    })
+    if (!preflight.ok) throw new Error(`team preflight failed: ${preflight.blockers.join('; ')}`)
+  }
   await createTeamDir(input.stateRoot, draft)
   registerTeamSessions(draft)
   return { committed: true, state: draft }

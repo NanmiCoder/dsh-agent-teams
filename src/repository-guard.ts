@@ -112,28 +112,44 @@ export async function prepareTaskWorktree(
   if (base === undefined) {
     throw new Error(`task ${task.id} needs isolated repository work: recreate the team with base_ref so DSH can verify the base SHA`)
   }
+  let preferredRoot: string | undefined
+  let preferredBranch: string | undefined
+  let preferredHead: string | undefined
+  let preferredCommitCount: number | undefined
+  let preferredChanged: string[] | undefined
+  let preferredAuditedAt: number | undefined
   if (task.repository !== undefined) {
     const existing = task.repository
     if (existing.baseSha !== base.baseSha || existing.root !== base.root) {
       throw new Error(`task ${task.id} worktree base differs from the team's verified base`)
     }
-    const actualRoot = await realpath(await git(existing.worktreeRoot, ['rev-parse', '--show-toplevel']))
-    if (actualRoot !== await realpath(existing.worktreeRoot)) throw new Error(`task ${task.id} worktree root is not canonical`)
-    await git(existing.worktreeRoot, ['merge-base', '--is-ancestor', base.baseSha, 'HEAD'])
-    return existing
+    let exists = false
+    try {
+      const info = await stat(existing.worktreeRoot)
+      exists = info.isDirectory()
+    } catch {
+      exists = false
+    }
+    if (exists) {
+      const actualRoot = await realpath(await git(existing.worktreeRoot, ['rev-parse', '--show-toplevel']))
+      if (actualRoot !== await realpath(existing.worktreeRoot)) throw new Error(`task ${task.id} worktree root is not canonical`)
+      await git(existing.worktreeRoot, ['merge-base', '--is-ancestor', base.baseSha, 'HEAD'])
+      return existing
+    }
+    // The bound directory disappeared: clear the stale binding and reattach at the same path.
+    preferredRoot = existing.worktreeRoot
+    preferredBranch = existing.branch
+    preferredHead = existing.headSha
+    preferredCommitCount = existing.commitCount
+    preferredChanged = existing.actualChangedPaths
+    preferredAuditedAt = existing.auditedAt
+    task.repository = undefined
   }
 
-  const worktreeRoot = worktreeRootFor(team, task, root)
-  const branch = `agent-teams/${safeName(team.id)}/${safeName(task.id)}`
+  const worktreeRoot = preferredRoot ?? worktreeRootFor(team, task, root)
+  const branch = preferredBranch ?? `agent-teams/${safeName(team.id)}/${safeName(task.id)}`
   const worktreePath = join(worktreeRoot, base.workspaceRelative)
-  try {
-    const info = await stat(worktreeRoot)
-    if (!info.isDirectory()) throw new Error(`task ${task.id} worktree path is not a directory`)
-    throw new Error(`task ${task.id} worktree path already exists without a durable binding; refusing to adopt or delete it`)
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
-  await mkdir(dirname(worktreeRoot), { recursive: true })
+  await git(base.root, ['worktree', 'prune']).catch(() => '')
   let branchExists = true
   try {
     await git(base.root, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
@@ -143,12 +159,28 @@ export async function prepareTaskWorktree(
   if (branchExists) {
     await git(base.root, ['merge-base', '--is-ancestor', base.baseSha, branch])
     await git(base.root, ['worktree', 'add', worktreeRoot, branch])
+    // Reattaching an existing branch keeps its commits; the verified base must
+    // be an ancestor of its HEAD.
+    await git(worktreeRoot, ['merge-base', '--is-ancestor', base.baseSha, 'HEAD'])
   } else {
     await git(base.root, ['worktree', 'add', '-b', branch, worktreeRoot, base.baseSha])
+    const newHeadSha = await git(worktreeRoot, ['rev-parse', 'HEAD'])
+    if (newHeadSha !== base.baseSha) {
+      throw new Error(`task ${task.id} new worktree HEAD ${newHeadSha} is not verified base ${base.baseSha}`)
+    }
   }
-  const headSha = await git(worktreeRoot, ['rev-parse', 'HEAD'])
-  if (headSha !== base.baseSha) {
-    throw new Error(`task ${task.id} new worktree HEAD ${headSha} is not verified base ${base.baseSha}`)
+  const currentHead = await git(worktreeRoot, ['rev-parse', 'HEAD'])
+  if (preferredHead !== undefined && currentHead === preferredHead) {
+    return {
+      ...base,
+      worktreeRoot,
+      worktreePath,
+      branch,
+      headSha: preferredHead,
+      ...preferredCommitCount === undefined ? {} : { commitCount: preferredCommitCount },
+      ...preferredChanged === undefined ? {} : { actualChangedPaths: preferredChanged },
+      ...preferredAuditedAt === undefined ? {} : { auditedAt: preferredAuditedAt },
+    }
   }
   return { ...base, worktreeRoot, worktreePath, branch }
 }
@@ -366,6 +398,7 @@ export interface DeliverTeamWorktreeOptions {
   phase?: string
   taskIds?: string[]
   preflight?: boolean
+  auditFor?: (task: TeamTask) => Promise<DeliveryAudit>
   onDeliveryRecord?: (record: DeliveryRecord) => Promise<void>
   priorRecords?: readonly DeliveryRecord[]
 }
@@ -584,6 +617,14 @@ export async function deliverTeamWorktree(
     await persistRecord('ready')
 
     // ── 2. Evaluate scoped gates ------------------------------------------
+    let targetAudit: DeliveryAudit = audit
+    if (options.auditFor !== undefined) {
+      try {
+        targetAudit = await options.auditFor(targetTask)
+      } catch (error: unknown) {
+        warnings.push(`audit for ${targetTask.id} unavailable: ${errorMessage(error)}`)
+      }
+    }
     const view = {
       ...team,
       tasks: team.tasks.filter((task) => targetClosureIds.includes(task.id)),
@@ -595,14 +636,15 @@ export async function deliverTeamWorktree(
       const task = team.tasks.find((t) => t.id === id)
       if (task === undefined) continue
       for (const p of task.changedPaths ?? []) closurePaths.add(p)
+      for (const artifact of task.reviewedArtifacts ?? []) closurePaths.add(artifact.path)
       if (task.repository?.actualChangedPaths !== undefined) {
         for (const p of task.repository.actualChangedPaths) closurePaths.add(p)
       }
     }
     const scoped: DeliveryAudit = {
-      ...audit,
-      artifacts: audit.artifacts?.filter((a) => closurePaths.has(a.path)),
-      expandedScope: audit.expandedScope?.filter((e) => closurePaths.has(e.path)),
+      ...targetAudit,
+      artifacts: targetAudit.artifacts?.filter((a) => closurePaths.has(a.path)),
+      expandedScope: targetAudit.expandedScope?.filter((e) => closurePaths.has(e.path)),
     }
     const gate = canDeclareDelivery(view, scoped)
     targetBlockers.push(...gate.blockers)
@@ -727,6 +769,7 @@ export async function deliverTeamWorktree(
           // Push succeeded; mark as partial so a retry only does PR.
           await persistRecord('partial')
           targets.push({ taskId: targetTask.id, branch, headSha, baseSha, commitCount, changedPaths, status: 'blocked', pushed: true, prUrl: undefined, blockers: targetBlockers })
+          anyDelivered = true
           anyFailed = true
           continue
         }
@@ -778,7 +821,7 @@ export async function deliverTeamWorktree(
     finalStatus = 'blocked'
   }
 
-  const ok = finalStatus === 'delivered' || finalStatus === 'partial'
+  const ok = finalStatus !== 'blocked'
   const first = targets[0]
   const entry: DeliverTeamWorktreeResult = {
     ok,

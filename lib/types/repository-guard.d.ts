@@ -79,6 +79,7 @@ export interface DeliverTeamWorktreeOptions {
     phase?: string;
     taskIds?: string[];
     preflight?: boolean;
+    auditFor?: (task: TeamTask) => Promise<DeliveryAudit>;
     onDeliveryRecord?: (record: DeliveryRecord) => Promise<void>;
     priorRecords?: readonly DeliveryRecord[];
 }

@@ -10,6 +10,7 @@ import type { AgentTeamsTranslate } from './locales.ts'
 import { subscribeActivityRefresh } from './activity-monitor.ts'
 import { TeamSection } from './ActivityPanel.tsx'
 import { TeamList, WorkspaceFilter, consoleWorkspaceLabel } from './TeamList.tsx'
+import { AutoAssignSettingsSection, type ConfigFormLike } from './ModelAutoAssignSettings.tsx'
 import { IconPanelLeftOutline16, IconWarningOutline16 } from './icons.tsx'
 import { LEAD_ART } from './artwork.ts'
 import { startConsolePolling } from './team-console-state.ts'
@@ -26,6 +27,8 @@ export interface TeamConsoleInjected {
   readonly modelDirectories?: ModelDirectoryResolver
   readonly remote?: unknown
   readonly navigation: ConsoleReturnTargetStore
+  /** Current model-auto-assignment config form; opens the settings dialog. */
+  readonly settingsForm?: () => ConfigFormLike | undefined
 }
 
 export type TeamConsoleProps = PropsRuntime<'main'> & PropsLocale<'agentTeams'> & TeamConsoleInjected
@@ -59,10 +62,11 @@ function ConsoleLoading({ t }: { readonly t: AgentTeamsTranslate }) {
  * while the main key is selected and the document is visible, and every
  * controller is stopped on cleanup, panel switch, or unmount.
  */
-export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirectories, remote, navigation, usePanelInfo, t }: TeamConsoleProps) {
+export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirectories, remote, navigation, settingsForm, usePanelInfo, t }: TeamConsoleProps) {
   const active = usePanelInfo((info) => info.activePanelId === CONSOLE_PANEL_ID)
   const snapshot = useSyncExternalStore(state.subscribe, state.getSnapshot, state.getSnapshot)
   const [retry, setRetry] = useState(0)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const controllerRef = useRef<ConsolePollingController | null>(null)
   const [pageVisible, setPageVisible] = useState(() => (
     typeof document === 'undefined' || document.visibilityState !== 'hidden'
@@ -128,10 +132,16 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
             <p>{t('console.subtitle')}</p>
           </div>
         </div>
-        <span className={css.connection} data-status={snapshot.status}>
-          <i aria-hidden />
-          {statusLabel}
-        </span>
+        <div className={css.headActions}>
+          <button type="button" className={css.settingsButton} data-console-settings
+            title={t('console.settingsHint')} onClick={() => setSettingsOpen(true)}>
+            {t('console.settings')}
+          </button>
+          <span className={css.connection} data-status={snapshot.status}>
+            <i aria-hidden />
+            {statusLabel}
+          </span>
+        </div>
       </header>
 
       {snapshot.status === 'error' && (
@@ -227,6 +237,27 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
           })()}
         </main>
       </div>
+
+      {settingsOpen ? (
+        <div className={css.settingsBackdrop} role="presentation" onClick={() => setSettingsOpen(false)}>
+          <div className={css.settingsPanel} role="dialog" aria-modal="true" aria-label={t('console.settings')}
+            onClick={(event) => event.stopPropagation()}>
+            <div className={css.settingsPanelHead}>
+              <span>{t('console.settings')}</span>
+              <button type="button" className={css.settingsClose} aria-label={t('console.settingsClose')}
+                onClick={() => setSettingsOpen(false)}>×</button>
+            </div>
+            <div className={css.settingsPanelBody}>
+              {(() => {
+                const form = settingsForm?.()
+                return form === undefined
+                  ? <p className={css.settingsUnavailable}>{t('settings.autoAssign.unavailable')}</p>
+                  : <AutoAssignSettingsSection t={t} form={form} />
+              })()}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

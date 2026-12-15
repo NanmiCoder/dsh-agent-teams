@@ -39,13 +39,18 @@ import type { ArtifactDigest, ArtifactScopeGap, ArtifactSnapshot } from './types
  */
 const SKIPPED_SEGMENTS = new Set(['.git', '.dsh', '.agent-teams', 'node_modules'])
 
+function artifactLimit(value: string | undefined): number {
+  const limit = Number(value)
+  return value !== undefined && /^[1-9]\d*$/u.test(value) && limit <= 10_000 ? limit : 200
+}
+
 /**
  * Upper bound on files expanded from one scope. Verdicts are about a revision
  * and an unbounded walk of a large tree would make every gate close slow, so
  * the walk stops here — and says so with a gap, because a silently truncated
  * list would let a change outside the list pass as "unchanged".
  */
-export const MAX_EXPANDED_ARTIFACTS = 200
+export const MAX_EXPANDED_ARTIFACTS = artifactLimit(process.env.DSH_AGENT_TEAMS_MAX_ARTIFACTS)
 
 /** Result of reading a declared scope: what was read, and what could not be. */
 export interface ArtifactScopeRead {
@@ -219,9 +224,8 @@ function walkDirectory(input: {
   workspaceRoot: string | undefined
   pattern: string
   prefix: string
-  push: (path: string) => void
+  push: (path: string) => boolean
   gap: (reason: string) => void
-  full: () => boolean
   observe: (prefix: string, signature: string) => void
 }): void {
   // The prefix itself must be inside the workspace before it is enumerated:
@@ -281,11 +285,10 @@ function walkDirectory(input: {
         queue.push(entry.path)
         continue
       }
-      if (input.full()) {
+      if (!input.push(entry.path)) {
         input.gap(`${input.pattern}: stopped at the ${MAX_EXPANDED_ARTIFACTS}-file cap, so its contents are only partially recorded`)
         return
       }
-      input.push(entry.path)
     }
   }
 }
@@ -303,13 +306,24 @@ function readScope(
 ): ArtifactScopeRead {
   const workspaceRoot = workspaceRootOf(workspace)
   const gaps: ArtifactScopeGap[] = []
-  const concrete: string[] = []
-  const seen = new Set<string>()
-  const full = (): boolean => concrete.length >= MAX_EXPANDED_ARTIFACTS
-  const push = (path: string): void => {
-    if (seen.has(path)) return
-    seen.add(path)
-    concrete.push(path)
+  const concrete = new Set<string>()
+  // A duplicate never consumes a slot, even after the last slot was filled.
+  const push = (path: string): boolean => {
+    if (concrete.has(path)) return true
+    if (concrete.size >= MAX_EXPANDED_ARTIFACTS) return false
+    concrete.add(path)
+    return true
+  }
+  const isNamedDirectory = (path: string): boolean => {
+    // Reuse the cached inspection below the cap. At capacity, classify a
+    // possible directory without hashing an additional file.
+    if (concrete.size < MAX_EXPANDED_ARTIFACTS) return inspect(path).kind === 'directory'
+    const absolute = join(workspace, path)
+    try {
+      return workspaceRoot !== undefined && resolvesInside(workspaceRoot, absolute) === true && statSync(absolute).isDirectory()
+    } catch {
+      return false
+    }
   }
   const gap = (pattern: string, reason: string): void => {
     if (gaps.some((item) => item.pattern === pattern && item.reason === reason)) return
@@ -332,12 +346,12 @@ function readScope(
         gap(trimmed, 'empty path is not a file; use "." for the whole workspace')
         continue
       }
-      if (full()) {
-        gap(trimmed, `stopped at the ${MAX_EXPANDED_ARTIFACTS}-path cap, so the scope is only partially recorded`)
+      if (concrete.has(normalized)) continue
+      // A bare directory and its trailing-slash spelling use the same budget.
+      if (!isNamedDirectory(normalized)) {
+        if (!push(normalized)) gap(trimmed, `stopped at the ${MAX_EXPANDED_ARTIFACTS}-path cap, so the scope is only partially recorded`)
         continue
       }
-      push(normalized)
-      continue
     }
     // Only an explicitly root-anchored pattern means the workspace root.
     const rootAnchored = posix === '.' || posix === './' || posix.startsWith('./')
@@ -345,26 +359,17 @@ function readScope(
       gap(trimmed, 'unresolved directory pattern; use "./" explicitly for the workspace root')
       continue
     }
-    if (full()) {
-      gap(trimmed, `stopped at the ${MAX_EXPANDED_ARTIFACTS}-path cap, so its contents are only partially recorded`)
-      continue
-    }
-    walkDirectory({ workspace, workspaceRoot, pattern: trimmed, prefix: normalized, push, gap: (reason) => gap(trimmed, reason), full, observe })
+    walkDirectory({ workspace, workspaceRoot, pattern: trimmed, prefix: normalized, push, gap: (reason) => gap(trimmed, reason), observe })
   }
   const artifacts: ArtifactDigest[] = []
-  // Index-based: expanding an explicitly named directory appends its files to
-  // `concrete`, and those must be digested in the same pass.
-  for (let index = 0; index < concrete.length; index += 1) {
-    const normalized = concrete[index] as string
+  for (const normalized of concrete) {
     const outcome = inspect(normalized)
     if (outcome.kind === 'file') {
       artifacts.push(outcome.digest)
       continue
     }
     if (outcome.kind === 'directory') {
-      // An explicitly named directory is expanded instead of being reported as
-      // unreadable: `src/lib` and `src/lib/` must behave the same.
-      walkDirectory({ workspace, workspaceRoot, pattern: normalized, prefix: normalized, push, gap: (reason) => gap(normalized, reason), full, observe })
+      gap(normalized, 'file became a directory during enumeration; retry a stable revision')
       continue
     }
     if (outcome.kind === 'absent') {

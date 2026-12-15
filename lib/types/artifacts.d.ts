@@ -31,7 +31,7 @@ import type { ArtifactDigest, ArtifactScopeGap, ArtifactSnapshot } from './types
  * the walk stops here — and says so with a gap, because a silently truncated
  * list would let a change outside the list pass as "unchanged".
  */
-export declare const MAX_EXPANDED_ARTIFACTS = 200;
+export declare const MAX_EXPANDED_ARTIFACTS: number;
 /** Result of reading a declared scope: what was read, and what could not be. */
 export interface ArtifactScopeRead {
     artifacts: ArtifactDigest[];

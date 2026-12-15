@@ -1388,8 +1388,15 @@ function verdictDrift(team: TeamState, item: TeamTask, audit: DeliveryAudit): Ar
   // A file that appeared under a bound directory scope after the verdict was
   // never reviewed: a broad scope must not quietly absorb new work.
   const recordedPaths = new Set((recorded ?? []).map((artifact) => artifact.path))
-  for (const pattern of item.reviewedScope ?? []) {
-    if (!isDirectoryPattern(pattern)) continue
+  for (const declared of item.reviewedScope ?? []) {
+    let pattern = declared
+    if (!isDirectoryPattern(pattern)) {
+      // A bare path can also have expanded as a directory. Its recorded
+      // descendants prove that the newly visible tail needs review too.
+      const prefix = normalizeWorkspacePath(pattern)
+      if (!prefix || recordedPaths.has(prefix) || !recorded?.some(a => a.path.startsWith(`${prefix}/`))) continue
+      pattern = `${prefix}/`
+    }
     for (const entry of audit.expandedScope ?? []) {
       if (entry.present !== true || recordedPaths.has(entry.path)) continue
       if (!pathMatchesScope(entry.path, pattern)) continue

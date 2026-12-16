@@ -291,7 +291,7 @@ async function requireFreshCaptainTeam(
 ): Promise<TeamState> {
   const fresh = await requireFreshTeam(stateRoot, teamId)
   if (!(await sessionLeadsTeamAsync(ctx, fresh, captainId))) {
-    throw new Error(`only the captain of team "${fresh.name}" (session ${fresh.captainSessionId}) or one of its fork descendants may perform this operation`)
+    throw new Error(`only the captain of team "${fresh.name}" (session ${fresh.captainSessionId}), a top-level fork descendant, or a continuing DS Bot part may perform this operation`)
   }
   return fresh
 }

@@ -431,13 +431,23 @@ function legacyOwnSessionEvents(session: Session): readonly SessionEvent[] {
 /**
  * Search child-owned history in bounded reads on hosts with ranged snapshots.
  * Stop at the first match in the requested direction without copying the full log.
+ * `maxEvents` additionally bounds how many child-owned events are inspected from
+ * the requested end, so a presence check can probe only the durable head or tail
+ * of a long transcript.
  */
 export function findOwnSessionEvent(
   session: Session,
   matches: (event: SessionEvent) => boolean,
-  options: { order?: 'oldest' | 'newest'; fromSeq?: number } = {},
+  options: { order?: 'oldest' | 'newest'; fromSeq?: number; maxEvents?: number } = {},
 ): SessionEvent | undefined {
-  const { order = 'oldest', fromSeq = 0 } = options
+  const { order = 'oldest', fromSeq = 0, maxEvents } = options
+  const scanLimit = maxEvents === undefined
+    ? Number.POSITIVE_INFINITY
+    : Number.isFinite(maxEvents)
+      ? Math.max(0, Math.trunc(maxEvents))
+      : maxEvents > 0
+        ? Number.POSITIVE_INFINITY
+        : 0
   const start = Math.max(session.inheritedEventCount, fromSeq)
   const end = session.seq
   const search = (events: readonly SessionEvent[]) => {
@@ -448,16 +458,29 @@ export function findOwnSessionEvent(
     }
   }
   if (typeof session.snapshotEvents !== 'function' || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
-    return search(legacyOwnSessionEvents(session))
+    const own = legacyOwnSessionEvents(session)
+    if (scanLimit === Number.POSITIVE_INFINITY) return search(own)
+    const window = order === 'oldest'
+      ? own.slice(0, scanLimit)
+      : own.slice(Math.max(0, own.length - scanLimit))
+    return search(window)
   }
   const batchSize = 256
   let cursor: number = order === 'oldest' ? start : end
-  while (order === 'oldest' ? cursor < end : cursor > start) {
-    const from = order === 'oldest' ? cursor : Math.max(start, cursor - batchSize)
-    const to = order === 'oldest' ? Math.min(end, cursor + batchSize) : cursor
-    const event = search(session.snapshotEvents(from as SessionLogOffset, to as SessionLogOffset))
+  let remaining = scanLimit
+  while (remaining > 0 && (order === 'oldest' ? cursor < end : cursor > start)) {
+    const from = order === 'oldest'
+      ? cursor
+      : Math.max(start, cursor - batchSize, cursor - remaining)
+    const to = order === 'oldest'
+      ? Math.min(end, cursor + batchSize, cursor + remaining)
+      : cursor
+    const events = session.snapshotEvents(from as SessionLogOffset, to as SessionLogOffset)
+    const event = search(events)
     if (event !== undefined) return event
-    cursor = order === 'oldest' ? to : from
+    if (events.length === 0) break
+    cursor = order === 'oldest' ? cursor + events.length : cursor - events.length
+    remaining -= events.length
   }
 }
 

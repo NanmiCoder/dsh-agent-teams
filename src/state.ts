@@ -201,6 +201,11 @@ export function effectiveRuntimeControl(
         ownerRestarted: true,
       }
     }
+    // A settled completed team is deliberately left running so a follow-up can
+    // still reach its members. Its old owner is nevertheless stale: surface
+    // that fact so an explicit resume can reclaim the runtime before new work
+    // makes the team schedulable again.
+    return { ...existing, ownerRestarted: true }
   }
   return existing
 }

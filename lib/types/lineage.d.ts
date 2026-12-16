@@ -4,31 +4,43 @@
  * Forking is a first-class DSH operation: the fork receives a new session id
  * and records the source session as `header.parentSession`. Team identity must
  * therefore be resolved along that chain, or a captain that continues in its
- * own fork stops matching the team it leads (#176). Membership keeps its exact
- * id match: a member is a subagent child of its captain, so its parent chain
- * also contains the captain and must never be read as lead identity. Only a
- * top-level conversation may inherit lead identity from an ancestor.
+ * own fork stops matching the team it leads (#176).
+ *
+ * A DS Bot part switch is a second durable continuation. DS Bot opens the new
+ * part as a fresh root session (no `header.parentSession`) and delivers the
+ * handoff package as a user message whose host-generated source carries
+ * `handoff: true` and `handoffFrom: <previous session id>`. That marker is the
+ * new part's only durable link to the session it continues, so a top-level part
+ * inherits lead identity along the same chain (#397). In both cases the team's
+ * durable `captainSessionId` remains the sole ownership anchor; no session
+ * adopts or rewrites it.
+ *
+ * Membership keeps its exact id match: a member is a subagent child of its
+ * captain, so its parent chain also contains the captain and must never be read
+ * as lead identity. Only a top-level conversation may inherit lead identity
+ * from an ancestor, and only a top-level continuation may follow a handoff edge.
  *
  * Authorization paths resolve the chain durably: a hop is read from the live
  * session when that session is resident and from the persistence service's
- * stored header otherwise, so a fork still resolves its team while an
- * intermediate session (or the original captain) is not loaded. The
- * synchronous prompt-assembly path uses the calling session's own durable
- * header plus resolvable live hops; failing to resolve there only leaves the
- * default captain-side prompt in place — every tool re-authorizes
- * asynchronously.
+ * stored header otherwise (and, for a DS Bot part, a bounded read of the
+ * handoff marker at the head of the stored session's own log), so a fork or
+ * continued part still resolves its team while an intermediate session (or the
+ * original captain) is not loaded. The synchronous prompt-assembly path uses
+ * the calling session's own header and bounded handoff probe plus resolvable
+ * live hops; failing to resolve there only leaves the default captain-side
+ * prompt in place — every tool re-authorizes asynchronously.
  * @module dsh-agent-teams/lineage
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { Session } from '@deepseek-ai/dsh-session';
-/** Maximum fork-chain depth resolved for one identity (cycle- and length-bounded). */
+/** Maximum lineage depth resolved for one identity (cycle- and length-bounded). */
 export declare const LINEAGE_MAX_DEPTH = 32;
 /** One calling session's durable identity as the team lookups need it. */
 export interface LeadIdentity {
     /** The calling session id. */
     readonly sessionId: string;
-    /** Ancestor session ids reachable through `header.parentSession`, nearest first. */
+    /** Ancestor session ids reachable through `header.parentSession` or a DS Bot part handoff, nearest first. */
     readonly ancestry: readonly string[];
     /** Whether this session may inherit lead identity from an ancestor at all. */
     readonly inheritsLead: boolean;
@@ -38,17 +50,31 @@ export declare function liveSession(ctx: Context, id: string): Session | undefin
 /** Whether one session is a top-level conversation rather than a subagent child. */
 export declare function isTopLevelSession(session: Session): boolean;
 /**
+ * Whether a live session is itself a DS Bot part opened directly from a
+ * handoff message. A recorded `parentSession` (an ordinary session fork) or a
+ * subagent origin never qualifies, even if a handoff marker is present later
+ * in its log. This is the narrow capability used when the archived previous
+ * part can no longer be attached as the team's member-operation parent.
+ * @param session - the calling session.
+ * @returns true only for a top-level root whose durable head is a handoff.
+ */
+export declare function sessionContinuesPart(session: Session): boolean;
+/**
  * Durable ancestry of one session, nearest first. The calling session's own
- * header supplies the first hop; later hops come from resident sessions or
- * stored headers, so a fork resolves through sessions that are not loaded.
+ * header and bounded handoff probe supply the first hop; later hops come from
+ * resident sessions or stored headers and part logs, so a fork or continued
+ * part resolves through sessions that are not loaded.
  * @param ctx - the plugin context (injects `agents`).
  * @param session - the calling session.
  * @returns ancestor session ids, bounded by {@link LINEAGE_MAX_DEPTH}.
  */
 export declare function resolveAncestry(ctx: Context, session: Session): Promise<readonly string[]>;
 /**
- * Ancestry resolvable without awaiting: the calling session's durable first
- * hop, then resident sessions, then whatever the async resolver cached.
+ * Ancestry resolvable without awaiting: the calling session's durable first hop
+ * (including its own head handoff probe), then resident sessions, then whatever
+ * the async resolver cached. A non-empty cached chain is immutable; an empty
+ * cached result is re-probed because a fresh part may be resolved before its
+ * handoff message is committed.
  */
 export declare function sessionAncestry(ctx: Context, session: Session): readonly string[];
 /** Resolve one session's lead identity synchronously (prompt-assembly path). */
@@ -85,8 +111,8 @@ export declare function sessionLeadsTeamAsync(ctx: Context, team: LeadScopedTeam
  */
 export declare function nearestLiveLead(ctx: Context, team: LeadScopedTeam, live?: readonly Agent[]): Agent | undefined;
 /**
- * Diagnostic note for a caller that matched no team but is a fork, so an
- * operator can distinguish "no team exists" from "a team exists that this
- * session does not lead".
+ * Diagnostic note for a caller that matched no team but is a fork or a DS Bot
+ * part continuation, so an operator can distinguish "no team exists" from "a
+ * team exists that this session does not lead".
  */
 export declare function forkLineageNote(session: Session): string;

@@ -522,6 +522,8 @@ export interface ResumeTeamResult {
   readonly epoch: number
   readonly eligibleCount: number
   readonly resumedMembers: readonly string[]
+  /** True when this resume replaced a previous host process's runtime owner. */
+  readonly ownerReclaimed: boolean
   readonly memberErrors?: Readonly<Record<string, string>>
 }
 
@@ -565,14 +567,21 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
     if (fresh === undefined) throw new RuntimeControlError(404, `team "${teamId}" not found`)
     if (fresh.phase === 'staged') throw new RuntimeControlError(409, 'staged teams must be approved rather than resumed')
     const current = effectiveRuntimeControl(fresh)
+    const ownerReclaimed = current.ownerId !== '' && current.ownerId !== PROCESS_RUNTIME_OWNER_ID
     // Idempotent replay of an already-completed resume request.
-    if (fresh.halted !== true && current.status === 'running' && current.resume?.requestId === requestId) {
+    if (
+      fresh.halted !== true
+      && current.ownerRestarted !== true
+      && current.status === 'running'
+      && current.resume?.requestId === requestId
+    ) {
       return {
         kind: 'already_running' as const,
         revision: current.revision,
         epoch: current.epoch,
         eligibleCount: current.resume.eligibleMemberNames.length,
         resumedMembers: [...current.resume.startedMemberNames],
+        ownerReclaimed: false,
       }
     }
     assertExpectedRevision(fresh, expectedRevision)
@@ -612,16 +621,22 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
         epoch: nextEpoch,
         eligibleMemberNames: eligible,
         reason: effectiveReason,
+        ownerReclaimed,
       }
     }
 
-    if (current.status === 'running') {
+    // A settled completed team may still be marked running while retaining a
+    // previous process's owner. An explicit resume must be able to reclaim that
+    // stale owner instead of reporting already_running forever; normal replay
+    // for a current owner remains an idempotent no-op.
+    if (current.status === 'running' && current.ownerRestarted !== true) {
       return {
         kind: 'already_running' as const,
         revision: current.revision,
         epoch: current.epoch,
         eligibleCount: computeResumeEligibleMembers(fresh).length,
         resumedMembers: [] as string[],
+        ownerReclaimed: false,
       }
     }
     if (current.status === 'pausing' || current.status === 'resuming') {
@@ -666,6 +681,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
       eligibleMemberNames,
       carried: new Set(carried),
       openTasks: openMemberTasks(fresh),
+      ownerReclaimed,
     }
   })
 
@@ -678,6 +694,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
       epoch: prepared.epoch,
       eligibleCount: prepared.eligibleCount,
       resumedMembers: prepared.resumedMembers,
+      ownerReclaimed: prepared.ownerReclaimed,
     }
   }
 
@@ -704,6 +721,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
       epoch: prepared.epoch,
       eligibleCount: prepared.eligibleMemberNames.length,
       resumedMembers: [],
+      ownerReclaimed: prepared.ownerReclaimed,
     }
   }
 
@@ -736,6 +754,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
       epoch: prepared.epoch,
       eligibleCount: prepared.eligibleMemberNames.length,
       resumedMembers: [...prepared.carried],
+      ownerReclaimed: prepared.ownerReclaimed,
       memberErrors: { captain: errorMessage },
     }
   }
@@ -857,6 +876,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
     epoch: prepared.epoch,
     eligibleCount: prepared.eligibleMemberNames.length,
     resumedMembers: [...resumedMembers],
+    ownerReclaimed: prepared.ownerReclaimed,
     ...hasErrors ? { memberErrors } : {},
   }
 }

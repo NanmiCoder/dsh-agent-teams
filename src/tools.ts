@@ -3368,7 +3368,7 @@ function renderStatus(value: JsonValue): string {
     mailbox_warning_count: number
     halted?: boolean
     paused?: boolean
-    runtime_control?: { status: string; owner_restarted?: boolean; paused_at?: number; error?: string }
+    runtime_control?: { status: string; revision: number; epoch: number; owner_restarted?: boolean; paused_at?: number; error?: string }
     escalated?: boolean
     loop_state?: string
     loop_summary?: string
@@ -3389,6 +3389,19 @@ function renderStatus(value: JsonValue): string {
       : undefined,
   ].filter((item, index, all): item is string => item !== undefined && all.indexOf(item) === index)
   const runtimeControl = team.runtime_control
+  // Hidden sessions only receive the rendered text, not the canonical tool
+  // value. Keep the state anchors explicit so recovery can be verified there.
+  const runtimeFields = [
+    `paused=${team.paused === true}`,
+    ...runtimeControl === undefined ? [] : [
+      `runtime_control.status=${runtimeControl.status}`,
+      `runtime_control.revision=${runtimeControl.revision}`,
+      `runtime_control.epoch=${runtimeControl.epoch}`,
+      `runtime_control.owner_restarted=${runtimeControl.owner_restarted === true}`,
+      ...runtimeControl.paused_at === undefined ? [] : [`runtime_control.paused_at=${runtimeControl.paused_at}`],
+      ...runtimeControl.error === undefined ? [] : [`runtime_control.error=${JSON.stringify(runtimeControl.error)}`],
+    ],
+  ]
   const runtimeDetails = [
     runtimeControl?.owner_restarted ? 'previous runtime owner; the host process restarted' : undefined,
     runtimeControl?.status === 'paused' && !runtimeControl.owner_restarted && !runtimeControl.error
@@ -3409,6 +3422,7 @@ function renderStatus(value: JsonValue): string {
     `Team "${team.team_name}"${team.description ? ` — ${team.description}` : ''}${flags.length > 0 ? ` [${flags.join(', ')}]` : ''}`,
     ...team.profile === undefined ? [] : [`Profile: ${team.profile.name}${team.profile.task_planning ? ` [${team.profile.task_planning}]` : ''}${team.profile.protocol ? ` — ${team.profile.protocol}` : ''}`],
     ...team.loop_summary ? [`Loop: ${team.loop_state ?? ''} — ${team.loop_summary}`.replace(/^Loop:  — /u, 'Loop: ')] : [],
+    `Runtime state: ${runtimeFields.join('; ')}`,
     ...team.paused || runtimeControl?.status === 'partial' || runtimeControl?.owner_restarted
       ? [`Runtime control: ${runtimeControl?.status ?? (team.paused ? 'paused' : 'partial')}${runtimeDetails.length > 0 ? ` (${runtimeDetails.join('; ')})` : ''} — ${runtimeInstruction}.`]
       : [],

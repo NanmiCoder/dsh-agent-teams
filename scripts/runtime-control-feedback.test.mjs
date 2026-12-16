@@ -180,6 +180,7 @@ test('status text reports paused, pausing, partial, and host-restart ownership',
   assert.equal(value.runtime_control.status, 'paused')
   assert.equal(value.runtime_control.owner_restarted, true)
   assert.match(text, /\[paused, owner_restarted\]/u)
+  assert.match(text, /Runtime state: paused=true; runtime_control\.status=paused; runtime_control\.revision=4; runtime_control\.epoch=2; runtime_control\.owner_restarted=true/u)
   assert.match(text, /Runtime control: paused \(previous runtime owner; the host process restarted\)/u)
   assert.match(text, /call agent_teams_resume with a reason to continue/u)
 
@@ -202,6 +203,7 @@ test('status text reports paused, pausing, partial, and host-restart ownership',
   assert.equal(value.runtime_control.paused_at, 1700000000000)
   assert.equal(value.runtime_control.owner_restarted, undefined)
   assert.match(text, /\[paused\]/u)
+  assert.match(text, /Runtime state: paused=true; runtime_control\.status=paused; runtime_control\.revision=5; runtime_control\.epoch=2; runtime_control\.owner_restarted=false; runtime_control\.paused_at=1700000000000/u)
   assert.match(text, /Runtime control: paused \(pause requested; paused at 2023-11-14T22:13:20\.000Z\)/u)
 
   // A pause still draining toward a restart marker is surfaced as "pausing".
@@ -220,6 +222,7 @@ test('status text reports paused, pausing, partial, and host-restart ownership',
   assert.equal(value.paused, true)
   assert.equal(value.runtime_control.status, 'pausing')
   assert.match(text, /\[pausing\]/u)
+  assert.match(text, /Runtime state: paused=true; runtime_control\.status=pausing; runtime_control\.revision=6; runtime_control\.epoch=3; runtime_control\.owner_restarted=false/u)
   assert.match(text, /Runtime control: pausing \(members are still draining\)/u)
   assert.match(text, /wait for the pause to finish, then call agent_teams_resume/u)
 
@@ -240,6 +243,7 @@ test('status text reports paused, pausing, partial, and host-restart ownership',
   assert.equal(value.paused, false)
   assert.equal(value.runtime_control.status, 'partial')
   assert.match(text, /\[partial\]/u)
+  assert.match(text, /Runtime state: paused=false; runtime_control\.status=partial; runtime_control\.revision=7; runtime_control\.epoch=3; runtime_control\.owner_restarted=false; runtime_control\.error="Resume partially failed for: alice"/u)
   assert.match(text, /Runtime control: partial \(reason: Resume partially failed for: alice\)/u)
 
   // A settled completed team from a previous host stays running for follow-ups,
@@ -260,6 +264,7 @@ test('status text reports paused, pausing, partial, and host-restart ownership',
   assert.equal(value.runtime_control.status, 'running')
   assert.equal(value.runtime_control.owner_restarted, true)
   assert.match(text, /\[owner_restarted(?:, [^\]]+)*\]/u)
+  assert.match(text, /Runtime state: paused=false; runtime_control\.status=running; runtime_control\.revision=8; runtime_control\.epoch=3; runtime_control\.owner_restarted=true/u)
   assert.match(text, /Runtime control: running \(previous runtime owner; the host process restarted\)/u)
   assert.match(text, /reclaim the runtime owner and continue/u)
 })
@@ -331,6 +336,7 @@ test('resuming a completed team reclaims a stale owner and dispatches follow-up 
   assert.equal(after.paused, false)
   assert.equal(after.runtime_control.owner_restarted, undefined)
   assert.equal(after.runtime_control.status, 'running')
+  assert.match(renderedText(status, after), /Runtime state: paused=false; runtime_control\.status=running; runtime_control\.revision=\d+; runtime_control\.epoch=\d+; runtime_control\.owner_restarted=false/u)
 
   const created = await execute('agent_teams_create_task', { subject: 'Follow-up work', assignee: 'alice' })
   assert.equal(created.assignee, 'alice')

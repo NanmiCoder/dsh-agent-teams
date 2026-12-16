@@ -20,6 +20,7 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "dsh-plugin.json",
     "lib",
     "assets/agent-teams",
     "assets/icon.png",

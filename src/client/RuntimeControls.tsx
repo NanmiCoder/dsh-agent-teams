@@ -399,9 +399,12 @@ export function RuntimeControls({
     }
   }
 
-  const canPause = team.halted !== true && (effectiveStatus === 'running' || effectiveStatus === 'partial' || effectiveStatus === 'pausing')
+  const needsOwnerReclaim = team.runtimeControl?.ownerRestarted === true
+  const canPause = team.halted !== true && !needsOwnerReclaim
+    && (effectiveStatus === 'running' || effectiveStatus === 'partial' || effectiveStatus === 'pausing')
   const canEditModels = team.halted !== true && (effectiveStatus === 'paused' || (effectiveStatus === 'partial' && !anyWorking))
-  const canResume = team.halted === true || effectiveStatus === 'paused' || effectiveStatus === 'partial' || effectiveStatus === 'resuming'
+  const canResume = team.halted === true || needsOwnerReclaim
+    || effectiveStatus === 'paused' || effectiveStatus === 'partial' || effectiveStatus === 'resuming'
   const statusKey = effectiveStatus === 'pausing'
     ? 'runtime.status.pausing'
     : effectiveStatus === 'paused'

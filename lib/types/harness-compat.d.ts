@@ -238,6 +238,17 @@ export declare function startMemberWithLenientFilter<T>(start: (filter: MemberTo
 /** Targeted recursive cancellation renamed with the unified activation manager. */
 export declare function drainMemberChildren(runtime: Context['subagents'], parent: Agent, ids: readonly SessionId[]): Promise<void>;
 /**
+ * Whether a live member activation belongs to the same subagent tree as
+ * `captain`. Returns undefined when this runtime has no audited tree manager
+ * or the member has no tracked activation, so callers stay conservative.
+ * @param runtime - the host subagent service.
+ * @param captain - the agent whose tree the caller wants to address.
+ * @param memberId - the member session to test.
+ * @returns true when the member is in the captain's tree, false when it is in
+ * another tree, and undefined when the relationship cannot be observed.
+ */
+export declare function liveMemberSharesCaptainRoot(runtime: Context['subagents'], captain: Agent, memberId: SessionId): boolean | undefined;
+/**
  * Whether `childId` is currently held by a temporary Harness 0.2.3-alpha.2+
  * cold maintenance restore (for example `ctx.subagents.selectModel()`).
  * Maintenance restores must never be clobbered with an older `team.json` route

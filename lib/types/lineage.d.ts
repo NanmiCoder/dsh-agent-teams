@@ -50,6 +50,16 @@ export declare function liveSession(ctx: Context, id: string): Session | undefin
 /** Whether one session is a top-level conversation rather than a subagent child. */
 export declare function isTopLevelSession(session: Session): boolean;
 /**
+ * Whether a live session is itself a DS Bot part opened directly from a
+ * handoff message. A recorded `parentSession` (an ordinary session fork) or a
+ * subagent origin never qualifies, even if a handoff marker is present later
+ * in its log. This is the narrow capability used when the archived previous
+ * part can no longer be attached as the team's member-operation parent.
+ * @param session - the calling session.
+ * @returns true only for a top-level root whose durable head is a handoff.
+ */
+export declare function sessionContinuesPart(session: Session): boolean;
+/**
  * Durable ancestry of one session, nearest first. The calling session's own
  * header and bounded handoff probe supply the first hop; later hops come from
  * resident sessions or stored headers and part logs, so a fork or continued

@@ -11,10 +11,17 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { writeTeam } from '../lib/state.js'
+import { registerAgentTeamsTools } from '../lib/tools.js'
+import { installMemberSelectionRuntime } from '../lib/members.js'
 import {
   leadIdentityOf,
   leadIdentityOfAsync,
   nearestLiveLead,
+  sessionContinuesPart,
   sessionLeadsTeam,
   sessionLeadsTeamAsync,
   teamLeadMatch,
@@ -116,6 +123,55 @@ function context({ live = [], stored = [] } = {}) {
       get: name => name === 'sessionPersistence' ? persisted.service : undefined,
     },
   }
+}
+
+/** Minimal tool context whose live member is rooted in a chosen captain tree. */
+function treeContext({ workspace, partSession, memberId, memberRootForPart }) {
+  const disposed = []
+  const cancels = []
+  const tools = new Map()
+  const part = {
+    id: partSession.id,
+    status: 'idle',
+    options: { provider: 'fixture', model: 'fixture' },
+    session: partSession,
+    requestHeader() { return { config: { provider: 'fixture', model: 'fixture' } } },
+  }
+  const member = { id: memberId, status: 'idle', session: session(memberId) }
+  const memberRoot = memberRootForPart(part)
+  const ctx = {
+    agents: {
+      get: id => id === part.id ? part : id === member.id ? member : undefined,
+      list: () => [part, member],
+    },
+    logger: { warn() {}, debug() {} },
+    effect(setup) {
+      const cleanup = setup()
+      if (typeof cleanup === 'function') cancels.push(cleanup)
+      return () => {}
+    },
+    on() { return () => {} },
+    get() { return undefined },
+    tools: { register: tool => tools.set(tool.name, tool) },
+    subagents: {
+      rootOf: agent => agent === part ? part : agent,
+      prompt: () => {},
+      manager: {
+        resident: new Map([[memberId, { childId: memberId, root: memberRoot, ancestors: [part.id] }]]),
+        deliverToMember: async () => 'message',
+        dispose: async activation => { disposed.push(activation.childId) },
+      },
+      registerContinuableSetup() {},
+      list: () => ['spawn'],
+      getProvider: () => ({ prepareContinuable() {}, capabilities: { persona: true, toolFilter: true } }),
+      async listChildren() { return [] },
+      async listDescendants() { return [] },
+      async drainContinuableChildren() {},
+      async followup() {},
+      interrupt() {},
+    },
+  }
+  return { ctx, tools, part, disposed, cancels }
 }
 
 test('#397: a fresh DS Bot part inherits lead through its handoff marker', async () => {
@@ -247,4 +303,202 @@ test('#397: the sync path re-probes after an early empty resolution', async () =
   assert.deepEqual(sync.ancestry, [captainId])
   assert.equal(teamLeadMatch(team(captainId), sync), true)
   assert.equal(sessionLeadsTeam(ctx, team(captainId), partId), true)
+})
+
+test('#397: only a top-level DS Bot handoff root is a continuing part', () => {
+  assert.equal(sessionContinuesPart(session('part', { events: [handoff('captain')] })), true)
+  assert.equal(sessionContinuesPart(session('plain', { events: [plainUser()] })), false)
+  // A normal fork records parentSession; its parent remains authoritative.
+  assert.equal(sessionContinuesPart(session('fork', { parentSession: 'part', events: [handoff('captain')] })), false)
+  // A subagent child never acts as the team's continuing owner.
+  assert.equal(sessionContinuesPart(session('member', { origin: 'subagent', delegationDepth: 1, events: [handoff('captain')] })), false)
+  // The bounded head probe and explicit handoff flag still apply.
+  assert.equal(sessionContinuesPart(session('late', { events: [...Array(256).fill(plainUser()), handoff('captain')] })), false)
+  assert.equal(sessionContinuesPart(session('implicit', { events: [handoff('captain', { explicit: false })] })), false)
+})
+
+test('#397: status is readable from a continuing part after the previous part is archived', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'agentteams-397-'))
+  const stateRoot = join(workspace, '.agent-teams')
+  const cancels = []
+  try {
+    await mkdir(join(stateRoot, 'part-team'), { recursive: true })
+    await writeTeam(stateRoot, {
+      id: 'part-team', name: 'Part team', description: 'Issue 397 read path',
+      captainSessionId: 'session-part-1', createdAt: 1, taskSeq: 0,
+      members: [], tasks: [], phase: 'running',
+    })
+    const partSession = session('session-part-2', { events: [handoff('session-part-1')] })
+    partSession.header.cwd = workspace
+    const part = {
+      id: partSession.id, status: 'idle',
+      options: { provider: 'fixture', model: 'fixture' },
+      session: partSession,
+      requestHeader() { return { config: { provider: 'fixture', model: 'fixture' } } },
+    }
+    const tools = new Map()
+    const ctx = {
+      // The archived previous part is deliberately absent and cannot resume.
+      agents: { get: id => id === part.id ? part : undefined, list: () => [part] },
+      logger: { warn() { throw new Error('status unexpectedly warned') }, debug() {} },
+      effect(setup) {
+        const cleanup = setup()
+        if (typeof cleanup === 'function') cancels.push(cleanup)
+        return () => {}
+      },
+      on() { return () => {} },
+      get() { return undefined },
+      tools: { register: tool => tools.set(tool.name, tool) },
+      subagents: {
+        registerContinuableSetup() {}, list: () => ['spawn'],
+        getProvider: () => ({ prepareContinuable() {}, capabilities: { persona: true, toolFilter: true } }),
+        async listChildren() { return [] }, async listDescendants() { return [] },
+        async drainContinuableChildren() {}, async followup() {}, interrupt() {},
+      },
+    }
+    registerAgentTeamsTools(ctx, {
+      stateDir: '.agent-teams', memberProvider: 'spawn', memberMaxDepth: 1, maxMembers: 8, profiles: {},
+    })
+    const status = await tools.get('agent_teams_status').execute({}, {
+      agent: part, signal: new AbortController().signal,
+    })
+    assert.equal(status.team_id, 'part-team')
+    assert.equal(status.viewer, 'captain')
+  } finally {
+    for (const cleanup of cancels) await cleanup()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+async function removeMemberFromContinuingPart(memberRootForPart) {
+  const workspace = await mkdtemp(join(tmpdir(), 'dsh-issue397-remove-'))
+  const stateRoot = join(workspace, '.agent-teams')
+  try {
+    await mkdir(join(stateRoot, 'part-team'), { recursive: true })
+    await writeTeam(stateRoot, {
+      id: 'part-team', name: 'Part team', description: 'Issue 397 member removal',
+      captainSessionId: 'session-part-1', createdAt: 1, taskSeq: 0,
+      members: [{
+        id: 'session-member', name: 'worker', role: 'engineer',
+        provider: 'fixture', model: 'fixture', joinedAt: 0, status: 'idle',
+      }],
+      tasks: [], phase: 'running',
+    })
+    const partSession = session('session-part-2', { events: [handoff('session-part-1')] })
+    partSession.header.cwd = workspace
+    const { ctx, tools, part, disposed, cancels } = treeContext({
+      workspace, partSession, memberId: 'session-member', memberRootForPart,
+    })
+    registerAgentTeamsTools(ctx, {
+      stateDir: '.agent-teams', memberProvider: 'spawn', memberMaxDepth: 1, maxMembers: 8, profiles: {},
+    })
+    try {
+      const value = await tools.get('agent_teams_remove_member').execute({ name: 'worker' }, {
+        agent: part, signal: new AbortController().signal,
+      })
+      return { value, disposed }
+    } finally {
+      for (const cleanup of cancels) await cleanup()
+    }
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+}
+
+test('a continuing part removes a member rooted in its own subagent tree', async () => {
+  const { value, disposed } = await removeMemberFromContinuingPart(part => part)
+  assert.equal(value.status, 'removed')
+  assert.deepEqual(disposed, ['session-member'])
+})
+
+test('a continuing part refuses to remove a member rooted in the archived part tree', async () => {
+  await assert.rejects(
+    removeMemberFromContinuingPart(() => ({ id: 'session-part-1' })),
+    /under another captain tree/,
+  )
+})
+
+test('a member spawned by a continuing part passes member admission', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'agentteams-397-member-'))
+  const stateRoot = join(workspace, '.agent-teams')
+  try {
+    await mkdir(join(stateRoot, 'part-team'), { recursive: true })
+    await writeTeam(stateRoot, {
+      id: 'part-team', name: 'Part team', description: 'Issue 397 member admission',
+      captainSessionId: 'session-part-1', createdAt: 1, taskSeq: 0,
+      members: [{
+        id: 'session-member', name: 'worker', role: 'engineer',
+        provider: 'fixture', model: 'fixture', joinedAt: 0, status: 'idle',
+        runtimeSetup: { persona: 'worker persona', toolFilter: { deny: ['agent_teams_create'] } },
+      }],
+      tasks: [], phase: 'running',
+    })
+    const partSession = session('session-part-2', { events: [handoff('session-part-1')] })
+    partSession.header.cwd = workspace
+    const parent = { id: partSession.id, session: partSession }
+    let registerSetup
+    const ctx = {
+      agents: {
+        get: id => id === parent.id ? parent : undefined,
+        list: () => [parent],
+      },
+      logger: { warn() {}, debug() {} },
+      effect(setup) {
+        const cleanup = setup()
+        return () => { if (typeof cleanup === 'function') cleanup() }
+      },
+      on() { return () => {} },
+      get() { return undefined },
+      subagents: {
+        registerContinuableSetup(setup) { registerSetup = setup },
+      },
+    }
+    installMemberSelectionRuntime(ctx, '.agent-teams')
+    assert.equal(typeof registerSetup, 'function')
+
+    const descriptor = {
+      type: 'subagent/descriptor',
+      data: {
+        version: 3, mode: 'continuable', provider: 'spawn',
+        label: 'agent-teams:part-team:worker',
+        agentProvider: 'fixture', agentModel: 'fixture',
+      },
+    }
+    const listeners = new Map()
+    const child = {
+      id: 'session-member',
+      status: 'idle',
+      whenIdle: async () => {},
+      options: { provider: 'fixture', model: 'fixture' },
+      session: {
+        header: { cwd: workspace, parentSession: partSession.id, version: 4 },
+        inheritedEventCount: 0,
+        ownEvents: () => [descriptor],
+        snapshotEvents: () => [descriptor],
+      },
+    }
+    const childCtx = {
+      agent: child,
+      listeners,
+      on(event, handler) {
+        const set = listeners.get(event) ?? new Set()
+        listeners.set(event, set)
+        set.add(handler)
+        return () => set.delete(handler)
+      },
+      effect(setup) {
+        const cleanup = setup()
+        return () => { if (typeof cleanup === 'function') cleanup() }
+      },
+      logger: { warn() {}, debug() {} },
+    }
+    registerSetup(childCtx)
+
+    const preStep = [...listeners.get('agent/pre-step') ?? []][0]
+    assert.equal(typeof preStep, 'function')
+    const decision = await preStep({ agent: child }, async () => ({ kind: 'enter', messages: [] }))
+    assert.deepEqual(decision, { kind: 'enter', messages: [] })
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
 })

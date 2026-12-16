@@ -137,6 +137,11 @@ function handoffFromEvent(event: SessionEvent): string | undefined {
 function predecessorFromSession(session: Session): string | undefined {
   if (session.header.parentSession !== undefined) return session.header.parentSession
   if (!isTopLevelSession(session)) return undefined
+  return handoffPredecessorFromSession(session)
+}
+
+/** The bounded DS Bot handoff marker at the head of a top-level part's own log. */
+function handoffPredecessorFromSession(session: Session): string | undefined {
   try {
     const event = findOwnSessionEvent(
       session,
@@ -149,6 +154,21 @@ function predecessorFromSession(session: Session): string | undefined {
     // the identity the caller itself provides.
     return undefined
   }
+}
+
+/**
+ * Whether a live session is itself a DS Bot part opened directly from a
+ * handoff message. A recorded `parentSession` (an ordinary session fork) or a
+ * subagent origin never qualifies, even if a handoff marker is present later
+ * in its log. This is the narrow capability used when the archived previous
+ * part can no longer be attached as the team's member-operation parent.
+ * @param session - the calling session.
+ * @returns true only for a top-level root whose durable head is a handoff.
+ */
+export function sessionContinuesPart(session: Session): boolean {
+  return session.header.parentSession === undefined
+    && isTopLevelSession(session)
+    && handoffPredecessorFromSession(session) !== undefined
 }
 
 /** Durable predecessor of one session id: live first, then stored metadata/events. */

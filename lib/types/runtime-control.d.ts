@@ -108,6 +108,8 @@ export interface ResumeTeamResult {
     readonly epoch: number;
     readonly eligibleCount: number;
     readonly resumedMembers: readonly string[];
+    /** True when this resume replaced a previous host process's runtime owner. */
+    readonly ownerReclaimed: boolean;
     readonly memberErrors?: Readonly<Record<string, string>>;
 }
 /**

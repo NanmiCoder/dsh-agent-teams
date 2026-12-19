@@ -12,10 +12,11 @@ import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { requestActivityRefresh, type ActivityMember, type ActivityTask, type ActivityTeam } from './activity-monitor.ts'
 import { memberArtUrl } from './artwork.ts'
 import type { AgentTeamsTranslate } from './locales.ts'
+import { resolvePluginUrl } from './plugin-url.ts'
 import { filterReasoningEfforts, reapplyStagedMemberDraft, type StagedMemberDraftFields } from './team-running.ts'
 import css from './ActivityPanel.module.css'
 
-const PLAN_URL = '/plugins/dsh-agent-teams/plan'
+const PLAN_URL = resolvePluginUrl('/plugins/dsh-agent-teams/plan')
 
 type PlanFeedback = {
   readonly tone: 'success' | 'error'

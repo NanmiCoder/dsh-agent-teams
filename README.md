@@ -108,4 +108,6 @@ pnpm install && pnpm build && pnpm verify
 
 ## License
 
-[MIT](./LICENSE)
+This project uses the [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE). It grants no rights to Anthropic or other parties defined in Section 2. Independent developers may choose their own tools for their own non-Anthropic purposes.
+
+The [original MIT notice](./LICENSE-MIT) applies to material previously released under MIT through commit `1a75e07`. Third-party material retains its own license.

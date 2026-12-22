@@ -28,6 +28,8 @@
     "locale/*.json",
     "cordis.patch.yml",
     "release-notes",
+    "LICENSE",
+    "LICENSE-MIT",
     "README.md",
     "README_ZH.md",
     "compatibility.json",
@@ -36,7 +38,7 @@
     "pnpm-workspace.yaml",
     "scripts/legacy-session-source-repair.mjs"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": {
     "name": "\u7a0b\u5e8f\u5458\u963f\u6c5f (Relakkes)",
     "email": "relakkes@gmail.com",

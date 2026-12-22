@@ -241,8 +241,8 @@ check(
 )
 check(
   'console owns an independent cross-workspace snapshot and avoids 1 Hz archive scans',
-  teamConsoleStateSource.includes('CONSOLE_LIVE_URL = \'/plugins/dsh-agent-teams/state?summary=1\'')
-    && teamConsoleStateSource.includes('CONSOLE_ARCHIVE_URL = \'/plugins/dsh-agent-teams/state?archived=1\'')
+  teamConsoleStateSource.includes('CONSOLE_LIVE_URL = pluginUrl(\'/plugins/dsh-agent-teams/state?summary=1\')')
+    && teamConsoleStateSource.includes('CONSOLE_ARCHIVE_URL = pluginUrl(\'/plugins/dsh-agent-teams/state?archived=1\')')
     && !teamConsoleStateSource.includes('?session=')
     && !teamConsoleStateSource.includes('updateActivitySnapshots')
     && teamConsoleStateSource.includes('CONSOLE_ACTIVE_POLL_MS = 1000')

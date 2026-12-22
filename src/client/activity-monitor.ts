@@ -1,5 +1,7 @@
 /** Shared, demand-driven state for the AgentTeams browser monitor. */
 
+import { pluginUrl } from './plugin-url.ts'
+
 /** Optional session telemetry mirrored from DSH projections. */
 export interface ActivitySessionTelemetry {
   readonly tokenUsage?: {
@@ -295,16 +297,16 @@ export const ACTIVITY_POLL_MS = 1000
  */
 export const ACTIVITY_PROBE_MS = 5000
 /** Host routes serving snapshots and runtime-control mutations. */
-export const ACTIVITY_STATE_URL = '/plugins/dsh-agent-teams/state'
-export const ACTIVITY_HALT_URL = '/plugins/dsh-agent-teams/halt'
-export const ACTIVITY_PAUSE_URL = '/plugins/dsh-agent-teams/pause'
-export const ACTIVITY_RESUME_URL = '/plugins/dsh-agent-teams/resume'
-export const ACTIVITY_MEMBER_MODEL_URL = '/plugins/dsh-agent-teams/member-model'
-export const ACTIVITY_MODELS_URL = '/plugins/dsh-agent-teams/models'
-export const ACTIVITY_MESSAGE_URL = '/plugins/dsh-agent-teams/message'
-export const ACTIVITY_REASSIGN_URL = '/plugins/dsh-agent-teams/reassign'
-export const ACTIVITY_ARCHIVE_URL = '/plugins/dsh-agent-teams/archive'
-export const ACTIVITY_COMPACT_URL = '/plugins/dsh-agent-teams/compact'
+export const ACTIVITY_STATE_URL = pluginUrl('/plugins/dsh-agent-teams/state')
+export const ACTIVITY_HALT_URL = pluginUrl('/plugins/dsh-agent-teams/halt')
+export const ACTIVITY_PAUSE_URL = pluginUrl('/plugins/dsh-agent-teams/pause')
+export const ACTIVITY_RESUME_URL = pluginUrl('/plugins/dsh-agent-teams/resume')
+export const ACTIVITY_MEMBER_MODEL_URL = pluginUrl('/plugins/dsh-agent-teams/member-model')
+export const ACTIVITY_MODELS_URL = pluginUrl('/plugins/dsh-agent-teams/models')
+export const ACTIVITY_MESSAGE_URL = pluginUrl('/plugins/dsh-agent-teams/message')
+export const ACTIVITY_REASSIGN_URL = pluginUrl('/plugins/dsh-agent-teams/reassign')
+export const ACTIVITY_ARCHIVE_URL = pluginUrl('/plugins/dsh-agent-teams/archive')
+export const ACTIVITY_COMPACT_URL = pluginUrl('/plugins/dsh-agent-teams/compact')
 
 /** Listeners notified when a UI mutation requests an immediate snapshot refresh. */
 const refreshListeners = new Set<() => void>()

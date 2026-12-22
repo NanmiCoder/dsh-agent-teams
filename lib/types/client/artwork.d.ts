@@ -5,9 +5,9 @@
  * @module dsh-agent-teams/client/artwork
  */
 /** Artwork route prefix served by the plugin host half. */
-export declare const ART_BASE = "/plugins/dsh-agent-teams/assets/";
+export declare const ART_BASE: string;
 /** Captain artwork (always the lead whale). */
-export declare const LEAD_ART = "/plugins/dsh-agent-teams/assets/team-lead-v2.png";
+export declare const LEAD_ART: string;
 /** Status action artwork per member activity. */
 export declare const ACTION_ART: Record<'working' | 'idle' | 'unknown', string>;
 /**

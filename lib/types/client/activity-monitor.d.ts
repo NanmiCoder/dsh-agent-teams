@@ -169,16 +169,16 @@ export declare const ACTIVITY_POLL_MS = 1000;
  */
 export declare const ACTIVITY_PROBE_MS = 5000;
 /** Host routes serving snapshots and runtime-control mutations. */
-export declare const ACTIVITY_STATE_URL = "/plugins/dsh-agent-teams/state";
-export declare const ACTIVITY_HALT_URL = "/plugins/dsh-agent-teams/halt";
-export declare const ACTIVITY_PAUSE_URL = "/plugins/dsh-agent-teams/pause";
-export declare const ACTIVITY_RESUME_URL = "/plugins/dsh-agent-teams/resume";
-export declare const ACTIVITY_MEMBER_MODEL_URL = "/plugins/dsh-agent-teams/member-model";
-export declare const ACTIVITY_MODELS_URL = "/plugins/dsh-agent-teams/models";
-export declare const ACTIVITY_MESSAGE_URL = "/plugins/dsh-agent-teams/message";
-export declare const ACTIVITY_REASSIGN_URL = "/plugins/dsh-agent-teams/reassign";
-export declare const ACTIVITY_ARCHIVE_URL = "/plugins/dsh-agent-teams/archive";
-export declare const ACTIVITY_COMPACT_URL = "/plugins/dsh-agent-teams/compact";
+export declare const ACTIVITY_STATE_URL: string;
+export declare const ACTIVITY_HALT_URL: string;
+export declare const ACTIVITY_PAUSE_URL: string;
+export declare const ACTIVITY_RESUME_URL: string;
+export declare const ACTIVITY_MEMBER_MODEL_URL: string;
+export declare const ACTIVITY_MODELS_URL: string;
+export declare const ACTIVITY_MESSAGE_URL: string;
+export declare const ACTIVITY_REASSIGN_URL: string;
+export declare const ACTIVITY_ARCHIVE_URL: string;
+export declare const ACTIVITY_COMPACT_URL: string;
 /** Trigger an immediate poll across mounted activity & console controllers. */
 export declare function requestActivityRefresh(): void;
 /** Subscribe to immediate refresh triggers (used by console and session pollers). */

@@ -47,6 +47,17 @@ import { parseToolPolicies, type MemberToolPolicy } from './tool-policies.ts'
 import { installTeamCapabilities } from './capabilities.ts'
 import { agentTeamsSource, observedSessionFormatVersion } from './harness-compat.ts'
 import { TEAM_TOOL_NAMES } from './tool-names.ts'
+import {
+  AUTO_CAPABILITY,
+  CAPABILITY_TAG_MAP,
+  DEFAULT_MAX_EFFORT_TABLE,
+  DEFAULT_MODEL_METADATA,
+  DEFAULT_POOL_PROVIDERS,
+  DEFAULT_PRESETS,
+  DEFAULT_TASK_EFFORT_MAP,
+  GENERAL_MODEL_METADATA,
+  readModelPool,
+} from './model-auto-assign.ts'
 
 import { authenticatedWebRoutes, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
 
@@ -57,6 +68,90 @@ const WORKSPACE_KEYS = ['workspaceRegistry', 'workspace'] as const
 
 export const name = 'agent-teams'
 export const inject = ['tools', 'llm', 'subagents', 'systemPrompt', 'agents']
+
+/**
+ * How the model recommender derives model capabilities
+ * (docs/reasoning-tier-next.md rule 1):
+ *  - `auto` — capability matching ranks first but never disqualifies;
+ *  - `builtin` — the built-in tag→capability metadata table (plus kind
+ *    fallbacks) decides eligibility;
+ *  - `custom` — the user's own `metadata` capability edits decide (falling back
+ *    to the built-in table for models they did not edit). This is the mode the
+ *    settings page unlocks for editing.
+ */
+export type ModelAutoAssignCapabilityMode = 'auto' | 'builtin' | 'custom'
+
+/** Per-model metadata overrides keyed by exact model id. */
+export type ModelAutoAssignModelMetadata = {
+  /** Capability tags this model advertises (e.g. `frontend`, `review`). */
+  caps: string[]
+  /**
+   * This model's reasoning-effort ceiling (档位上限): one of the ids the
+   * model's own catalog declares in `reasoningEfforts`. Omitted means
+   * uncapped — the catalog's highest effort is the ceiling.
+   */
+  maxEffort?: string
+}
+
+/** One named configuration preset (配置方案), e.g. 无限预算. */
+export interface ModelAutoAssignPreset {
+  /** Capability-source mode this preset applies. */
+  capabilityMode?: ModelAutoAssignCapabilityMode
+  /** Per-model overrides this preset applies (replaces the base table). */
+  metadata?: Record<string, ModelAutoAssignModelMetadata>
+  /** Tag → capability map this preset applies. */
+  tagMap?: Record<string, string[]>
+  /** Task → required-effort map this preset applies. */
+  taskEffortMap?: Record<string, string[]>
+}
+
+/** Model-pool auto-assignment config (`modelAutoAssign`), off by default. */
+export interface ModelAutoAssignConfig {
+  /** Master switch; default `false` (unset config keeps legacy behavior). */
+  enabled: boolean
+  /**
+   * LLM provider ids whose live catalogs form the model pool. Omit to use the
+   * default `['magpie']` (the `llm-pi-ai.providers.<id>.models` entries of
+   * `settings.yaml`).
+   */
+  poolProviders?: string[]
+  /**
+   * Capability-source mode (rule 1): `auto` (capability-ranked, never
+   * disqualified), `builtin` (the built-in metadata table decides), or
+   * `custom` (the user's metadata capability edits decide). Default `builtin`.
+   */
+  capabilityMode?: ModelAutoAssignCapabilityMode
+  /**
+   * Per-model capability and effort-ceiling overrides keyed by exact model
+   * id; entries missing here fall back to the built-in metadata table (and
+   * finally to a `general` entry). Omit entirely to keep only the built-in
+   * table.
+   */
+  metadata?: Record<string, ModelAutoAssignModelMetadata>
+  /**
+   * Tag → capability overrides. Omitted keeps the built-in ten-tag map; a tag
+   * named here replaces that tag's capability list.
+   */
+  tagMap?: Record<string, string[]>
+  /**
+   * Task category → required reasoning effort (任务→要求档, rule 4). Keys are
+   * task kinds and bracket tags (e.g. `review`, `quick`, `hard`); values are
+   * ordered effort lists (last entry wins). Omitted keeps the default map:
+   * 攻坚 (review/requirements/security/research/[hard]) → max;
+   * [quick]/[fast] → low; everything else → high.
+   */
+  taskEffortMap?: Record<string, string[]>
+  /**
+   * Active named configuration preset (配置方案). When set and present in
+   * `presets`, that preset's fields override the base fields above.
+   */
+  preset?: string
+  /**
+   * Named configuration presets (`配置方案`), e.g. `无限预算`. Each one is a
+   * partial config the settings page can save, select, and delete.
+   */
+  presets?: Record<string, ModelAutoAssignPreset>
+}
 
 /** Plugin configuration. */
 export interface Config {
@@ -110,6 +205,14 @@ export interface Config {
    * stay denied either way.
    */
   toolPolicies?: Record<string, MemberToolPolicy>
+  /**
+   * Optional model-pool auto-assignment for members whose route is not
+   * otherwise decided (auto model routing by task capability tags). Off by
+   * default: with it unset the plugin behaves exactly like the previous
+   * release (hard constraint 5). Explicit requests and profile member routes
+   * always win over the pool recommendation.
+   */
+  modelAutoAssign?: ModelAutoAssignConfig
   /** Prompt-section order for the usage policy (default `117`, after delegation policy). */
   promptSectionOrder?: number
   /**
@@ -138,7 +241,66 @@ const toolPolicyConfig = z.union([
   z.object({ allow: z.array(z.string()).min(1).required(), deny: z.array(z.string()).min(1).required() }),
 ])
 
-export const Config: z<Config> = z.object({
+// Model-auto-assign metadata entry, keyed by exact model id. `caps` is
+// required on every entry; `maxEffort` is optional (a union without an
+// implicit default keeps an absent ceiling as undefined instead of
+// fabricating a value).
+const modelAutoAssignMetadataEntry = z.object({
+  caps: z.array(z.string()).min(1).required(),
+  maxEffort: z.string(),
+})
+
+// One named configuration preset (配置方案). Every field is optional and each
+// union with `z.const(undefined)` keeps an omitted field honestly absent.
+const modelAutoAssignPresetEntry = z.object({
+  capabilityMode: z.union([z.const('auto'), z.const('builtin'), z.const('custom')]),
+  metadata: z.union([z.dict(modelAutoAssignMetadataEntry), z.const(undefined)]),
+  tagMap: z.union([z.dict(z.array(z.string()).min(1)), z.const(undefined)]),
+  taskEffortMap: z.union([z.dict(z.array(z.string()).min(1)), z.const(undefined)]),
+})
+
+// Same Schemastery implicit-default trap as fallbackRouteConfig, applied one
+// level deeper: `z.array`/`z.dict` would materialize missing `poolProviders`
+// as `[]` and `metadata` as `{}`. Each union with `z.const(undefined)` keeps
+// the field honestly absent when omitted, so "omitted" stays distinguishable
+// from "configured empty" (the pool reader defaults to `['magpie']` only on
+// real absence, hard constraint 5 keeps unset config at legacy behavior).
+const modelAutoAssignConfig = z.union([
+  z.object({
+    enabled: z.boolean().default(false),
+    poolProviders: z.union([z.array(z.string()), z.const(undefined)]),
+    capabilityMode: z.union([z.const('auto'), z.const('builtin'), z.const('custom')]),
+    metadata: z.union([z.dict(modelAutoAssignMetadataEntry), z.const(undefined)]),
+    tagMap: z.union([z.dict(z.array(z.string()).min(1)), z.const(undefined)]),
+    taskEffortMap: z.union([z.dict(z.array(z.string()).min(1)), z.const(undefined)]),
+    preset: z.union([z.string(), z.const(undefined)]),
+    presets: z.union([z.dict(modelAutoAssignPresetEntry), z.const(undefined)]),
+  }),
+  z.const(undefined),
+])
+
+// The settings UI edits this block, and `@deepseek-ai/dsh-settings` serves only
+// fields declared volatile (ordinary configuration stays in the patch file).
+// A volatile value arrives as a live reference: the plugin reads its current
+// value through `readModelAutoAssign` on every recommendation, so a settings
+// write applies without remounting the plugin. Older Schemastery releases
+// without `volatile()` keep the plain schema and simply expose no form.
+const modelAutoAssignLive = typeof (modelAutoAssignConfig as unknown as { volatile?: unknown }).volatile === 'function'
+  ? (modelAutoAssignConfig as unknown as { volatile: () => unknown }).volatile()
+  : modelAutoAssignConfig
+
+/**
+ * Read a plain `modelAutoAssign` value from either the resolved plain config or
+ * the live volatile reference the settings service updates in place.
+ */
+export function readModelAutoAssign(value: unknown): ModelAutoAssignConfig | undefined {
+  if (value !== null && typeof value === 'object' && typeof (value as { get?: unknown }).get === 'function') {
+    return (value as { get: () => unknown }).get() as ModelAutoAssignConfig | undefined
+  }
+  return value as ModelAutoAssignConfig | undefined
+}
+
+export const Config = z.object({
   stateDir: z.string().default('.agent-teams'),
   memberProvider: z.string().default('spawn'),
   memberModel: z.string(),
@@ -178,11 +340,12 @@ export const Config: z<Config> = z.object({
     })),
   })).default({}),
   toolPolicies: z.dict(toolPolicyConfig).default({}),
+  modelAutoAssign: modelAutoAssignLive as never,
   memberMaxDepth: z.natural().default(0),
   maxMembers: z.natural().min(1).default(8),
   promptSectionOrder: z.natural().default(117),
   slashCommand: z.boolean().default(true),
-})
+}) as unknown as z<Config>
 
 /** The model-facing usage policy: when and how to drive AgentTeams. */
 export function usageSectionText(toolNames: string, profilesText = ''): string {
@@ -197,7 +360,37 @@ export function usageSectionText(toolNames: string, profilesText = ''): string {
 8. When full quality mode is requested: requirements → implementation → verification → review → integration. Plan the entire DAG while staged, including implementation before requirements finishes and integration depending on review round 1. Failed review automatically adds repair + next review and rewires pending downstream gates. Do not recreate this loop, omit integration or depend on a failed task. Review acceptance judges the latest implementation. Do not put smoke-test scripts into task instructions.
 9. Halted means the user stopped work (including the captain turn). Resume only on a later explicit user request with a reason, via agent_teams_resume or create_task({resume:true,resumeReason}); creating tasks alone never resumes. Escalated means the review loop hit its limit, not a halt. Deployment requires explicit user confirmation.
 10. Wait for all required tasks to be terminal and members idle/ready, present results, then delete/archive unless the user wants to continue. Never discard unfinished work without authorization.
+Capability tags: when the deployment has enabled modelAutoAssign, prefix each task's subject (or the start of its description) with one bracketed capability tag so members without an explicit model route can be matched to a suitable model (and reasoning tier) from the model pool. Tags and the capabilities they select: [frontend] (frontend, interactive UI work), [backend] (backend, deep-code), [3d] (3d, interactive), [review] (code review), [data] (data analysis), [office] (office documents and decks), [research] (research, long documents), [security] (security audit), [bulk] (bulk, high-volume work), [multimodal] (multimodal input). Use at most one tag per task and place it first; untagged tasks fall back to the task kind. Task difficulty decides the required reasoning effort: 攻坚 tasks (review/requirements/security/research kinds or a [hard] tag) get the strongest tier; explicitly quick tasks ([quick]/[fast]) get the weakest; everything else runs at high. These tags only affect member routing when modelAutoAssign.enabled is turned on by the deployment owner; otherwise routes behave exactly as before.
 Tools: ${toolNames}${profilesText === '' ? '' : `\n\n${profilesText}`}`
+}
+
+/**
+ * Live model pool + per-model catalog reasoning efforts for the settings
+ * reference route. Reads the same pool the recommender uses, so the settings
+ * page lists the models that actually exist (not just the built-in table) and
+ * can show each one's real tiers. Never throws.
+ */
+async function readAutoAssignModelCatalog(ctx: Context): Promise<{
+  reasoningEfforts: Record<string, string[]>
+  pool: { provider: string; model: string; reasoningEfforts?: string[] }[]
+}> {
+  const reasoningEfforts: Record<string, string[]> = {}
+  const pool: { provider: string; model: string; reasoningEfforts?: string[] }[] = []
+  try {
+    const read = await readModelPool(ctx, { enabled: true })
+    for (const entry of read.models) {
+      const efforts = entry.reasoningEfforts
+      pool.push({
+        provider: entry.provider,
+        model: entry.model,
+        ...efforts === undefined || efforts.length === 0 ? {} : { reasoningEfforts: [...efforts] },
+      })
+      if (efforts !== undefined && efforts.length > 0) reasoningEfforts[entry.model] = [...efforts]
+    }
+  } catch {
+    // Reference data only; an unavailable pool degrades to an empty catalog.
+  }
+  return { reasoningEfforts, pool }
 }
 
 export function apply(ctx: Context, config: Config): void {
@@ -214,6 +407,12 @@ export function apply(ctx: Context, config: Config): void {
     // Owner configuration is validated once, at mount: an empty or malformed
     // policy must never reach a member creation path.
     toolPolicies: parseToolPolicies(config.toolPolicies),
+    // Model-pool auto-assignment is read through a live getter: the settings UI
+    // writes the volatile block in place, and each member recommendation reads
+    // its current value without a plugin remount. An absent or disabled value
+    // flows through unchanged so routing behaves exactly like the previous
+    // release until the deployment opts in.
+    modelAutoAssign: () => readModelAutoAssign(config.modelAutoAssign),
   }
 
   // Provider registration is a sibling plugin's effect (`subagent-spawn` /
@@ -576,6 +775,57 @@ export function apply(ctx: Context, config: Config): void {
         }
       },
     }), 'agent-teams: models route')
+
+    // Model-auto-assignment settings reference data (built-in metadata table,
+    // general fallback, tag→capability map, default pool providers). The
+    // settings page reads this once to render the editable model table and the
+    // tag reference; it never mutates state here.
+    ctx.effect(() => webServer.register({
+      kind: 'exact',
+      path: '/plugins/dsh-agent-teams/auto-assign',
+      handler: async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { allow: 'GET', 'cache-control': 'no-store' })
+          res.end()
+          return
+        }
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        // Registered LLM provider ids (the pool's candidate sources), best-effort:
+        // a composition without the llm service still yields the default pool.
+        const providers: string[] = (() => {
+          try {
+            const list = ctx.llm.listProviders()
+            if (!Array.isArray(list)) return []
+            return list
+              .map((provider) => (typeof provider === 'object' && provider !== null ? (provider as { id?: unknown }).id : undefined))
+              .filter((id): id is string => typeof id === 'string' && id.trim() !== '')
+          } catch {
+            return []
+          }
+        })()
+        const modelCatalog = await readAutoAssignModelCatalog(ctx)
+        res.end(JSON.stringify({
+          defaults: DEFAULT_MODEL_METADATA,
+          general: GENERAL_MODEL_METADATA,
+          defaultProviders: DEFAULT_POOL_PROVIDERS,
+          providers: providers.length === 0 ? [...DEFAULT_POOL_PROVIDERS] : providers,
+          autoCapability: AUTO_CAPABILITY,
+          tags: Object.entries(CAPABILITY_TAG_MAP).map(([tag, caps]) => ({ tag, caps: [...caps] })),
+          // Live pool models the recommender can actually pick (not just the
+          // built-in table), each with its real catalog tiers; the built-in
+          // effort ceilings; the default task→effort map; the built-in named
+          // presets; and the capability modes the page may offer.
+          pool: modelCatalog.pool,
+          reasoningEfforts: modelCatalog.reasoningEfforts,
+          defaultMaxEffort: DEFAULT_MAX_EFFORT_TABLE,
+          defaultPresets: DEFAULT_PRESETS,
+          taskEffortMap: DEFAULT_TASK_EFFORT_MAP,
+          capabilityMode: 'builtin',
+          capabilityModes: ['auto', 'builtin', 'custom'],
+          efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        }))
+      },
+    }), 'agent-teams: auto-assign catalog route')
 
     ctx.effect(() => webServer.register({
       kind: 'exact',

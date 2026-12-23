@@ -162,10 +162,14 @@ export declare function onAgentReady(ctx: Context, listener: (agent: Agent, veto
 /**
  * Search child-owned history in bounded reads on hosts with ranged snapshots.
  * Stop at the first match in the requested direction without copying the full log.
+ * `maxEvents` additionally bounds how many child-owned events are inspected from
+ * the requested end, so a presence check can probe only the durable head or tail
+ * of a long transcript.
  */
 export declare function findOwnSessionEvent(session: Session, matches: (event: SessionEvent) => boolean, options?: {
     order?: 'oldest' | 'newest';
     fromSeq?: number;
+    maxEvents?: number;
 }): SessionEvent | undefined;
 /** Legacy hosts log each chunk separately; current hosts embed the committed stream. */
 export declare function outputLimitTurn(event: SessionEvent): number | undefined;
@@ -233,6 +237,17 @@ export declare function memberToolFilter(maxDepth: number | undefined, knownTool
 export declare function startMemberWithLenientFilter<T>(start: (filter: MemberToolFilter) => Promise<T>, filter: MemberToolFilter, relaxableDeny?: readonly string[]): Promise<T>;
 /** Targeted recursive cancellation renamed with the unified activation manager. */
 export declare function drainMemberChildren(runtime: Context['subagents'], parent: Agent, ids: readonly SessionId[]): Promise<void>;
+/**
+ * Whether a live member activation belongs to the same subagent tree as
+ * `captain`. Returns undefined when this runtime has no audited tree manager
+ * or the member has no tracked activation, so callers stay conservative.
+ * @param runtime - the host subagent service.
+ * @param captain - the agent whose tree the caller wants to address.
+ * @param memberId - the member session to test.
+ * @returns true when the member is in the captain's tree, false when it is in
+ * another tree, and undefined when the relationship cannot be observed.
+ */
+export declare function liveMemberSharesCaptainRoot(runtime: Context['subagents'], captain: Agent, memberId: SessionId): boolean | undefined;
 /**
  * Whether `childId` is currently held by a temporary Harness 0.2.3-alpha.2+
  * cold maintenance restore (for example `ctx.subagents.selectModel()`).

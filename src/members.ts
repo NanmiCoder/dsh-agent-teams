@@ -33,7 +33,7 @@ import {
   readRetiredMemberIds, readTeamSync, readTeam, releaseMailboxDelivery, withTeamLock, writeTeam,
 } from './state.ts'
 import { mailboxPrompt } from './mailbox.ts'
-import { nearestLiveLead } from './lineage.ts'
+import { nearestLiveLead, sessionLeadsTeam, sessionLeadsTeamAsync } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
 import type { MemberToolFilter } from './tool-policies.ts'
 import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamState, type TeamTask } from './types.ts'
@@ -362,7 +362,8 @@ export async function failMemberOpenAttempt(
   const lockKey = `team:${stateRoot}:${teamId}`
   const prepared = await withTeamLock(lockKey, async () => {
     const team = await readTeam(stateRoot, teamId)
-    if (team === undefined || !isMemberAdmitted(team, memberName) || team.captainSessionId !== observed.captainSessionId) return
+    if (team === undefined || !isMemberAdmitted(team, memberName)
+      || !(await sessionLeadsTeamAsync(ctx, team, observed.captainSessionId))) return
     const member = team.members.find(candidate => candidate.name === memberName && candidate.id === observed.memberId)
     const task = team.tasks.find(candidate => candidate.assignee === memberName
       && (candidate.status === 'claimed' || candidate.status === 'in_progress'))
@@ -444,7 +445,8 @@ async function commitFallbackRoute(
 ): Promise<boolean> {
   return withTeamLock(`team:${stateRoot}:${teamId}`, async () => {
     const team = await readTeam(stateRoot, teamId)
-    if (signal.aborted || team === undefined || team.captainSessionId !== child.session.header.parentSession || !isMemberAdmitted(team, memberName)) return false
+    if (signal.aborted || team === undefined || !isMemberAdmitted(team, memberName)
+      || !(await sessionLeadsTeamAsync(ctx, team, child.session.header.parentSession ?? ''))) return false
     const member = team.members.find(candidate => candidate.name === memberName && candidate.id === child.id)
     if (member === undefined || member.status === 'removed' || member.stopping === true) return false
     member.activeProvider = fallback.provider
@@ -738,7 +740,8 @@ export function installMemberSelectionRuntime(
       if (payload.agent.id !== child.id) return next()
       const admitted = await withTeamLock(`team:${stateRoot}:${teamId}`, async () => {
         const team = await readTeam(stateRoot, teamId)
-        return team?.captainSessionId === parentSessionId && isMemberAdmitted(team, memberName)
+        return team !== undefined && await sessionLeadsTeamAsync(ctx, team, parentSessionId)
+          && isMemberAdmitted(team, memberName)
           && team.members.some(member => member.id === child.id && member.name === memberName && member.status !== 'removed' && member.stopping !== true)
           && !team.tasks.some(task => task.reassigning === true && task.assignee === memberName)
       })
@@ -749,7 +752,7 @@ export function installMemberSelectionRuntime(
     // Install them before the first request, and restore the exact saved values
     // after a cold resume. Historical descriptors remain owned by Harness.
     const savedTeam = pending.has(key) ? undefined : readTeamSync(stateRoot, teamId)
-    const savedMember = savedTeam?.captainSessionId === parentSessionId
+    const savedMember = savedTeam !== undefined && sessionLeadsTeam(ctx, savedTeam, parentSessionId)
       ? savedTeam.members.find(member => member.id === child.id && member.name === memberName)
       : undefined
     const setup = pendingSetup.get(key) ?? savedMember?.runtimeSetup
@@ -777,7 +780,7 @@ export function installMemberSelectionRuntime(
     let durableMemberRecord: TeamMember | undefined
     if (selection === undefined) {
       const team = readTeamSync(stateRoot, teamId)
-      if (team?.captainSessionId !== parentSessionId) return cleanupAdmission
+      if (team === undefined || !sessionLeadsTeam(ctx, team, parentSessionId)) return cleanupAdmission
       const durableMember = team.members.find(member => member.name === memberName)
       durableMemberRecord = durableMember
       selection = selectionFromMember(durableMember)
@@ -810,7 +813,7 @@ export function installMemberSelectionRuntime(
         // Capture the capability synchronously, before a handoff or lock wait
         // can move the member to another task attempt.
         const snapshot = readTeamSync(stateRoot, teamId)
-        if (snapshot?.captainSessionId !== parentSessionId) return
+        if (snapshot === undefined || !sessionLeadsTeam(ctx, snapshot, parentSessionId)) return
         const member = snapshot.members.find(item => item.id === child.id && item.name === memberName)
         if (member === undefined) return
         const task = snapshot.tasks.find(item => item.assignee === memberName
@@ -835,7 +838,8 @@ export function installMemberSelectionRuntime(
         await withTeamLock(`team:${stateRoot}:${teamId}`, async () => {
           const team = await readTeam(stateRoot, teamId)
           const current = team?.members.find(item => item.id === child.id && item.name === memberName && item.status !== 'removed')
-          if (team?.captainSessionId !== parentSessionId || current === undefined || child.status !== 'idle') return
+          if (team === undefined || !sessionLeadsTeam(ctx, team, parentSessionId)
+            || current === undefined || child.status !== 'idle') return
           if (current.status !== 'idle') {
             current.status = 'idle'
             await writeTeam(stateRoot, team)

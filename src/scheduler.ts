@@ -17,7 +17,7 @@ import type { Agent, AgentStatus } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { join } from 'node:path'
 import { deliverToMember, steerCaptainReport } from './members.ts'
-import { nearestLiveLead } from './lineage.ts'
+import { nearestLiveLead, sessionLeadsTeamAsync } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
 import { isCurrentMail, mailboxPrompt } from './mailbox.ts'
 import {
@@ -191,9 +191,13 @@ function teamLockKey(stateRoot: string, teamId: string): string {
   return `team:${stateRoot}:${teamId}`
 }
 
-function liveCaptain(ctx: Context, captainSessionId: string, supplied?: Agent): Agent | undefined {
-  if (supplied !== undefined && supplied.id === captainSessionId) return supplied
-  return ctx.agents.get(captainSessionId as SessionId)
+async function liveCaptain(ctx: Context, team: TeamState, supplied?: Agent): Promise<Agent | undefined> {
+  if (supplied !== undefined) {
+    if (supplied.id === team.captainSessionId) return supplied
+    const leads = await sessionLeadsTeamAsync(ctx, team, supplied.id)
+    if (leads) return supplied
+  }
+  return ctx.agents.get(team.captainSessionId as SessionId)
 }
 
 function liveMember(ctx: Context, member: TeamMember): Agent | undefined {
@@ -324,7 +328,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       const stateRoot = stateRootOf(workspace, config)
       const team = await readTeam(stateRoot, teamId)
       if (team === undefined || isTeamSuspended(team) || team.phase === 'staged') return
-      const captain = liveCaptain(ctx, team.captainSessionId, suppliedCaptain)
+      const captain = await liveCaptain(ctx, team, suppliedCaptain)
       if (captain === undefined) return
       for (const member of team.members) {
         if (member.status === 'removed') continue
@@ -338,7 +342,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       await serializeMember(queueKey, async () => {
         let team = await readTeam(stateRoot, teamId)
         if (team === undefined || isTeamSuspended(team) || team.phase === 'staged') return
-        const captain = liveCaptain(ctx, team.captainSessionId, suppliedCaptain)
+        const captain = await liveCaptain(ctx, team, suppliedCaptain)
         if (captain === undefined) return
         let member = team.members.find(candidate => candidate.name === memberName && candidate.status !== 'removed')
         if (member === undefined || !isMemberAvailable(ctx, member)) return

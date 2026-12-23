@@ -645,6 +645,18 @@ test('client pure helpers & UI components render paused controls, inspector, fee
   assert.match(controlsHtml, /data-runtime-resume/)
   assert.match(controlsHtml, /data-official-team-conflict/)
 
+  // A settled, completed team owned by a previous host keeps its "running"
+  // status, but the UI must still offer the explicit ownership reclaim.
+  const staleCompletedTeam = {
+    ...pausedTeam,
+    runtimeControl: { ...pausedTeam.runtimeControl, status: 'running' },
+    tasks: [{ ...pausedTeam.tasks[0], status: 'completed', state: 'completed' }],
+  }
+  const staleCompletedHtml = renderToStaticMarkup(React.createElement(RuntimeControls, { team: staleCompletedTeam, t }))
+  assert.match(staleCompletedHtml, /data-runtime-resume/)
+  assert.doesNotMatch(staleCompletedHtml, /data-runtime-pause/)
+  assert.match(staleCompletedHtml, /reclaim runtime ownership/u)
+
   const inspectorHtml = renderToStaticMarkup(React.createElement(MemberInspector, {
     team: pausedTeam,
     member: pausedTeam.members[0],
@@ -870,12 +882,28 @@ test('authenticated HTTP routes enforce auth/403 and execute pause, model switch
     assert.equal(compactRes.status, 200)
     assert.deepEqual(compacted, ['mem-alice'])
 
-    // Reassign pending task t2 from alice -> bob
+    // Reassigning to a member while paused must be rejected: no silent
+    // "assigned but never dispatched" success, and no state mutation.
+    const beforeReassign = await readTeam(stateRoot, 'http-team')
+    assert.ok(beforeReassign)
+    const t2Before = beforeReassign.tasks.find(task => task.id === 't2')
+    assert.ok(t2Before)
+    assert.equal(t2Before.assignee, 'alice')
     const reassignRes = await post('/plugins/dsh-agent-teams/reassign', {
       sessionId: 'cap-http', teamId: 'http-team', taskId: 't2', assignee: 'bob', reason: 'balance load',
     })
-    assert.equal(reassignRes.status, 200)
-    assert.equal(reassignRes.json.assignee, 'bob')
+    assert.equal(reassignRes.status, 409)
+    assert.match(reassignRes.json.error, /is paused/u)
+    assert.match(reassignRes.json.error, /resume it before reassigning tasks/u)
+    const afterReassign = await readTeam(stateRoot, 'http-team')
+    assert.ok(afterReassign)
+    const t2After = afterReassign.tasks.find(task => task.id === 't2')
+    assert.ok(t2After)
+    assert.equal(t2After.assignee, 'alice')
+    assert.equal(t2After.status, t2Before.status)
+    assert.equal(t2After.attempt, t2Before.attempt)
+    assert.equal(t2After.attemptId, t2Before.attemptId)
+    assert.equal(t2After.reassigning, t2Before.reassigning)
 
     // Direct steering message to alice (triggers selective wake -> partial)
     const msgRes = await post('/plugins/dsh-agent-teams/message', {

@@ -5,8 +5,10 @@
  * @module dsh-agent-teams/client/artwork
  */
 
+import { resolvePluginUrl } from './plugin-url.ts'
+
 /** Artwork route prefix served by the plugin host half. */
-export const ART_BASE = '/plugins/dsh-agent-teams/assets/'
+export const ART_BASE = resolvePluginUrl('/plugins/dsh-agent-teams/assets/')
 
 /** V2 whale role artwork per role keyword. */
 const ROLE_ART: ReadonlyArray<readonly [RegExp, string]> = [

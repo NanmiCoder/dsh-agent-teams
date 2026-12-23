@@ -8,11 +8,12 @@
  */
 
 import type { ActivityTeam } from './activity-monitor.ts'
+import { resolvePluginUrl } from './plugin-url.ts'
 
 /** Live route aggregated across every workspace (no `session` scope). */
-export const CONSOLE_LIVE_URL = '/plugins/dsh-agent-teams/state?summary=1'
+export const CONSOLE_LIVE_URL = resolvePluginUrl('/plugins/dsh-agent-teams/state?summary=1')
 /** Archived route aggregated across every workspace (no `session` scope). */
-export const CONSOLE_ARCHIVE_URL = '/plugins/dsh-agent-teams/state?archived=1'
+export const CONSOLE_ARCHIVE_URL = resolvePluginUrl('/plugins/dsh-agent-teams/state?archived=1')
 /** Cadence while any non-archived team exists. */
 export const CONSOLE_ACTIVE_POLL_MS = 1000
 /** Cadence for a pure-history or empty console. */

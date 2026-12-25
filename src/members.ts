@@ -933,7 +933,7 @@ export function installMemberSelectionRuntime(
     if (!maintenanceRestore) {
       nativeModel?.select(selectionRef.current)
     }
-    const disposeSelection = installModelSelection(childCtx, selectionRef)
+    const disposeSelection = installModelSelection(childCtx)
     const applyLive = (nextSelection: Readonly<ModelSelection>): void => {
       selectionRef.current = { ...nextSelection }
       nativeModel?.select(selectionRef.current)

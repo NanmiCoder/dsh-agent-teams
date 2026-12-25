@@ -18,7 +18,7 @@ export interface WebRouteHost {
 }
 
 export interface BrowserRequestGate {
-  requestRejection?: (request: IncomingMessage) => 401 | 403 | undefined
+  requestRejection?: (request: IncomingMessage) => 401 | 403 | 503 | undefined
   admit?: (request: IncomingMessage) => { readonly peer: WebAdmittedPeer } | { readonly rejection: 401 | 403 | 503 }
 }
 

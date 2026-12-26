@@ -103,6 +103,35 @@ await test('reported completion suppresses only redundant native success settlem
   assert.equal((await admit([notice])).messages.length, 1, 'unfinished work still needs settlement attention')
 })
 
+await test('a settlement answering captain mail newer than the last report reaches the captain', async t => {
+  const h = await fixture(t)
+  installMailboxAdmission(h.ctx, '.agent-teams')
+  h.state.tasks[0].status = 'completed'
+  await writeTeam(h.root, h.state)
+  const report = { ...createMessage('worker', 'captain', 'Task t1 completed; concrete result.'), ts: 100 }
+  await appendMailbox(h.root, 'team', 'captain', report)
+  await markMailboxDelivered(h.root, 'team', 'captain', [report.id])
+  const summary = 'Background subagent worker finished and will do no further work unless you send it more.'
+  const notice = { source: { kind: 'subagent-settled', senderSessionId: 'worker', summary }, content: [{ type: 'text', text: summary }, { type: 'text', text: 'Answer to the follow-up question.' }] }
+  const payload = { agent: { id: 'captain', session: { header: { cwd: h.workspace }, ownEvents: () => [] } } }
+  const admit = () => h.handlers.get('agent/pre-step')(payload, async () => ({ kind: 'enter', messages: [notice] }))
+  const send = async (to, ts, extra = {}) => {
+    const message = { ...createMessage(to === 'worker' ? 'captain' : 'worker', to, 'follow-up'), ts, ...extra }
+    await appendMailbox(h.root, 'team', to, message)
+    return message
+  }
+  await markMailboxDelivered(h.root, 'team', 'worker', [(await send('worker', 50)).id])
+  assert.equal((await admit()).kind, 'reject', 'mail older than the report was already covered by it')
+  await send('worker', 150, { discardedAt: 160 })
+  const question = await send('worker', 200)
+  assert.equal((await admit()).kind, 'reject', 'discarded or undelivered mail cannot have started this activation')
+  await markMailboxDelivered(h.root, 'team', 'worker', [question.id])
+  assert.deepEqual((await admit()).messages, [notice], 'the closing message is the only carrier of the late answer')
+  const answer = await send('captain', 300)
+  await markMailboxDelivered(h.root, 'team', 'captain', [answer.id])
+  assert.equal((await admit()).kind, 'reject', 'an answer sent as a Team report makes the settlement redundant again')
+})
+
 await test('next-step steering preserves the native delivery modes across all three contracts', async () => {
   const signal = new AbortController().signal, calls = [], captain = { id: 'captain' }, content = [{ type: 'text', text: 'guidance' }]
   const modern = { [Symbol.for('dsh.subagent.deliverPrompt')](...args) { assert.equal(this, modern); calls.push(args.at(-1)); return 'id' } }

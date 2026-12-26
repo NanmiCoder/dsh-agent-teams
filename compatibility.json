@@ -4,6 +4,18 @@
   "previewTag": "next",
   "supportedHosts": [
     {
+      "version": "0.3.0-rc.4",
+      "track": "preview"
+    },
+    {
+      "version": "0.3.0-rc.5",
+      "track": "preview"
+    },
+    {
+      "version": "0.4.0-alpha.1",
+      "track": "preview"
+    },
+    {
       "version": "0.3.0-rc.1",
       "track": "preview"
     },

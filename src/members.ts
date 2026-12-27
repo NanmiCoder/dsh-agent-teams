@@ -1016,7 +1016,7 @@ export function installMemberSelectionRuntime(
     // Older hosts report only failed model requests through agent/request-error.
     const disposeFallback = childCtx.on('agent/request-error', (payload, next) =>
       recoverFromRequestFailure(payload, payload.failure, next))
-    // Harness 0.3.0-rc.4+ replaces it with agent/request-finish, which fires
+    // Harness 0.4+ replaces it with agent/request-finish, which fires
     // for every finished attempt; only failed ones may touch the fallback route.
     const disposeRequestFinish = (childCtx as unknown as {
       on(

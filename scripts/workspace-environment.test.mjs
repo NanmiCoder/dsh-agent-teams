@@ -143,6 +143,55 @@ test('DSH 0.4 workspaces resolve team state through their environment directorie
   }
 })
 
+test('mainDirectory-only environments, session cwd roots and duplicate roots resolve once', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-teams-workspace-fallbacks-'))
+  const main = join(root, 'main')
+  const cwd = join(root, 'cwd')
+  await mkdir(main, { recursive: true })
+  await mkdir(cwd, { recursive: true })
+  await createTeamDir(join(main, '.agent-teams'), team('main-team', 'cap-main'))
+  await createTeamDir(join(cwd, '.agent-teams'), team('cwd-team', 'cap-cwd'))
+
+  const workspaceRegistry = {
+    list: () => [
+      {
+        id: 'workspace-main', title: 'Main directory workspace',
+        defaultEnvironmentId: 'environment-main',
+        getSessionHeaders: () => [],
+      },
+      {
+        id: 'workspace-cwd', title: 'Session cwd workspace',
+        defaultEnvironmentId: 'environment-missing',
+        getSessionHeaders: () => [{ cwd: main }, { cwd }],
+      },
+    ],
+    environments: {
+      // No `get`/`require`: only mainDirectory is available.
+      mainDirectory: id => id === 'environment-main' ? main : undefined,
+    },
+  }
+  const { ctx, routes } = pluginHost(workspaceRegistry)
+  const host = await startHost(ctx, routes)
+  try {
+    const state = await fetch(`${host.base}/plugins/dsh-agent-teams/state?summary=1`)
+    assert.equal(state.status, 200)
+    const payload = await state.json()
+    const rows = payload.teams.map(item => [item.teamId, item.workspace])
+    // main/.agent-teams is reached both from workspace-main's mainDirectory and
+    // from workspace-cwd's session cwd: the shared root is scanned once, under
+    // the first workspace that named it. workspace-cwd still contributes its
+    // own session cwd root.
+    assert.deepEqual(rows, [
+      ['main-team', 'Main directory workspace'],
+      ['cwd-team', 'Session cwd workspace'],
+    ])
+    assert.equal(rows.filter(([teamId]) => teamId === 'main-team').length, 1)
+  } finally {
+    await host.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('legacy workspace.path remains supported for older hosts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'agent-teams-workspace-legacy-'))
   const stateRoot = join(root, '.agent-teams')

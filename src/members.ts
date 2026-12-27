@@ -933,7 +933,16 @@ export function installMemberSelectionRuntime(
     if (!maintenanceRestore) {
       nativeModel?.select(selectionRef.current)
     }
-    const disposeSelection = installModelSelection(childCtx, selectionRef)
+    // 0.2.1 hosts read the selection ref; 0.2.2+ own selection on Agent.model
+    // and take a single argument. Call each host's declared shape so modern
+    // hosts never receive the removed argument.
+    const installSelection = installModelSelection as unknown as (
+      agentCtx: Context,
+      selection?: typeof selectionRef,
+    ) => () => void
+    const disposeSelection = installSelection.length >= 2
+      ? installSelection(childCtx, selectionRef)
+      : installSelection(childCtx)
     const applyLive = (nextSelection: Readonly<ModelSelection>): void => {
       selectionRef.current = { ...nextSelection }
       nativeModel?.select(selectionRef.current)
@@ -941,53 +950,90 @@ export function installMemberSelectionRuntime(
     liveModelControllers.set(child.id, applyLive)
     const fallback = selection.fallback
     let switched = false
+    let recovering = false
     const recoveryLifetime = new AbortController()
-    const disposeFallback = childCtx.on('agent/request-error', async (payload, next) => {
+    type RetryAction = { kind: 'retry' }
+    interface RequestFinishLike {
+      readonly agent: Agent
+      readonly turn: number
+      readonly reason: { readonly kind: string; readonly failure?: { readonly code: string; readonly message: string } }
+      readonly signal: AbortSignal
+    }
+    const recoverFromRequestFailure = async (
+      payload: { readonly agent: Agent; readonly turn: number; readonly signal: AbortSignal },
+      failure: { code: string; message: string },
+      next: () => Promise<RetryAction | undefined>,
+    ): Promise<RetryAction | undefined> => {
       if (payload.agent.id !== child.id) return next()
-      const transition = selectFallbackRoute(selectionRef.current, fallback, payload.failure.code, switched)
+      // A host that emits both events (or emits request-finish for one attempt
+      // more than once) must not switch the same attempt twice.
+      if (recovering) return next()
+      const transition = selectFallbackRoute(selectionRef.current, fallback, failure.code, switched)
       if (fallback === undefined || !transition.retry) return next()
       // The turn can survive plugin unload. Stop any queued recovery when
       // this child setup is disposed while waiting for the team lock.
       const signal = AbortSignal.any([payload.signal, recoveryLifetime.signal])
       if (signal.aborted) return next()
-      const committed = await commitFallbackRoute(stateRoot, teamId, memberName, child, fallback, signal, ctx, () => {
-        switched = transition.switched
-        selectionRef.current = transition.selection
-        ctx.logger.warn(`agent-teams: member ${child.id} switching to fallback ${fallback.provider}/${fallback.model} after ${payload.failure.code}`)
-        if (nativeModel === undefined) {
-          // Legacy recovery rebuilds the request without rerunning assembly.
-          selectionRef.assembled = transition.selection
-          return
-        }
+      recovering = true
+      try {
+        const committed = await commitFallbackRoute(stateRoot, teamId, memberName, child, fallback, signal, ctx, () => {
+          switched = transition.switched
+          selectionRef.current = transition.selection
+          ctx.logger.warn(`agent-teams: member ${child.id} switching to fallback ${fallback.provider}/${fallback.model} after ${failure.code}`)
+          if (nativeModel === undefined) {
+            // Legacy recovery rebuilds the request without rerunning assembly.
+            selectionRef.assembled = transition.selection
+            return
+          }
 
-        // Modern recovery fixes the route for all retries of a prepared step.
-        // Close that step without failing its task, then wake the same member in
-        // a new turn. The assignment and any completed calls are already in its
-        // session history, so there is no task retry or replay of input.
-        nativeModel.select(transition.selection)
-        const continuation = createUserMessage({
-          content: [{ type: 'text', text: 'AgentTeams switched to the configured fallback model. Continue the current work from the conversation history and recorded task state.' }],
-          source: agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(child)),
+          // Modern recovery fixes the route for all retries of a prepared step.
+          // Close that step without failing its task, then wake the same member in
+          // a new turn. The assignment and any completed calls are already in its
+          // session history, so there is no task retry or replay of input.
+          nativeModel.select(transition.selection)
+          const continuation = createUserMessage({
+            content: [{ type: 'text', text: 'AgentTeams switched to the configured fallback model. Continue the current work from the conversation history and recorded task state.' }],
+            source: agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(child)),
+          })
+          if (signal.aborted) return
+          child.cancel({ kind: 'hook', reason: 'agent-teams/model-fallback' }, { keepInbox: true })
+          try {
+            child.followup(continuation)
+          } catch (error) {
+            // Cancellation suppresses the host's agent/error event, so a rejected
+            // continuation still needs to settle the observed attempt.
+            const observed = observeFailedAttempt()
+            if (observed !== undefined) void recordFailure(payload.turn, failure, observed)
+            throw error
+          }
         })
-        if (signal.aborted) return
-        child.cancel({ kind: 'hook', reason: 'agent-teams/model-fallback' }, { keepInbox: true })
-        try {
-          child.followup(continuation)
-        } catch (error) {
-          // Cancellation suppresses the host's agent/error event, so a rejected
-          // continuation still needs to settle the observed attempt.
-          const observed = observeFailedAttempt()
-          if (observed !== undefined) void recordFailure(payload.turn, payload.failure, observed)
-          throw error
-        }
-      })
-      if (!committed) return next()
-      return nativeModel === undefined ? { kind: 'retry' as const } : undefined
+        if (!committed) return next()
+        return nativeModel === undefined ? { kind: 'retry' as const } : undefined
+      } finally {
+        recovering = false
+      }
+    }
+    // Older hosts report only failed model requests through agent/request-error.
+    const disposeFallback = childCtx.on('agent/request-error', (payload, next) =>
+      recoverFromRequestFailure(payload, payload.failure, next))
+    // Harness 0.4+ replaces it with agent/request-finish, which fires
+    // for every finished attempt; only failed ones may touch the fallback route.
+    const disposeRequestFinish = (childCtx as unknown as {
+      on(
+        name: 'agent/request-finish',
+        listener: (payload: RequestFinishLike, next: () => Promise<RetryAction | undefined>) => Promise<RetryAction | undefined>,
+      ): () => void
+    }).on('agent/request-finish', (payload, next) => {
+      if (payload.agent.id !== child.id) return next()
+      const reason = payload.reason
+      if ((reason.kind !== 'error' && reason.kind !== 'aborted') || reason.failure === undefined) return next()
+      return recoverFromRequestFailure(payload, reason.failure, next)
     })
     return () => {
       if (liveModelControllers.get(child.id) === applyLive) liveModelControllers.delete(child.id)
       recoveryLifetime.abort()
       disposeFallback()
+      disposeRequestFinish()
       disposeSelection()
       cleanupFailure()
     }

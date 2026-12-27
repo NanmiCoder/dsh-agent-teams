@@ -142,6 +142,7 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
     agent: child, turn: 1, step: 0, provider: 'fake', failure: { ...failure, code }, retryPolicy: policy, signal,
   })
   const memberError = (value, next = async () => undefined) => listeners.get('agent/request-error')?.(value, next) ?? next()
+  const memberFinish = (value, next = async () => undefined) => listeners.get('agent/request-finish')?.(value, next) ?? next()
   const settleSilently = () => {
     // The real driver settles after emitting agent/error. Deliberately omit
     // agent/status so recovery cannot depend on that edge reaching the plugin.
@@ -150,7 +151,7 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
   }
   settleOnCleanup = settleSilently
   return {
-    stateRoot, steers, deliveries, warnings, listeners, child, sessionEvents, memberError, payload, settleSilently, recovery, dispose,
+    stateRoot, steers, deliveries, warnings, listeners, child, sessionEvents, memberError, memberFinish, payload, settleSilently, recovery, dispose,
     turnEvent(type, data) {
       pendingFailures.push(listeners.get('session/event')?.(child.session, { type, data }))
     },
@@ -223,6 +224,50 @@ await test('native fallback continues once with default effort and reports a lat
   h.terminal({ turn: 2 })
   await eventually(async () => (await h.state()).tasks[0].status === 'failed' && (await h.mailbox()).length === 1)
   assert.equal((await h.state()).tasks[0].attemptId, 'a1')
+})
+
+await test('request-finish recovers a failed member once and delegates successful attempts', async t => {
+  const h = await fixture(t, { fallback: { provider: 'backup', model: 'backup-model' } })
+  const finish = reason => ({ agent: h.child, turn: 1, step: 0, reason, signal: new AbortController().signal })
+  let delegated = 0
+  const next = async () => { delegated++; return undefined }
+  // A successful attempt must delegate untouched and never consume the fallback.
+  assert.equal(await h.memberFinish(finish({ kind: 'completed' }), next), undefined)
+  assert.equal(delegated, 1)
+  // An aborted attempt (its turn signal is aborted) delegates without switching.
+  const abort = new AbortController()
+  abort.abort()
+  assert.equal(await h.memberFinish({
+    ...finish({ kind: 'aborted', failure: { code: 'AUTH', message: 'cancelled' } }), signal: abort.signal,
+  }, next), undefined)
+  assert.equal(delegated, 2)
+  // A failed attempt switches to the configured fallback and asks the host to retry.
+  assert.deepEqual(await h.memberFinish(finish({ kind: 'error', failure: { code: 'AUTH', message: 'denied' } }), next), { kind: 'retry' })
+  assert.equal((await h.state()).members[0].fallbackActive, true)
+  // Later failures (or the legacy event for the same attempt) never switch again.
+  assert.equal(await h.memberFinish(finish({ kind: 'error', failure: { code: 'RATE_LIMIT', message: 'slow down' } }), next), undefined)
+  assert.equal(await h.memberError(h.payload(undefined, 'AUTH'), next), undefined)
+  assert.equal(delegated, 4)
+  assert.equal((await h.state()).tasks[0].status, 'in_progress')
+})
+
+await test('request-finish switches a native-model member to its fallback and continues in a new turn', async t => {
+  const fallback = { provider: 'backup', model: 'backup-model' }
+  const h = await fixture(t, { fallback, nativeRecovery: true })
+  const payload = {
+    agent: h.child, turn: 1, step: 0,
+    reason: { kind: 'error', failure: { code: 'AUTH', message: 'denied' } },
+    signal: new AbortController().signal,
+  }
+  assert.equal(await h.memberFinish(payload), undefined)
+  assert.deepEqual(h.recovery[0], { selection: { provider: 'fake', model: 'primary' } })
+  assert.deepEqual(h.recovery[1], { selection: fallback })
+  assert.deepEqual(h.recovery[2], {
+    cause: { kind: 'hook', reason: 'agent-teams/model-fallback' }, options: { keepInbox: true },
+  })
+  assert.match(h.recovery[3].continuation.content[0].text, /Continue the current work/)
+  assert.equal((await h.state()).members[0].fallbackActive, true)
+  assert.equal((await h.state()).tasks[0].status, 'in_progress')
 })
 
 await test('disposed setup cannot resume fallback after the team lock is released', async t => {

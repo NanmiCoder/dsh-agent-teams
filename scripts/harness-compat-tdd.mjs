@@ -422,6 +422,50 @@ for (const fallbackActive of [false, true]) {
   })
 }
 
+await test('request-finish recovers only failed attempts and preserves fallback retry semantics', async t => {
+  const workspace = await mkdtemp(join(tmpdir(), 'agent-teams-finish-'))
+  t.after(() => rm(workspace, { recursive: true, force: true }))
+  await createTeamDir(join(workspace, '.agent-teams'), {
+    id: 'team', name: 'Team', captainSessionId: 'captain', createdAt: 1, taskSeq: 0, tasks: [],
+    members: [{ id: 'member-id', name: 'worker', status: 'idle', joinedAt: 1,
+      provider: 'primary', model: 'model', reasoningEffort: 'high',
+      fallback: { provider: 'backup', model: 'backup-model' } }],
+  })
+  const ctx = scope({ subagents: modernRuntime() })
+  t.after(() => ctx.dispose())
+  installMemberSelectionRuntime(ctx, '.agent-teams')
+  const agent = child({ workspace })
+  ctx.emit('agent/session-start', { agent, source: 'resume' })
+  const handlers = [...(agent.ctx.listeners.get('agent/request-finish') ?? [])]
+  assert.equal(handlers.length, 1)
+  const handler = handlers[0]
+  let delegated = 0
+  const next = async () => { delegated++; return undefined }
+  // A successful attempt delegates untouched and never consumes the fallback.
+  assert.equal(await handler({ agent, turn: 1, step: 0, reason: { kind: 'completed' }, signal }, next), undefined)
+  assert.equal(delegated, 1)
+  assert.deepEqual(await selection(agent), { provider: 'primary', model: 'model', reasoningEffort: 'high' })
+  // An aborted attempt delegates without switching.
+  assert.equal(await handler({
+    agent, turn: 1, step: 0, signal,
+    reason: { kind: 'aborted', failure: { code: 'ABORTED', message: 'cancelled' } },
+  }, next), undefined)
+  assert.equal(delegated, 2)
+  // A failed attempt switches to the configured fallback and asks the host to retry.
+  assert.deepEqual(await handler({
+    agent, turn: 1, step: 0, signal,
+    reason: { kind: 'error', failure: { code: 'AUTH', message: 'denied' } },
+  }, next), { kind: 'retry' })
+  assert.deepEqual(await requestSelection(agent), { provider: 'backup', model: 'backup-model' })
+  // A later failure never switches again.
+  let laterCalls = 0
+  assert.equal(await handler({
+    agent, turn: 1, step: 0, signal,
+    reason: { kind: 'error', failure: { code: 'RATE_LIMIT', message: 'slow down' } },
+  }, async () => { laterCalls++; return undefined }), undefined)
+  assert.equal(laterCalls, 1)
+})
+
 await test('continuable provider declarations work across the 0.3 boundary and reject one-shot providers', () => {
   assert.equal(supportsContinuableMembers({ continuable: true }), true)
   assert.equal(supportsContinuableMembers({ prepareContinuable() {} }), true)

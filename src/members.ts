@@ -934,12 +934,15 @@ export function installMemberSelectionRuntime(
       nativeModel?.select(selectionRef.current)
     }
     // 0.2.1 hosts read the selection ref; 0.2.2+ own selection on Agent.model
-    // and ignore the extra argument. Cast so one source compiles against both
-    // signatures (and against 0.4 hosts whose declaration takes one argument).
-    const disposeSelection = (installModelSelection as unknown as (
+    // and take a single argument. Call each host's declared shape so modern
+    // hosts never receive the removed argument.
+    const installSelection = installModelSelection as unknown as (
       agentCtx: Context,
-      selection: typeof selectionRef,
-    ) => () => void)(childCtx, selectionRef)
+      selection?: typeof selectionRef,
+    ) => () => void
+    const disposeSelection = installSelection.length >= 2
+      ? installSelection(childCtx, selectionRef)
+      : installSelection(childCtx)
     const applyLive = (nextSelection: Readonly<ModelSelection>): void => {
       selectionRef.current = { ...nextSelection }
       nativeModel?.select(selectionRef.current)

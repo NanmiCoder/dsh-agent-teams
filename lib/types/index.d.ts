@@ -88,4 +88,12 @@ export interface Config {
 export declare const Config: z<Config>;
 /** The model-facing usage policy: when and how to drive AgentTeams. */
 export declare function usageSectionText(toolNames: string, profilesText?: string): string;
+/**
+ * Validate the owner-configured state directory at mount (audit finding
+ * SEC-3): the value is joined under every workspace and later drives reads,
+ * writes, and recursive removal of team state, so a `..`-segment (or an
+ * absolute/backslash path) must fail the mount instead of escaping the
+ * workspace. Only a single normal relative path is accepted.
+ */
+export declare function resolveStateDir(raw: string | undefined): string;
 export declare function apply(ctx: Context, config: Config): void;

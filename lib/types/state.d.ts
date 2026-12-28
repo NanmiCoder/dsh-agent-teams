@@ -54,6 +54,16 @@ export declare function effectiveRuntimeControl(team: Pick<TeamState, 'phase' | 
 };
 /**
  * Serialize mutations of one team across the whole process.
+ *
+ * CONTRACT (audit findings SEC-4/SEC-5): this is a process-local mutex, not a
+ * file lock. Team state files must be mutated by exactly one DSH process per
+ * workspace. A second concurrent process (another app instance over the same
+ * workspace, or an import/repair script) races the atomic rename and can lose
+ * whole writes (last-write-wins), and `runtimeControl.ownerId` (a per-process
+ * random UUID) cannot distinguish a restarted owner from a second live one.
+ * Cross-process tools must take a workspace-level exclusive lease before
+ * touching team state, or be documented as offline-only.
+ *
  * @param key - the team id (or any mutation scope).
  * @param fn - the mutation to run exclusively.
  * @returns the mutation's result.

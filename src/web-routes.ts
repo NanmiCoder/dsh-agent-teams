@@ -108,8 +108,24 @@ export function writeJsonWithEtag(req: IncomingMessage, res: ServerResponse, bod
 
 function rejectAdmittedPeer(peer: WebAdmittedPeer): 401 | 403 | undefined {
   if (peer.signal?.aborted === true) return 401
-  if (peer.principal?.kind !== undefined && peer.principal.kind !== 'owner') return 403
+  // Fail closed (audit finding SEC-1): an admitted peer must present the
+  // host's owner principal. A peer whose principal is missing or names any
+  // other kind never passes, so mutating routes below can rely on the
+  // strongest admission the host supports instead of "principal not
+  // *provably* non-owner".
+  if (peer.principal?.kind !== 'owner') return 403
   return undefined
+}
+
+/**
+ * SEC-1 defense in depth for mutating handlers: re-check the admitted peer at
+ * the handler layer, so a future route registered outside the wrapper (or a
+ * wrapper regression) cannot act on a client-supplied session id without the
+ * strongest admission. `undefined` keeps the legacy gate model, whose
+ * authorization is enforced by `resolveRequestRejection` before the handler.
+ */
+export function nonOwnerPeerRejection(peer: WebAdmittedPeer | undefined): 401 | 403 | undefined {
+  return peer === undefined ? undefined : rejectAdmittedPeer(peer)
 }
 
 function resolveRequestRejection(

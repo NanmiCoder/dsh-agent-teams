@@ -37,7 +37,7 @@ import { installAgentTeamsGestureBoundary, registerAgentTeamsCommand } from './c
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { collectArchivedTeamsActivity, collectTeamsActivity } from './snapshot.ts'
+import { collectArchivedTeamsActivity, collectTeamsActivity, redactCrossWorkspaceSnapshots } from './snapshot.ts'
 import { findTeamByCaptain, readTeam } from './state.ts'
 import { listHostModelCatalog, type ModelSwitchRequest } from './members.ts'
 import { RuntimeControlError, type MemberModelChangeInput } from './runtime-control.ts'
@@ -48,7 +48,7 @@ import { installTeamCapabilities } from './capabilities.ts'
 import { agentTeamsSource, observedSessionFormatVersion } from './harness-compat.ts'
 import { TEAM_TOOL_NAMES } from './tool-names.ts'
 
-import { authenticatedWebRoutes, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
+import { authenticatedWebRoutes, nonOwnerPeerRejection, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
 
 /** Web-server service key candidates, newest first. */
 const WEB_SERVER_KEYS = ['webServer', 'httpServer'] as const
@@ -211,9 +211,35 @@ export function usageSectionText(toolNames: string, profilesText = ''): string {
 Tools: ${toolNames}${profilesText === '' ? '' : `\n\n${profilesText}`}`
 }
 
+/**
+ * Validate the owner-configured state directory at mount (audit finding
+ * SEC-3): the value is joined under every workspace and later drives reads,
+ * writes, and recursive removal of team state, so a `..`-segment (or an
+ * absolute/backslash path) must fail the mount instead of escaping the
+ * workspace. Only a single normal relative path is accepted.
+ */
+export function resolveStateDir(raw: string | undefined): string {
+  const value = (raw ?? '.agent-teams').trim()
+  const invalid = (reason: string): never => {
+    throw new Error(`agent-teams: invalid stateDir ${JSON.stringify(raw)} (${reason}); use a relative path such as ".agent-teams"`)
+  }
+  if (value === '') invalid('must not be empty')
+  if (value.includes('\\')) invalid('backslash separators are not allowed')
+  if (value.startsWith('/') || value.includes('://')) invalid('absolute paths are not allowed')
+  for (const segment of value.split('/')) {
+    if (segment === '' || segment === '.') invalid('must be a normalized relative path')
+    if (segment === '..') invalid("must not contain '..' segments")
+    // Reject Windows drive letters and reserved separators surfacing as segments.
+    if (/^[a-zA-Z]:$/.test(segment)) invalid('drive letters are not allowed')
+  }
+  return value
+}
+
 export function apply(ctx: Context, config: Config): void {
   const resolved: ToolsConfig = {
-    stateDir: config.stateDir ?? '.agent-teams',
+    // SEC-3: validated once, at mount; every consumer joins this value under
+    // a workspace, so a traversal value fails the boot instead of escaping.
+    stateDir: resolveStateDir(config.stateDir),
     memberProvider: config.memberProvider ?? 'spawn',
     memberModel: config.memberModel,
     memberLlmProvider: config.memberLlmProvider,
@@ -294,17 +320,32 @@ export function apply(ctx: Context, config: Config): void {
       const snapshots = url.searchParams.get('archived') === '1'
         ? await collectArchivedTeamsActivity(ctx, roots, captainSessionId)
         : await collectTeamsActivity(ctx, roots, captainSessionId, url.searchParams.get('summary') === '1')
-      writeJsonWithEtag(req, res, JSON.stringify({ teams: snapshots }))
+      // SEC-2: an unscoped read aggregates every registered workspace, so it
+      // keeps dashboard metadata but strips editor-only plan text, member
+      // error bodies, and message content previews. A `?session=` request
+      // keeps full fidelity for the one team it demonstrably focuses.
+      const payload = captainSessionId === undefined
+        ? redactCrossWorkspaceSnapshots(snapshots)
+        : snapshots
+      writeJsonWithEtag(req, res, JSON.stringify({ teams: payload }))
     },
   }), 'agent-teams: activity route')
 
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/halt',
-      handler: async (req, res) => {
+      handler: async (req, res, peer) => {
         if (req.method !== 'POST') {
           res.writeHead(405, { allow: 'POST', 'cache-control': 'no-store' })
           res.end()
+          return
+        }
+        // SEC-1 defense in depth: re-check the admitted peer at the handler
+        // layer before acting on the client-supplied session id.
+        const peerRejection = nonOwnerPeerRejection(peer)
+        if (peerRejection !== undefined) {
+          res.writeHead(peerRejection, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ error: peerRejection === 401 ? 'unauthorized' : 'forbidden' }))
           return
         }
         let payload: Record<string, unknown>
@@ -356,10 +397,18 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/plan',
-      handler: async (req, res) => {
+      handler: async (req, res, peer) => {
         if (req.method !== 'POST') {
           res.writeHead(405, { allow: 'POST', 'cache-control': 'no-store' })
           res.end()
+          return
+        }
+        // SEC-1 defense in depth: re-check the admitted peer at the handler
+        // layer before acting on the client-supplied session id.
+        const peerRejection = nonOwnerPeerRejection(peer)
+        if (peerRejection !== undefined) {
+          res.writeHead(peerRejection, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ error: peerRejection === 401 ? 'unauthorized' : 'forbidden' }))
           return
         }
         let payload: Record<string, unknown>
@@ -542,10 +591,18 @@ export function apply(ctx: Context, config: Config): void {
     const readPostControlTarget = async (
       req: import('node:http').IncomingMessage,
       res: import('node:http').ServerResponse,
+      peer?: import('./web-routes.ts').WebAdmittedPeer,
     ): Promise<{ payload: Record<string, unknown>; sessionId: string; teamId: string; target: { workspace: string; stateRoot: string; captain?: import('@deepseek-ai/dsh-agent').Agent } } | undefined> => {
       if (req.method !== 'POST') {
         res.writeHead(405, { allow: 'POST', 'cache-control': 'no-store' })
         res.end()
+        return undefined
+      }
+      // SEC-1 defense in depth: re-check the admitted peer at the handler
+      // layer before acting on the client-supplied session id.
+      const peerRejection = nonOwnerPeerRejection(peer)
+      if (peerRejection !== undefined) {
+        writeJsonError(res, peerRejection, peerRejection === 401 ? 'unauthorized' : 'forbidden')
         return undefined
       }
       let payload: Record<string, unknown>
@@ -592,8 +649,8 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/pause',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
+      handler: async (req, res, peer) => {
+        const parsed = await readPostControlTarget(req, res, peer)
         if (parsed === undefined) return
         const expectedRevision = typeof parsed.payload['expectedRevision'] === 'number' && Number.isSafeInteger(parsed.payload['expectedRevision'])
           ? parsed.payload['expectedRevision']
@@ -617,8 +674,8 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/resume',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
+      handler: async (req, res, peer) => {
+        const parsed = await readPostControlTarget(req, res, peer)
         if (parsed === undefined) return
         const expectedRevision = typeof parsed.payload['expectedRevision'] === 'number' && Number.isSafeInteger(parsed.payload['expectedRevision'])
           ? parsed.payload['expectedRevision']
@@ -650,8 +707,8 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/member-model',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
+      handler: async (req, res, peer) => {
+        const parsed = await readPostControlTarget(req, res, peer)
         if (parsed === undefined) return
         const expectedRevision = typeof parsed.payload['expectedRevision'] === 'number' && Number.isSafeInteger(parsed.payload['expectedRevision'])
           ? parsed.payload['expectedRevision']
@@ -710,8 +767,8 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/message',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
+      handler: async (req, res, peer) => {
+        const parsed = await readPostControlTarget(req, res, peer)
         if (parsed === undefined) return
         const to = typeof parsed.payload['to'] === 'string' ? parsed.payload['to'].trim() : ''
         const content = typeof parsed.payload['content'] === 'string' ? parsed.payload['content'].trim() : ''
@@ -739,8 +796,8 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/reassign',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
+      handler: async (req, res, peer) => {
+        const parsed = await readPostControlTarget(req, res, peer)
         if (parsed === undefined) return
         const taskId = typeof parsed.payload['taskId'] === 'string' ? parsed.payload['taskId'].trim() : ''
         const assignee = typeof parsed.payload['assignee'] === 'string' ? parsed.payload['assignee'].trim() : ''
@@ -770,8 +827,8 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/archive',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
+      handler: async (req, res, peer) => {
+        const parsed = await readPostControlTarget(req, res, peer)
         if (parsed === undefined) return
         try {
           const result = await agentTeamsRuntime.archiveTeam({
@@ -791,8 +848,8 @@ export function apply(ctx: Context, config: Config): void {
     ctx.effect(() => webServer.register({
       kind: 'exact',
       path: '/plugins/dsh-agent-teams/compact',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
+      handler: async (req, res, peer) => {
+        const parsed = await readPostControlTarget(req, res, peer)
         if (parsed === undefined) return
         const memberName = typeof parsed.payload['memberName'] === 'string' ? parsed.payload['memberName'].trim() : ''
         if (memberName === '') {

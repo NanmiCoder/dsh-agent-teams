@@ -29,14 +29,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
-import { ToolRuntime } from '@deepseek-ai/dsh-tools'
+import { mountToolStack } from './test-native-root.mjs'
 import { registerAgentTeamsTools } from '../lib/tools.js'
 import { readTeam, sanitizeKey, writeTeam } from '../lib/state.js'
-
 const requireTools = createRequire(import.meta.resolve('@deepseek-ai/dsh-tools'))
 const { createScope } = await import(pathToFileURL(requireTools.resolve('@deepseek-ai/dsh-scope')).href)
-
 const PROFILE = 'issue-234-team'
 const PROFILES = {
   [PROFILE]: {
@@ -44,7 +41,6 @@ const PROFILES = {
     tasks: [{ id: 'seed-1', subject: 'apply the fix', assignee: 'fixer' }],
   },
 }
-
 /** The two shells real gateways produced, plus a genuine inline plan. */
 const EMPTY_ARRAY_SHELL = { members: [], tasks: [] }
 const PLACEHOLDER_MEMBER_SHELL = {
@@ -55,7 +51,6 @@ const REAL_PLAN = {
   members: [{ name: 'scout', role: 'analyst' }],
   tasks: [{ id: 't1', subject: 'survey the roster', assignee: 'scout' }],
 }
-
 /**
  * Mount the real tool runtime over the shipped `agent_teams_create`.
  * @returns the dispatch helper plus real on-disk team readers.
@@ -63,10 +58,10 @@ const REAL_PLAN = {
 async function mount() {
   const workspace = await mkdtemp(join(tmpdir(), 'agentteams-234-'))
   const host = new Context()
-  const prompt = host.plugin(SystemPrompt, { includeHarnessIdentity: false })
-  await prompt.await()
-  const runtime = host.plugin(ToolRuntime, { mode: 'native' })
-  await runtime.await()
+  // DSH 0.4.0-rc.1: ToolRuntime has no `mode` config and loads only above a
+  // `sessionProjections` provider; mountToolStack supplies the minimal chain
+  // and selects the root registry `ctx.tools.setRoot()` now requires.
+  await mountToolStack(host)
   const definitions = []
   const agents = []
   const noop = () => {}
@@ -113,21 +108,19 @@ async function mount() {
     agents.push(agent)
     return agent
   }
-  const execute = (agent, args) => host.tools.execute({
-    name: 'agent_teams_create',
-    arguments: args,
-    callId: `issue-234-${++seq}`,
+  // DSH 0.4.0-rc.1: `tools.execute` takes a batch of `ToolCallBlock`s and
+  // returns per-call results; unwrap the single call's execution result.
+  const execute = async (agent, args) => (await host.tools.execute({
+    calls: [{ type: 'tool-call', id: `issue-234-${++seq}`, name: 'agent_teams_create', arguments: JSON.stringify(args) }],
     agent,
     signal: new AbortController().signal,
-  })
+  })).results[0].result
   /** Dispatch any registered tool through the same real runtime path. */
-  const executeTool = (agent, name, args) => host.tools.execute({
-    name,
-    arguments: args,
-    callId: `issue-234-${name}-${++seq}`,
+  const executeTool = async (agent, name, args) => (await host.tools.execute({
+    calls: [{ type: 'tool-call', id: `issue-234-${name}-${++seq}`, name, arguments: JSON.stringify(args) }],
     agent,
     signal: new AbortController().signal,
-  })
+  })).results[0].result
   const stateRoot = join(workspace, '.agent-teams')
   const loadTeam = teamId => readTeam(stateRoot, teamId)
   const saveTeam = team => writeTeam(stateRoot, team)
@@ -153,7 +146,6 @@ async function mount() {
     dispose: () => rm(workspace, { recursive: true, force: true }),
   }
 }
-
 for (const [label, plan] of [['an empty-array shell', EMPTY_ARRAY_SHELL], ['a placeholder-member shell', PLACEHOLDER_MEMBER_SHELL]]) {
   await test(`a profile with ${label} creates the configured profile team (issue #234)`, async () => {
     const fixture = await mount()
@@ -180,7 +172,6 @@ for (const [label, plan] of [['an empty-array shell', EMPTY_ARRAY_SHELL], ['a pl
     }
   })
 }
-
 await test('a profile with a real inline plan still trips the mutual-exclusion guard (issue #234)', async () => {
   const fixture = await mount()
   try {
@@ -198,7 +189,6 @@ await test('a profile with a real inline plan still trips the mutual-exclusion g
     await fixture.dispose()
   }
 })
-
 await test('a substantive member plus empty tasks is a real plan, not a shell (issue #234)', async () => {
   const fixture = await mount()
   try {
@@ -215,7 +205,6 @@ await test('a substantive member plus empty tasks is a real plan, not a shell (i
     await fixture.dispose()
   }
 })
-
 await test('a real inline plan without a profile still builds the inline roster (issue #234)', async () => {
   const fixture = await mount()
   try {
@@ -235,7 +224,6 @@ await test('a real inline plan without a profile still builds the inline roster 
     await fixture.dispose()
   }
 })
-
 await test('an inline plan persists its member execution prompt (#352)', async () => {
   const fixture = await mount()
   try {
@@ -257,7 +245,6 @@ await test('an inline plan persists its member execution prompt (#352)', async (
     await fixture.dispose()
   }
 })
-
 await test('a blank profile plus an empty shell equals "neither provided" (issue #234)', async () => {
   const fixture = await mount()
   try {
@@ -280,7 +267,6 @@ await test('a blank profile plus an empty shell equals "neither provided" (issue
     await fixture.dispose()
   }
 })
-
 /**
  * Mount a running team with one spawned member ("fixer"), a sibling member
  * ("scout") and the tasks the claim_task cases below need. Real gateways
@@ -325,7 +311,6 @@ async function mountRunningTeam(extraTasks = []) {
   await fixture.saveTeam(team)
   return { fixture, captain, fixer, scout, teamId: team.id }
 }
-
 await test('claim_task no longer advertises the deprecated assignee parameter (follow-up to #242)', async () => {
   // The model only fills arguments it can see. Publishing a parameter that a
   // member can only ignore or be rejected for is the defect; the raw-argument
@@ -340,7 +325,6 @@ await test('claim_task no longer advertises the deprecated assignee parameter (f
     await fixture.dispose()
   }
 })
-
 await test('a member claim ignores a blank or self-named materialized assignee (issue #234 follow-up)', async () => {
   const { fixture, fixer, teamId } = await mountRunningTeam()
   try {
@@ -353,7 +337,6 @@ await test('a member claim ignores a blank or self-named materialized assignee (
     let team = await fixture.loadTeam(teamId)
     assert.equal(team.tasks.find(entry => entry.id === 't1').status, 'claimed')
     assert.equal(team.tasks.find(entry => entry.id === 't1').attemptId, blank.value.attempt_id)
-
     // Restating the caller's own member name asks for exactly what a claim does;
     // the retry the gateway produced must return the same attempt, not an error.
     const selfNamed = await fixture.executeTool(fixer, 'agent_teams_claim_task', { task_id: 't1', assignee: 'fixer' })
@@ -361,18 +344,15 @@ await test('a member claim ignores a blank or self-named materialized assignee (
     assert.doesNotMatch(JSON.stringify(selfNamed), /members cannot set assignee when claiming a task/)
     assert.equal(selfNamed.value.assignee, 'fixer')
     assert.equal(selfNamed.value.attempt_id, blank.value.attempt_id)
-
     const padded = await fixture.executeTool(fixer, 'agent_teams_claim_task', { task_id: 't1', assignee: '  fixer  ' })
     assert.equal(padded.isError, false, JSON.stringify(padded))
     assert.equal(padded.value.attempt_id, blank.value.attempt_id)
-
     team = await fixture.loadTeam(teamId)
     assert.equal(team.tasks.find(entry => entry.id === 't1').assignee, 'fixer')
   } finally {
     await fixture.dispose()
   }
 })
-
 await test('a member claim still rejects redirecting the assignee at another member (issue #234 follow-up)', async () => {
   const { fixture, fixer, teamId } = await mountRunningTeam()
   try {
@@ -388,7 +368,6 @@ await test('a member claim still rejects redirecting the assignee at another mem
     await fixture.dispose()
   }
 })
-
 await test('a captain claim ignores a blank materialized assignee (issue #234 follow-up)', async () => {
   const { fixture, captain, teamId } = await mountRunningTeam()
   try {
@@ -403,7 +382,6 @@ await test('a captain claim ignores a blank materialized assignee (issue #234 fo
     await fixture.dispose()
   }
 })
-
 await test('a captain claim still rejects a non-empty assignee (issue #234 follow-up)', async () => {
   const { fixture, captain } = await mountRunningTeam()
   try {
@@ -414,7 +392,6 @@ await test('a captain claim still rejects a non-empty assignee (issue #234 follo
     await fixture.dispose()
   }
 })
-
 await test('a member cannot claim a task assigned to another member (issue #234 follow-up)', async () => {
   const { fixture, fixer, teamId } = await mountRunningTeam()
   try {
@@ -439,7 +416,6 @@ await test('a member cannot claim a task assigned to another member (issue #234 
     await fixture.dispose()
   }
 })
-
 await test('a captain cannot read a member attempt through a blank assignee (issue #234 follow-up)', async () => {
   // scout already holds this task, so the attempt id belongs to a member (#125).
   const { fixture, captain, teamId } = await mountRunningTeam([

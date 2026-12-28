@@ -12,6 +12,7 @@ import { drainMemberChildren, guardSubagentCreation, guardSubagentDelivery, inst
 import { installMemberSelectionRuntime, spawnMember } from '../lib/members.js'
 import { createTeamDir } from '../lib/state.js'
 import { CAPTAIN_TOOL_NAMES } from '../lib/tool-names.js'
+import { createFakeSessionProjections } from './test-native-root.mjs'
 
 const queueKey = Symbol.for('dsh.subagent.queuePrompt')
 const deliverKey = Symbol.for('dsh.subagent.deliverPrompt')
@@ -141,6 +142,13 @@ function child({ workspace = process.cwd(), effort, inherited = false } = {}) {
     session: { header: { cwd: workspace, parentSession: 'captain' }, ownEvents: () => inherited ? [] : [descriptor] },
   }
   agent.ctx = scope() // Harness 0.1.5 no longer exposes Context.agent.
+  // DSH 0.4 owns the member route in the Agent's durable model API; the plugin
+  // installs it through `agent.model.select()` instead of an agent/request
+  // waterfall override.
+  agent.model = {
+    select(selection) { agent.model.current = () => selection },
+    current: () => undefined,
+  }
   return agent
 }
 
@@ -163,6 +171,13 @@ async function requestSelection(agent) {
 await test('native SubagentRuntime keeps its receiver through FIFO delivery and retirement guard', async t => {
   const host = new Context()
   host.provide('workingDirectory', {})
+  // 0.4.0-rc.1: the delivery manager is created only after the `agents`
+  // service injects; without it `runtime.manager` stays undefined and the
+  // tree boundary is treated as unsupported.
+  host.provide('agents', { get: () => undefined, list: () => [] })
+  // 0.4.0-rc.1: SubagentRuntime also injects sessionProjections; an unmet
+  // inject makes its fiber silently never start under cordis 4.3.
+  host.provide('sessionProjections', createFakeSessionProjections())
   const fiber = host.plugin(SubagentRuntime)
   t.after(() => fiber.dispose())
   await fiber.await()
@@ -210,9 +225,27 @@ await test('native SubagentRuntime keeps its receiver through FIFO delivery and 
   }
   // Only the downstream continuation manager is replaced. The real Cordis
   // service method still executes this.requireContinuations(), unlike old fakes.
-  if (typeof runtime.startActivation === 'function') runtime.manager = manager
-  else runtime.continuations = manager
   const captain = { id: 'captain', session: { header: {} } }
+  if (typeof runtime.startActivation === 'function') {
+    // 0.4.0-rc.1: members are delivered through the audited tree manager
+    // (`rootOf` + `deliverToMember`), so emulate that surface instead of the
+    // legacy continuation manager while keeping the queue observable.
+    runtime.manager = {
+      rootOf: () => captain,
+      async deliverToMember(_root, id, body, options) {
+        accepted.push({ path: 'queue', parent: captain, id, body, source: options.source })
+        return 'accepted'
+      },
+      async sendMessage(_parent, id, body) {
+        accepted.push({ path: 'steer', parent: captain, id, body })
+        return 'steered'
+      },
+      resident: new Map(),
+      async dispose() {},
+    }
+  } else {
+    runtime.continuations = manager
+  }
   const ctx = scope({ subagents: runtime })
   const methodKey = typeof runtime.followup === 'function' ? 'followup' : typeof runtime[deliverKey] === 'function' ? deliverKey : queueKey
   const before = Object.getOwnPropertyDescriptor(runtime, methodKey)
@@ -221,7 +254,12 @@ await test('native SubagentRuntime keeps its receiver through FIFO delivery and 
   assert.deepEqual(accepted[0].source, source)
   assert.notEqual(accepted[0].path, 'steer')
   await assert.rejects(queueMemberPrompt(runtime, captain, 'retired', content, signal), { code: 'NOT_RESUMABLE' })
-  if (typeof runtime.sendMessage === 'function') {
+  if (typeof runtime.startActivation === 'function') {
+    // 0.4.0-rc.1: the audited tree boundary guards steering too, and member
+    // steering goes through the guarded `deliverToMember`, not the public
+    // runtime.sendMessage bypass.
+    await assert.rejects(steerMemberPrompt(runtime, captain, 'retired', content, signal), { code: 'NOT_RESUMABLE' })
+  } else if (typeof runtime.sendMessage === 'function') {
     await assert.rejects(runtime.sendMessage(captain, 'retired', content, { signal }), { code: 'NOT_RESUMABLE' })
     assert.equal(await runtime.sendMessage(captain, 'unrelated', content, { signal }), 'steered')
   }
@@ -332,13 +370,16 @@ await test('synchronous modern setup selects the first request, deduplicates eve
     provider: 'selected', model: 'selected-model', reasoningEffort: 'high',
   }, async () => {
     ctx.emit('agent/session-start', { agent, source: 'startup' })
-    assert.equal(agent.ctx.listeners.get('agent/request').size, 1)
+    // 0.4.0-rc.1: the member route installs an `agent/pre-step` selection
+    // listener (installModelSelection) next to the admission pre-step hook;
+    // there is no per-member `agent/request` override anymore.
+    assert.equal(agent.ctx.listeners.get('agent/pre-step').size, 2)
     ctx.emit('agent/session-start', { agent, source: 'compact' })
-    assert.equal(agent.ctx.listeners.get('agent/request').size, 1)
-    assert.deepEqual(await selection(agent), { provider: 'selected', model: 'selected-model', reasoningEffort: 'high' })
+    assert.equal(agent.ctx.listeners.get('agent/pre-step').size, 2)
+    assert.deepEqual(agent.model.current(), { provider: 'selected', model: 'selected-model', reasoningEffort: 'high' })
   })
   ctx.dispose()
-  assert.equal(agent.ctx.listeners.get('agent/request').size, 0)
+  assert.equal(agent.ctx.listeners.get('agent/pre-step').size, 0)
   assert.equal(agent.ctx.listeners.get('agent/error').size, 0)
   agent.ctx.dispose()
 })
@@ -404,20 +445,24 @@ for (const fallbackActive of [false, true]) {
     installMemberSelectionRuntime(ctx, '.agent-teams')
     const agent = child({ workspace })
     ctx.emit('agent/session-start', { agent, source: 'resume' })
-    assert.deepEqual(await selection(agent), fallbackActive
+    assert.deepEqual(agent.model.current(), fallbackActive
       ? { provider: 'backup', model: 'backup-model' }
       : { provider: 'primary', model: 'model', reasoningEffort: 'high' })
+    agent.cancel = () => {}
+    agent.followup = () => {}
     if (fallbackActive) {
       let delegated = 0
-      const handler = [...agent.ctx.listeners.get('agent/request-error')][0]
-      assert.equal(await handler({ agent, signal, failure: { code: 'AUTH' } }, async () => { delegated++ }), undefined)
+      // 0.4.0-rc.1: `agent/request-error` was replaced by `agent/request-finish`
+      // with the failure carried in `payload.reason`.
+      const handler = [...agent.ctx.listeners.get('agent/request-finish')][0]
+      assert.equal(await handler({ agent, signal, reason: { kind: 'error', failure: { code: 'AUTH' } } }, async () => { delegated++ }), undefined)
       assert.equal(delegated, 1)
     } else {
-      const handler = [...agent.ctx.listeners.get('agent/request-error')][0]
-      assert.deepEqual(await handler({ agent, signal, failure: { code: 'AUTH' } }, async () => undefined), { kind: 'retry' })
-      // Harness retries inside the SAME step, without assembling the prompt
-      // again. The accepted fallback must replace the captured request route.
-      assert.deepEqual(await requestSelection(agent), { provider: 'backup', model: 'backup-model' })
+      const handler = [...agent.ctx.listeners.get('agent/request-finish')][0]
+      assert.deepEqual(await handler({ agent, signal, reason: { kind: 'error', failure: { code: 'AUTH' } } }, async () => undefined), undefined)
+      // 0.4 owns the retry route in the durable model API: the accepted
+      // fallback is committed through `agent.model.select()` before the wake.
+      assert.deepEqual(agent.model.current(), { provider: 'backup', model: 'backup-model' })
     }
   })
 }
@@ -566,7 +611,8 @@ await test('managed activations restore scoped persona and tools before fresh an
       ctx.emit('agent/created', { agent, source: cold ? 'resume' : 'create' })
       assert.deepEqual(installed.get('filter'), setup.toolFilter)
       assert.equal(installed.get('persona'), setup.persona)
-      assert.equal((await selection(agent)).provider, 'primary')
+      await selection(agent) // still runs the assemble chain the persona check above reads
+      assert.equal(agent.model.current().provider, 'primary')
     }
     if (cold) await admit()
     else await bridge.withPending('captain', 'agent-teams:team:worker', { provider: 'primary', model: 'model' }, admit, setup)

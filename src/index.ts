@@ -55,6 +55,17 @@ const WEB_SERVER_KEYS = ['webServer', 'httpServer'] as const
 /** Workspace registry service key candidates, newest first. */
 const WORKSPACE_KEYS = ['workspaceRegistry', 'workspace'] as const
 
+/** Workspace directory across host generations: 0.4 resolves it through the
+ * registry's environments table, while 0.2 carried a `path` on the workspace
+ * record itself (the fake registries of harness tests use that legacy shape). */
+const workspaceDirectoryOf = (registry: WorkspaceRegistry, workspace: { defaultEnvironmentId: string }): string => {
+  const environments = (registry as { environments?: { mainDirectory(id: string): string } }).environments
+  if (environments !== undefined) return environments.mainDirectory(workspace.defaultEnvironmentId)
+  const legacy = (workspace as { path?: string }).path
+  if (typeof legacy === 'string') return legacy
+  throw new Error('dsh-agent-teams: workspace exposes neither environments.mainDirectory nor a legacy path')
+}
+
 export const name = 'agent-teams'
 export const inject = ['tools', 'llm', 'subagents', 'systemPrompt', 'agents']
 
@@ -276,8 +287,8 @@ export function apply(ctx: Context, config: Config): void {
         workspace: workspace.title,
         // The panel audits the same current bytes as agent_teams_status, so it
         // cannot advertise a passing gate over a changed revision (#161).
-        workspacePath: workspace.path,
-        stateRoot: join(workspace.path, resolved.stateDir),
+        workspacePath: workspaceDirectoryOf(workspaceRegistry, workspace),
+        stateRoot: join(workspaceDirectoryOf(workspaceRegistry, workspace), resolved.stateDir),
       }))
       // ?archived=1 serves teams moved to archive/ (post-delete review).
       const snapshots = url.searchParams.get('archived') === '1'
@@ -514,11 +525,12 @@ export function apply(ctx: Context, config: Config): void {
       // Cross-workspace / post-restart fallback for TeamConsole actions when the
       // captain session is currently cold. Match the exact teamId + captainSessionId.
       for (const ws of workspaceRegistry.list()) {
-        const stateRoot = join(ws.path, resolved.stateDir)
+        const wsPath = workspaceDirectoryOf(workspaceRegistry, ws)
+        const stateRoot = join(wsPath, resolved.stateDir)
         try {
           const team = await readTeam(stateRoot, teamId)
           if (team !== undefined && team.captainSessionId === sessionId) {
-            return { workspace: ws.path, stateRoot, captain: liveCaptain }
+            return { workspace: wsPath, stateRoot, captain: liveCaptain }
           }
         } catch {
           continue

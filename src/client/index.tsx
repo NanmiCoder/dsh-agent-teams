@@ -34,7 +34,7 @@ import {
   TeamActivityIcon,
 } from './TeamSessionPanel.tsx'
 import {
-  AGENT_TEAMS_LOCALE_NAMESPACE, en, zh, type AgentTeamsLocaleKey,
+  AGENT_TEAMS_LOCALE_NAMESPACE, en, ru, zh, type AgentTeamsLocaleKey,
 } from './locales.ts'
 import { openAgentTeamMember, type AgentTeamsLayoutNavigator, type AgentTeamsWorkspaceNavigator } from './session-navigation.ts'
 
@@ -88,7 +88,7 @@ export function apply(ctx: ClientContext): void {
   const consoleState = createTeamConsoleState()
   const consoleNavigation = createConsoleReturnTarget()
   ctx.effect(
-    () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en }),
+    () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en, ru }),
     'agent-teams: dictionaries',
   )
   const openMemberRequest = (parentId: SessionId, childId: SessionId): Promise<'subagent' | 'session' | 'cancelled' | 'failed'> => (

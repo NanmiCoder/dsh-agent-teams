@@ -88,7 +88,19 @@ export function apply(ctx: ClientContext): void {
   const consoleState = createTeamConsoleState()
   const consoleNavigation = createConsoleReturnTarget()
   ctx.effect(
-    () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en, ru }),
+    () => {
+      // Builtin zh/en ride the typed bilingual form; `ru` is a language-pack
+      // contribution: dictionary through the single-locale overload and a
+      // selectable language row with the mandatory fallback chain to English.
+      const disposeDictionaries = ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en })
+      const disposeRu = ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, 'ru', ru)
+      const disposeLanguage = ctx.locale.addLanguage({ id: 'ru', label: 'Русский', fallback: 'en' })
+      return () => {
+        disposeLanguage()
+        disposeRu()
+        disposeDictionaries()
+      }
+    },
     'agent-teams: dictionaries',
   )
   const openMemberRequest = (parentId: SessionId, childId: SessionId): Promise<'subagent' | 'session' | 'cancelled' | 'failed'> => (

@@ -82,3 +82,37 @@
   them to raw UTF-8, which broke the byte-for-byte `sync:compatibility` check).
 - Final gates: `pnpm typecheck` exit 0; `pnpm build` exit 0 (lib/ artifacts
   refreshed); full `pnpm verify` exit 0 with 480 PASS lines, 0 ELIFECYCLE.
+
+## Дополнение (t7): signed entry URL в runtime E2E на 0.4.0-rc.1
+
+Симптом: `verify:runtime-e2e` с `DSH_FORCE_RUNTIME_E2E=1` на Node 24 падал с
+`AssertionError: auth provider must supply signed entry URL`
+(`scripts/fixtures/harness-runtime-control-e2e.mjs`).
+
+Разбор:
+- В 0.4 у `connection` больше нет `authenticatedUrl()` (в 0.2 fixture опирался
+  на него в первую очередь). Signed entry URL в 0.4 выдаёт только плагин
+  `@deepseek-ai/dsh-host-authentication-token` через синхронный listener
+  `webserver/entry-url` (см. `docs/subsystems/web-server.md` хоста и
+  `src/index.ts` плагина токена).
+- Корневая причина падения: в графе зависимостей 0.4 токен-плагин больше не
+  ко-устанавливается соседом `@deepseek-ai/dsh` в cohort-каталоге, поэтому
+  fixture-раннер (`existsSync(dshScopeDir/dsh-host-authentication-token)`)
+  считал его отсутствующим, не вставлял его в `cordis.patch.yml`, и у хоста не
+  было ни одного auth-провайдера. Сам код плагина agent-teams тут ни при чём —
+  это пробел тестовой обвязки.
+- Фикс (`scripts/verify-runtime-e2e.mjs`): токен-плагин резолвится через
+  require-граф самого `@deepseek-ai/dsh`; профильный `node_modules/@deepseek-ai`
+  собирается как реальный каталог с посимвольными symlink'ами на cohort плюс
+  symlink на токен-плагин (dir-symlink не может добавить дочернюю запись, не
+  мутируя pnpm-стор). Планировщик патча включает `runtime-lab-auth-token`, как
+  и раньше. Fixture оставлен без изменений (fallback-emit `webserver/entry-url`
+  корректен для 0.4).
+- Попутно закрыт пробелmerged-локали: стаб `ctx.locale` в
+  `scripts/client-harness-migration.test.mjs` не имел `addLanguage`, который
+  теперь вызывает клиентский `apply` после портирования словаря `ru`.
+
+Верификация: на Node 24.24.0 E2E проходит целиком — «real-Harness mock-LLM E2E
+PASSED (wireRequests=19, switchedRev=3)»; на локальном Node 23.6.0 полный
+`pnpm verify` exit 0, 486 PASS, 0 ELIFECYCLE, 2 документированных SKIP (см.
+выше); typecheck 0, build 0, git-artifacts совпадают.

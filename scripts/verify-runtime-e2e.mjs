@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
@@ -48,12 +48,37 @@ try {
   const workspace = join(work, 'workspace')
   const tracePath = join(work, 'trace.jsonl')
 
-  mkdirSync(join(profile, 'node_modules', '@nanmicoder'), { recursive: true })
   mkdirSync(workspace, { recursive: true })
-  linkDir(dshScopeDir, join(profile, 'node_modules', '@deepseek-ai'))
+
+  // DSH 0.4 no longer co-installs the token authentication plugin next to
+  // `@deepseek-ai/dsh` (in 0.2 the cohort carried it as a sibling), yet the
+  // signed entry-URL provider lives there: without it, authenticated routes
+  // have no credential verifier and `webserver/entry-url` collects nothing.
+  // Resolve it through DSH's own dependency graph and expose it to the
+  // profile's plugin loader alongside the rest of the cohort.
+  const dshRequire = createRequire(dshPkgPath)
+  let authTokenPkgDir
+  try {
+    authTokenPkgDir = dirname(dshRequire.resolve('@deepseek-ai/dsh-host-authentication-token/package.json'))
+  } catch {
+    authTokenPkgDir = undefined
+  }
+  const scopeLink = join(profile, 'node_modules', '@deepseek-ai')
+  if (authTokenPkgDir === undefined) {
+    linkDir(dshScopeDir, scopeLink)
+  } else {
+    // A dir symlink cannot gain extra children without mutating the store, so
+    // mirror the cohort with per-package symlinks and append the token plugin.
+    mkdirSync(scopeLink, { recursive: true })
+    for (const entry of readdirSync(dshScopeDir)) {
+      linkDir(join(dshScopeDir, entry), join(scopeLink, entry))
+    }
+    linkDir(authTokenPkgDir, join(scopeLink, 'dsh-host-authentication-token'))
+  }
+  mkdirSync(join(profile, 'node_modules', '@nanmicoder'), { recursive: true })
   linkDir(ROOT, join(profile, 'node_modules', '@nanmicoder', 'dsh-agent-teams'))
 
-  const hasAuthToken = existsSync(join(dshScopeDir, 'dsh-host-authentication-token', 'package.json'))
+  const hasAuthToken = authTokenPkgDir !== undefined
   writeFileSync(join(profile, 'package.json'), JSON.stringify({
     name: 'runtime-control-e2e-profile',
     version: '0.0.0',

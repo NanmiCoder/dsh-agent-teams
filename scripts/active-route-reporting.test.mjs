@@ -11,8 +11,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
-import { ToolRuntime } from '@deepseek-ai/dsh-tools'
+import { mountToolStack } from './test-native-root.mjs'
 import { registerAgentTeamsTools } from '../lib/tools.js'
 import { effectiveMemberRoute } from '../lib/members.js'
 import { assembleTeamSnapshot, memberModelRoute } from '../lib/snapshot.js'
@@ -26,10 +25,10 @@ const noop = () => {}
 async function mountFixture() {
   const workspace = await mkdtemp(join(tmpdir(), 'agentteams-active-route-'))
   const host = new Context()
-  const prompt = host.plugin(SystemPrompt, { includeHarnessIdentity: false })
-  await prompt.await()
-  const runtime = host.plugin(ToolRuntime, { mode: 'native' })
-  await runtime.await()
+  // DSH 0.4.0-rc.1: ToolRuntime has no `mode` config and loads only above a
+  // `sessionProjections` provider; mountToolStack supplies the minimal chain
+  // and selects the root registry `ctx.tools.setRoot()` now requires.
+  await mountToolStack(host)
   const definitions = []
   const agents = []
   const pluginCtx = {
@@ -81,13 +80,13 @@ async function mountFixture() {
     agents.push(agent)
     return agent
   }
-  const executeTool = (agent, name, args) => host.tools.execute({
-    name,
-    arguments: args,
-    callId: `route-${name}-${++seq}`,
+  // DSH 0.4.0-rc.1: `tools.execute` takes a batch of `ToolCallBlock`s and
+  // returns per-call results; unwrap the single call's execution result.
+  const executeTool = async (agent, name, args) => (await host.tools.execute({
+    calls: [{ type: 'tool-call', id: `route-${name}-${++seq}`, name, arguments: JSON.stringify(args) }],
     agent,
     signal: new AbortController().signal,
-  })
+  })).results[0].result
   const stateRoot = join(workspace, '.agent-teams')
   return {
     workspace,

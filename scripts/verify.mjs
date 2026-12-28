@@ -1571,10 +1571,23 @@ function descriptorEvent(label, agentProvider = 'descriptor-provider', agentMode
 
 function fakeChildContext({ label, parentSessionId, cwd, agentProvider, agentModel }) {
   const listeners = new Map()
+  // DSH 0.4.0-rc.1 owns the member route in the Agent's durable model API:
+  // the plugin applies it with `agent.model.select(...)` and never registers
+  // the legacy `system-prompt/assemble` + `agent/request` bridge on children.
+  let selected
   return {
     listeners,
     context: {
       agent: {
+        id: `child:${label}`,
+        model: {
+          select(selection) {
+            selected = { ...selection }
+          },
+          current() {
+            return selected === undefined ? undefined : { ...selected }
+          },
+        },
         session: {
           header: { parentSession: parentSessionId, cwd, seedLength: 0 },
           events: [descriptorEvent(label, agentProvider, agentModel)],
@@ -1589,14 +1602,9 @@ function fakeChildContext({ label, parentSessionId, cwd, agentProvider, agentMod
 }
 
 async function routedConfig(child) {
-  const assemble = child.listeners.get('system-prompt/assemble')
-  const request = child.listeners.get('agent/request')
-  await assemble({}, {}, async () => ({ variables: {} }))
-  return request({}, async () => ({
-    provider: 'unselected-provider',
-    model: 'unselected-model',
-    reasoningEffort: 'low',
-  }))
+  const current = child.context.agent.model.current()
+  if (current === undefined) throw new Error('child model route was not installed')
+  return current
 }
 
 let setupMemberSelection

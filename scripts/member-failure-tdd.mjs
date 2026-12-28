@@ -82,6 +82,8 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
   const disposers = []
   const ctx = {
     logger: { debug() {}, warn(message) { warnings.push(message) } },
+    // llm-retry 0.4.0-rc.1 checks `ctx.fiber.uid` before delegating recovery.
+    fiber: { uid: 'fixture-fiber' },
     agents: { list: () => [], get(id) { return id === child.id ? child : id === captain.id && !captainOffline ? captain : undefined } },
     on(name, listener) { rootListeners.set(name, listener); return () => rootListeners.delete(name) },
     effect(setup) { const dispose = setup(); disposers.push(dispose); return dispose },
@@ -128,7 +130,14 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
   const retryDisposers = []
   installRetry({
     logger: ctx.logger,
-    sessionProjections: { register(value) { projection = value }, stateOf() { return retryState } },
+    fiber: { uid: 'fixture-fiber' },
+    sessionProjections: {
+      register(definition) {
+        projection = definition
+        // 0.4.0-rc.1: `register` resolves to a handle that reads the folded state.
+        return Promise.resolve({ stateOf: () => retryState })
+      },
+    },
     on(_name, listener) { retryHandler = listener; return () => {} },
     effect(setup) { retryDisposers.push(setup()) },
   })
@@ -138,10 +147,14 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
     retryState = projection.apply(retryState, { type, data })
   }
   const failure = { code: 'STREAM_CLOSED', message: 'SSE stream ended without [DONE]' }
+  // DSH 0.4.0-rc.1: `agent/request-error` became `agent/request-finish`; the
+  // failure arrives as `reason: { kind: 'error' | 'aborted', failure }` and the
+  // provider as `config.provider`.
   const payload = (policy, code = failure.code, signal = new AbortController().signal) => ({
-    agent: child, turn: 1, step: 0, provider: 'fake', failure: { ...failure, code }, retryPolicy: policy, signal,
+    agent: child, turn: 1, step: 0, config: { provider: 'fake' },
+    reason: { kind: 'error', failure: { ...failure, code } }, retryPolicy: policy, signal,
   })
-  const memberError = (value, next = async () => undefined) => listeners.get('agent/request-error')?.(value, next) ?? next()
+  const memberError = (value, next = async () => undefined) => listeners.get('agent/request-finish')?.(value, next) ?? next()
   const settleSilently = () => {
     // The real driver settles after emitting agent/error. Deliberately omit
     // agent/status so recovery cannot depend on that edge reaching the plugin.

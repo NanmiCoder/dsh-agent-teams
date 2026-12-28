@@ -132,6 +132,16 @@ export interface TeamSnapshotOptions {
      */
     readonly workspacePath?: string;
 }
+/**
+ * Cross-workspace data minimization for the aggregate `/state` read (audit
+ * finding SEC-2). An unscoped request aggregates every registered workspace,
+ * so the response keeps dashboard metadata but strips the fields that only a
+ * team-scoped view needs: editor-only plan text (`executionPrompt`, task and
+ * team `description`), member error bodies, and per-message content previews.
+ * A request with an explicit `?session=` keeps full fidelity, because the
+ * requesting panel demonstrably focuses that one team.
+ */
+export declare function redactCrossWorkspaceSnapshots(snapshots: readonly TeamActivitySnapshot[]): TeamActivitySnapshot[];
 /** Compact `provider/model` route for the activity panel, or just the model. */
 export declare function memberModelRoute(member: {
     provider?: string;

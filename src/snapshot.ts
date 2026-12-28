@@ -146,6 +146,38 @@ export interface TeamSnapshotOptions {
   readonly workspacePath?: string
 }
 
+/**
+ * Cross-workspace data minimization for the aggregate `/state` read (audit
+ * finding SEC-2). An unscoped request aggregates every registered workspace,
+ * so the response keeps dashboard metadata but strips the fields that only a
+ * team-scoped view needs: editor-only plan text (`executionPrompt`, task and
+ * team `description`), member error bodies, and per-message content previews.
+ * A request with an explicit `?session=` keeps full fidelity, because the
+ * requesting panel demonstrably focuses that one team.
+ */
+export function redactCrossWorkspaceSnapshots(
+  snapshots: readonly TeamActivitySnapshot[],
+): TeamActivitySnapshot[] {
+  return snapshots.map(team => ({
+    ...team,
+    ...team.description === undefined ? {} : { description: undefined },
+    members: team.members.map(member => ({
+      ...member,
+      ...member.executionPrompt === undefined ? {} : { executionPrompt: undefined },
+      ...member.lastError === undefined ? {} : { lastError: undefined },
+      ...member.spawnError === undefined ? {} : { spawnError: undefined },
+    })),
+    tasks: team.tasks.map(task => ({
+      ...task,
+      ...task.description === undefined ? {} : { description: undefined },
+    })),
+    captainInbox: team.captainInbox.map(message => ({ from: message.from, content: '' })),
+    ...team.messages === undefined ? {} : {
+      messages: team.messages.map(message => ({ ...message, content: '' })),
+    },
+  }))
+}
+
 /** The current task of a member: its first unfinished owned task. */
 function currentTaskOf(memberName: string, tasks: readonly TeamTask[]): string {
   for (const task of tasks) {

@@ -280,6 +280,7 @@ function directPrompt(parent, childId, content, options) {
     : ctx.subagents.followup(parent, childId, content, options)
 }
 
+const planningRules = 'Plan from the goal. '.repeat(24) + 'Route the final task to release.'
 const agentTeamsRuntime = registerAgentTeamsTools(ctx, {
   stateDir: '.agent-teams',
   memberProvider: 'spawn',
@@ -301,7 +302,7 @@ const agentTeamsRuntime = registerAgentTeamsTools(ctx, {
     },
     'dynamic-delivery': {
       description: 'roster only',
-      protocol: 'Plan from the goal. Do not invent unanswered questions.',
+      protocol: planningRules,
       taskPlanning: 'captain',
       members: [
         { name: 'analyst', role: 'requirements analyst', model: 'fake-analyst' },
@@ -493,6 +494,9 @@ try {
     (await readTeam(stateRoot, 'profile-demo'))?.tasks[1]?.status === 'pending'
       && !deliveries.some(delivery => delivery.childId === implementer?.id && String(delivery.content?.[0]?.text ?? '').includes('Implement')))
   await call('agent_teams_reassign_task', { task_id: firstSeed.id, assignee: 'analyst', reason: 'retry after user answer' })
+  const assignments = deliveries.filter(item => item.childId === analyst.id && item.content[0]?.text.includes('automatic task assignment'))
+  check('a continued member receives its protocol once across assignments',
+    assignments.length === 2 && !assignments[1].content[0].text.includes('Discuss, then implement'))
   const retryClaim = await call('agent_teams_claim_task', { task_id: firstSeed.id }, analyst)
   await call('agent_teams_update_task', { task_id: firstSeed.id, status: 'in_progress', attempt_id: retryClaim.attempt_id }, analyst)
   await call('agent_teams_update_task', {
@@ -561,6 +565,11 @@ try {
     profile: 'dynamic-delivery',
     approval: 'required',
   })
+  const createOutput = definitions.get('agent_teams_create').output
+  check('the captain sees the full selected protocol in the staged create result',
+    createdDynamic.protocol === planningRules
+      && createOutput.schema.properties.protocol?.type === 'string'
+      && createOutput.render({}, createdDynamic)[0].text.includes(planningRules))
   const stagedDynamic = await readTeam(stateRoot, 'dynamic-demo')
   check('captain-planning create stages only the configured roster',
     createdDynamic.profile === 'dynamic-delivery'

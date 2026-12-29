@@ -192,6 +192,56 @@ test('mainDirectory-only environments, session cwd roots and duplicate roots res
   }
 })
 
+test('an unresolvable workspace is skipped without failing the state route', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-teams-workspace-broken-'))
+  const main = join(root, 'main')
+  await mkdir(main, { recursive: true })
+  await createTeamDir(join(main, '.agent-teams'), team('healthy-team', 'cap-healthy'))
+
+  const workspaceRegistry = {
+    list: () => [
+      {
+        id: 'workspace-broken', title: 'Broken workspace',
+        defaultEnvironmentId: 'environment-broken',
+        // No legacy path, no usable environment and no session directories.
+        getSessionHeaders: () => [],
+      },
+      {
+        id: 'workspace-healthy', title: 'Healthy workspace',
+        defaultEnvironmentId: 'environment-healthy',
+        getSessionHeaders: () => [],
+      },
+    ],
+    environments: {
+      get: () => undefined,
+      mainDirectory: id => {
+        if (id === 'environment-broken') throw new Error('environment is unavailable')
+        if (id === 'environment-healthy') return main
+        return undefined
+      },
+    },
+  }
+  const { ctx, routes } = pluginHost(workspaceRegistry)
+  const host = await startHost(ctx, routes)
+  try {
+    const state = await fetch(`${host.base}/plugins/dsh-agent-teams/state?summary=1`)
+    assert.equal(state.status, 200)
+    const payload = await state.json()
+    assert.deepEqual(payload.teams.map(item => [item.teamId, item.workspace]), [['healthy-team', 'Healthy workspace']])
+    // The healthy workspace remains addressable by the cold-captain control routes.
+    const pause = await fetch(`${host.base}/plugins/dsh-agent-teams/pause`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'cap-healthy', teamId: 'healthy-team' }),
+    })
+    assert.equal(pause.status, 200)
+    assert.equal((await pause.json()).status, 'paused')
+  } finally {
+    await host.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('legacy workspace.path remains supported for older hosts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'agent-teams-workspace-legacy-'))
   const stateRoot = join(root, '.agent-teams')

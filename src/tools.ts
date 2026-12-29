@@ -109,7 +109,7 @@ import {
 import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamMessage, type TeamState, type TeamTask } from './types.ts'
 import { collectCompletedDependencyOutputs, formatDependencyOutputs, installTeamScheduler } from './scheduler.ts'
 import { installMailboxAdmission, isCurrentMail, mailboxContent, mailboxPrompt, readCurrentMailboxLocked } from './mailbox.ts'
-import { resolveTeamProfile } from './profiles.ts'
+import { PROFILE_PROTOCOL_PROMPT_LIMIT, resolveTeamProfile } from './profiles.ts'
 import { forkLineageNote, leadIdentityOf, leadIdentityOfAsync, nearestLiveLead, sessionLeadsTeam, sessionLeadsTeamAsync } from './lineage.ts'
 
 export { steerCaptainReport } from './members.ts'
@@ -1088,6 +1088,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           state_dir: { type: 'string', required: true },
           phase: { type: 'string', required: true },
           profile: { type: 'string' },
+          protocol: { type: 'string' },
           task_planning: { type: 'string' },
           members: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { member_name: { type: 'string', required: true }, member_id: { type: 'string', required: true }, member_role: { type: 'string' }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, reasoning_effort: { type: 'string' }, tool_policy: { type: 'string' }, status: { type: 'string', required: true } } } },
           tasks: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { task_id: { type: 'string', required: true }, seed_id: { type: 'string', required: true }, subject: { type: 'string', required: true }, status: { type: 'string', required: true }, kind: { type: 'string' }, assignee: { type: 'string' }, dependencies: { type: 'array', items: { type: 'string' }, required: true } } } },
@@ -1098,6 +1099,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         text: (value.phase === 'staged'
           ? `Team "${value.team_name}" plan created under ${value.state_dir}. It is staged: finish the roster and DAG, then wait for the user to edit and approve it. Do not start or approve it yourself.`
           : `Team "${value.team_name}" created (id ${value.team_id}) under ${value.state_dir}. You are the captain.`)
+          + (value.protocol === undefined ? '' : `\n\nProfile protocol:\n${value.protocol}\n`)
           + (value.tasks === undefined ? '' : '\n' + value.tasks.map(task => `${task.task_id} [${task.seed_id}]: ${task.subject}; assignee=${task.assignee ?? 'unassigned'}; dependencies=${task.dependencies.join(',')}`).join('\n')),
       }],
       // The conversation card folds this durable result, and the card cannot
@@ -1239,6 +1241,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         state_dir: join(stateRoot, snapshot.id),
         phase: snapshot.phase ?? 'running',
         ...snapshot.profile === undefined ? {} : { profile: snapshot.profile.name },
+        ...snapshot.profile?.protocol === undefined ? {} : { protocol: snapshot.profile.protocol },
         task_planning: snapshot.profile?.taskPlanning ?? 'seed',
         members: snapshot.members.map((member) => {
           const route = effectiveMemberRoute(member)
@@ -1576,6 +1579,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         return { member: { ...member }, requeued }
       })
       if (revoked.member.id !== '') {
+        scheduler.forgetMember(revoked.member.id)
         await recordRetiredMemberIds(stateRoot, [revoked.member.id])
         await stopTeamMemberActivations(ctx, await memberOperationParent(ctx, team, captain), [revoked.member], exec.signal)
       }
@@ -2576,7 +2580,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             name: team.profile.name,
             ...team.profile.protocol === undefined
               ? {}
-              : { protocol: team.profile.protocol.slice(0, 240) },
+              : { protocol: team.profile.protocol.slice(0, PROFILE_PROTOCOL_PROMPT_LIMIT) },
             ...team.profile.taskPlanning === undefined ? {} : { task_planning: team.profile.taskPlanning },
           },
         },
@@ -2735,6 +2739,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         await writeTeam(stateRoot, fresh)
         return roster
       })
+      for (const member of members) scheduler.forgetMember(member.id)
       await recordRetiredMemberIds(stateRoot, members.map(member => member.id))
       await stopTeamMemberActivations(ctx, await memberOperationParent(ctx, team, captain), members, exec.signal)
       await withTeamLock(teamLockKey(stateRoot, team.id), async () => {
@@ -2972,6 +2977,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       await writeTeam(stateRoot, fresh)
       return { teamName: fresh.name, captainSessionId: fresh.captainSessionId, roster }
     })
+    for (const member of prepared.roster) scheduler.forgetMember(member.id)
     await recordRetiredMemberIds(stateRoot, prepared.roster.map(member => member.id))
     const anchor = captain?.id === prepared.captainSessionId
       ? captain

@@ -30,6 +30,8 @@ export interface TeamScheduler {
     kickMember(workspace: string, teamId: string, memberName: string, captain?: Agent): Promise<void>;
     /** Clear a parked open-attempt marker so an explicit resume can wake the member. */
     clearParkedAttempt(memberId: string): void;
+    /** Release process-local state when a durable member is retired. */
+    forgetMember(memberId: string): void;
     /** Mark an already-resumed open attempt as owned so a post-resume kick never rotates its attemptId. */
     parkAttempt?(memberId: string, attemptId: string): void;
 }

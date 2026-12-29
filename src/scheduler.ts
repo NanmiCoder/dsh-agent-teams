@@ -62,6 +62,8 @@ export interface TeamScheduler {
   kickMember(workspace: string, teamId: string, memberName: string, captain?: Agent): Promise<void>
   /** Clear a parked open-attempt marker so an explicit resume can wake the member. */
   clearParkedAttempt(memberId: string): void
+  /** Release process-local state when a durable member is retired. */
+  forgetMember(memberId: string): void
   /** Mark an already-resumed open attempt as owned so a post-resume kick never rotates its attemptId. */
   parkAttempt?(memberId: string, attemptId: string): void
 }
@@ -229,7 +231,7 @@ export function assignmentPrompt(
   const description = ticket.description === undefined ? '' : `\n\n${ticket.description}`
   const seed = ticket.profileSeedId === undefined ? '' : ` [${ticket.profileSeedId}]`
   const goal = ticket.teamDescription?.trim() || '(not provided)'
-  const protocol = ticket.profileProtocol?.trim() || '(none)'
+  const protocol = ticket.profileProtocol?.trim()
   const executionPrompt = ticket.executionPrompt?.trim()
   const kind = ticket.kind?.trim() || 'work'
   const progress = ticket.handoffProgress
@@ -261,8 +263,7 @@ Do not start a teammate's assigned task.
 Team goal:
 ${goal}
 
-Profile protocol:
-${protocol}
+${protocol ? `Profile protocol:\n${protocol}\n` : ''}
 ${executionPrompt === undefined || executionPrompt === '' ? '' : `
 Execution guidance:
 ${executionPrompt}
@@ -291,6 +292,9 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
   // graph kicks must keep it parked. A cold process starts with an empty map,
   // so durable open attempts are still recovered after restart.
   const parkedAttempts = new Map<string, string>()
+  // Only an accepted assignment establishes the protocol for a continuable
+  // session. A new session or a cold scheduler always receives it again.
+  const deliveredProtocols = new Map<string, string>()
 
   const memberQueueKey = (stateRoot: string, teamId: string, memberName: string): string => (
     `${stateRoot}\u0000${teamId}\u0000${memberName}`
@@ -312,6 +316,11 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
   }
 
   const runtime: TeamScheduler = {
+    forgetMember(memberId) {
+      parkedAttempts.delete(memberId)
+      deliveredProtocols.delete(memberId)
+    },
+
     clearParkedAttempt(memberId) {
       if (memberId !== '') parkedAttempts.delete(memberId)
     },
@@ -422,6 +431,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
           await writeTeam(stateRoot, fresh)
           const profileSeedId = taskProfileSeedId(task)
           const protocol = teamProfileProtocol(fresh)
+          if (protocol === undefined) deliveredProtocols.delete(currentMember.id)
           return {
             taskId: task.id,
             memberName: currentMember.name,
@@ -438,7 +448,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
             subject: task.subject,
             description: task.description,
             teamDescription: fresh.description,
-            ...protocol === undefined ? {} : { profileProtocol: protocol },
+            ...protocol === deliveredProtocols.get(currentMember.id) ? {} : { profileProtocol: protocol },
             ...profileSeedId === undefined ? {} : { profileSeedId },
             ...fresh.profile?.executionPrompt === undefined && config.executionPrompt === undefined
               ? {}
@@ -473,7 +483,15 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
         const accepted = config.dispatch === undefined
           ? await deliverToMember(ctx, captain, ticket.memberId, prompt, signal)
           : await config.dispatch(captain, team.id, ticket.memberName, prompt, signal, 'queue', ticket.attemptId)
-        if (accepted) return
+        if (accepted) {
+          if (ticket.profileProtocol !== undefined) {
+            // Lazy spawn allocates the durable session id during dispatch.
+            const id = ticket.memberId || (await readTeam(stateRoot, team.id).catch(() => undefined))?.members
+              .find(item => item.name === memberName && item.joinedAt === member.joinedAt && item.status !== 'removed')?.id
+            if (id) deliveredProtocols.set(id, ticket.profileProtocol)
+          }
+          return
+        }
 
         // Roll back only our exact failed dispatch. A concurrent captain
         // handoff has already changed the capability and wins.
@@ -563,7 +581,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     const stateRoot = stateRootOf(workspace, config)
     const located = await findTeamByParticipant(stateRoot, agent.id)
     if (located === undefined) {
-      parkedAttempts.delete(agent.id)
+      runtime.forgetMember(agent.id)
       return
     }
     if (located.captainSessionId === agent.id) {
@@ -594,7 +612,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     }
     const member = located.members.find(candidate => candidate.id === agent.id && candidate.status !== 'removed')
     if (member === undefined) {
-      parkedAttempts.delete(agent.id)
+      runtime.forgetMember(agent.id)
       return
     }
     await withTeamLock(teamLockKey(stateRoot, located.id), async () => {

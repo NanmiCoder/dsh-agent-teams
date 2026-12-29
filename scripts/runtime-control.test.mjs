@@ -967,7 +967,7 @@ test('Bug 2 (P0): cold captain attachment calls sessionController.resolveAgent a
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const route = routes.get(url.pathname)
     if (!route) { res.writeHead(404); res.end(); return }
-    await route.handler(req, res, { peer: { principal: { kind: 'owner' } } })
+    await route.handler(req, res, { principal: { kind: 'owner' } })
   })
 
   const coldCaptain = makeFakeAgent('cap-cold', workspace, {
@@ -1504,7 +1504,7 @@ test('Bug 8 (P1): UI reassign retries failed drain cleanly and UI archive cancel
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const route = routes.get(url.pathname)
     if (!route) { res.writeHead(404); res.end(); return }
-    await route.handler(req, res, { peer: { principal: { kind: 'owner' } } })
+    await route.handler(req, res, { principal: { kind: 'owner' } })
   })
 
   const captain = makeFakeAgent('cap-8', workspace, { status: 'running' })

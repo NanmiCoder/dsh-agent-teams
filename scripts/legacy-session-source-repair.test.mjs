@@ -17,9 +17,20 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { constants as zlibConstants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
-import { decodeStoredFrames } from './legacy-session-source-repair.mjs'
+import * as zlib from 'node:zlib'
 import test from 'node:test'
+
+// The session store is zstd-compressed in DSH 0.4; node:zlib zstd exports need
+// the 0.4 engines floor (>= 24.22.3). On an unsupported local Node the whole
+// module graph cannot even link, so skip with a clear marker instead of a
+// misleading failure; CI runs Node >= the floor and executes the full suite.
+if (typeof zlib.zstdCompressSync !== 'function') {
+  console.log(`SKIP legacy-session-source-repair: Node ${process.versions.node} lacks node:zlib zstd (DSH 0.4 engines floor >= 24.22.3)`)
+  process.exit(0)
+}
+
+const { constants: zlibConstants, zstdCompressSync, zstdDecompressSync } = zlib
+const { decodeStoredFrames } = await import('./legacy-session-source-repair.mjs')
 
 const script = fileURLToPath(new URL('./legacy-session-source-repair.mjs', import.meta.url))
 

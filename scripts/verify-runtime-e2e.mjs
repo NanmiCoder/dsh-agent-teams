@@ -5,8 +5,9 @@
  */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -15,6 +16,20 @@ const require = createRequire(import.meta.url)
 const dshPkgPath = require.resolve('@deepseek-ai/dsh/package.json')
 const dshBinPath = join(dirname(dshPkgPath), 'lib', 'bin.js')
 const dshScopeDir = dirname(dirname(dshPkgPath))
+
+// DSH 0.4 needs the engine floor from its `engines.node` (zstd in node:zlib,
+// `import.meta.main` dispatch in lib/bin.js, ...). On an unsupported local
+// Node the host cannot boot at all, so skip with a clear marker instead of a
+// misleading failure; CI runs Node >= the floor and executes the full E2E.
+// Set DSH_FORCE_RUNTIME_E2E=1 to attempt the boot anyway.
+{
+  const [major, minor, patch] = process.versions.node.split('.').map(Number)
+  const satisfiesEngines = (major === 24 && (minor > 22 || (minor === 22 && patch >= 3))) || major >= 25
+  if (!satisfiesEngines && process.env.DSH_FORCE_RUNTIME_E2E !== '1') {
+    console.log(`SKIP runtime-control E2E: Node ${process.versions.node} is below the DSH 0.4 engines floor (>= 24.22.3); run on Node 24+ or set DSH_FORCE_RUNTIME_E2E=1`)
+    process.exit(0)
+  }
+}
 
 function linkDir(target, linkPath) {
   try {
@@ -33,13 +48,37 @@ try {
   const workspace = join(work, 'workspace')
   const tracePath = join(work, 'trace.jsonl')
 
-  mkdirSync(join(profile, 'node_modules', '@nanmicoder'), { recursive: true })
   mkdirSync(workspace, { recursive: true })
-  linkDir(dshScopeDir, join(profile, 'node_modules', '@deepseek-ai'))
+
+  // DSH 0.4 no longer co-installs the token authentication plugin next to
+  // `@deepseek-ai/dsh` (in 0.2 the cohort carried it as a sibling), yet the
+  // signed entry-URL provider lives there: without it, authenticated routes
+  // have no credential verifier and `webserver/entry-url` collects nothing.
+  // Resolve it through DSH's own dependency graph and expose it to the
+  // profile's plugin loader alongside the rest of the cohort.
+  const dshRequire = createRequire(dshPkgPath)
+  let authTokenPkgDir
+  try {
+    authTokenPkgDir = dirname(dshRequire.resolve('@deepseek-ai/dsh-host-authentication-token/package.json'))
+  } catch {
+    authTokenPkgDir = undefined
+  }
+  const scopeLink = join(profile, 'node_modules', '@deepseek-ai')
+  if (authTokenPkgDir === undefined) {
+    linkDir(dshScopeDir, scopeLink)
+  } else {
+    // A dir symlink cannot gain extra children without mutating the store, so
+    // mirror the cohort with per-package symlinks and append the token plugin.
+    mkdirSync(scopeLink, { recursive: true })
+    for (const entry of readdirSync(dshScopeDir)) {
+      linkDir(join(dshScopeDir, entry), join(scopeLink, entry))
+    }
+    linkDir(authTokenPkgDir, join(scopeLink, 'dsh-host-authentication-token'))
+  }
+  mkdirSync(join(profile, 'node_modules', '@nanmicoder'), { recursive: true })
   linkDir(ROOT, join(profile, 'node_modules', '@nanmicoder', 'dsh-agent-teams'))
 
-  const hasAuthToken = existsSync(join(dshScopeDir, 'dsh-host-authentication-token', 'package.json'))
-  const hasCompactionBasic = existsSync(join(dshScopeDir, 'dsh-compaction-basic', 'package.json'))
+  const hasAuthToken = authTokenPkgDir !== undefined
   writeFileSync(join(profile, 'package.json'), JSON.stringify({
     name: 'runtime-control-e2e-profile',
     version: '0.0.0',
@@ -54,6 +93,12 @@ try {
   }, null, 2) + '\n')
 
   copyFileSync(join(ROOT, 'scripts', 'fixtures', 'harness-runtime-control-e2e.mjs'), join(profile, 'fixture-rc-e2e.mjs'))
+  // Bootstrap the CLI through runCli() instead of executing lib/bin.js: the
+  // bin entry dispatches via `import.meta.main`, which only exists on the
+  // supported Node range (>= 24.22). Importing runCli directly keeps the E2E
+  // runnable on older local Node without changing production behavior.
+  const bootstrapPath = join(work, 'run-dsh.mjs')
+  writeFileSync(bootstrapPath, `import { runCli } from ${JSON.stringify(pathToFileURL(dshBinPath).href)}\nawait runCli()\n`)
   writeFileSync(join(profile, 'cordis.patch.yml'), [
     '- id: llm-deepseek',
     '  disabled: true',
@@ -81,10 +126,6 @@ try {
     ] : []),
     '    - id: runtime-lab-workspace',
     "      name: '@deepseek-ai/dsh-workspace'",
-    ...(hasCompactionBasic ? [
-      '    - id: runtime-lab-compaction',
-      "      name: '@deepseek-ai/dsh-compaction-basic'",
-    ] : []),
     '    - id: runtime-lab-control-e2e',
     '      name: ./fixture-rc-e2e.mjs',
     '',
@@ -92,7 +133,7 @@ try {
 
   const child = spawn(
     process.execPath,
-    [dshBinPath, '--profile', 'headless', 'Run deterministic runtime-control mock E2E.'],
+    [bootstrapPath, '--profile', 'headless', 'Run deterministic runtime-control mock E2E.'],
     {
       cwd: workspace,
       env: {

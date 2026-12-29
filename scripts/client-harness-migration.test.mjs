@@ -30,7 +30,7 @@ function loadClient(modules) {
   const ctx = {
     get: key => key === 'modules' ? modules : undefined,
     effect: setup => disposers.push(setup()),
-    locale: { register: () => noop, bind: () => key => key },
+    locale: { register: () => noop, bind: () => key => key, addLanguage: () => noop },
     inject: (_, setup) => setup(ctx),
     sidebarRight: {},
     sidebarRightTabs: { register: () => noop },

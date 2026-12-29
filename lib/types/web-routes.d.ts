@@ -32,6 +32,14 @@ export declare function readJsonRequest(req: IncomingMessage, maxBytes?: number)
 /** Revalidate a current JSON representation across both identity and gzip delivery. */
 export declare function writeJsonWithEtag(req: IncomingMessage, res: ServerResponse, body: string): void;
 /**
+ * SEC-1 defense in depth for mutating handlers: re-check the admitted peer at
+ * the handler layer, so a future route registered outside the wrapper (or a
+ * wrapper regression) cannot act on a client-supplied session id without the
+ * strongest admission. `undefined` keeps the legacy gate model, whose
+ * authorization is enforced by `resolveRequestRejection` before the handler.
+ */
+export declare function nonOwnerPeerRejection(peer: WebAdmittedPeer | undefined): 401 | 403 | undefined;
+/**
  * Enforce browser request authentication across both Harness route-auth models:
  * - Harness 0.2.3+ enforces `auth: 'required'` inside WebServer and supplies the admitted `peer`.
  * - Harness <= 0.2.2-rc.5 delivers raw requests without `peer` and checks `connection.requestRejection(req)`.

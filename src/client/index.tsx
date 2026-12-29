@@ -34,7 +34,7 @@ import {
   TeamActivityIcon,
 } from './TeamSessionPanel.tsx'
 import {
-  AGENT_TEAMS_LOCALE_NAMESPACE, en, zh, type AgentTeamsLocaleKey,
+  AGENT_TEAMS_LOCALE_NAMESPACE, en, ru, zh, type AgentTeamsLocaleKey,
 } from './locales.ts'
 import { openAgentTeamMember, type AgentTeamsLayoutNavigator, type AgentTeamsWorkspaceNavigator } from './session-navigation.ts'
 
@@ -88,7 +88,29 @@ export function apply(ctx: ClientContext): void {
   const consoleState = createTeamConsoleState()
   const consoleNavigation = createConsoleReturnTarget()
   ctx.effect(
-    () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en }),
+    () => {
+      // Builtin zh/en ride the typed bilingual form; `ru` is a language-pack
+      // contribution: dictionary through the single-locale overload and a
+      // selectable language row with the mandatory fallback chain to English.
+      const disposeDictionaries = ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en })
+      const disposeRu = ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, 'ru', ru)
+      // DSH >= 0.4.0-rc.1 ships `ru` among its builtin common dictionaries, so
+      // the catalog already owns the key and addLanguage throws
+      // `locale "ru" is already registered`, which used to fail the whole
+      // client entry (no team console, no plan card). Contribute the language
+      // row only when the host does not provide it yet.
+      let disposeLanguage: (() => void) | undefined
+      try {
+        disposeLanguage = ctx.locale.addLanguage({ id: 'ru', label: 'Русский', fallback: 'en' })
+      } catch (error: unknown) {
+        console.info(`agent-teams: host already provides the ru language, keeping its row (${String(error)})`)
+      }
+      return () => {
+        disposeLanguage?.()
+        disposeRu()
+        disposeDictionaries()
+      }
+    },
     'agent-teams: dictionaries',
   )
   const openMemberRequest = (parentId: SessionId, childId: SessionId): Promise<'subagent' | 'session' | 'cancelled' | 'failed'> => (

@@ -286,6 +286,11 @@ const agentTeamsRuntime = registerAgentTeamsTools(ctx, {
   fallback: { provider: 'backup', model: 'backup-model' },
   memberMaxDepth: 1,
   maxMembers: 8,
+  // This legacy fixture asserts terminal turn-failure behavior and immediate
+  // captain notification. Disable retries explicitly so it continues to cover
+  // those paths; automatic retry/backoff has dedicated coverage in
+  // reliability-tdd.mjs and member-failure-tdd.mjs.
+  maxTaskRetries: 0,
   profiles: {
     'demo-delivery': {
       description: 'tiny delivery team',

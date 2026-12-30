@@ -43,11 +43,12 @@ import { listHostModelCatalog, type ModelSwitchRequest } from './members.ts'
 import { RuntimeControlError, type MemberModelChangeInput } from './runtime-control.ts'
 import { leadIdentityOfAsync } from './lineage.ts'
 import { formatProfilesForPrompt, type TeamProfileConfig } from './profiles.ts'
-import { parseToolPolicies, type MemberToolPolicy } from './tool-policies.ts'
+import { parseToolPolicies, withRoleToolPolicyPresets, type MemberToolPolicy } from './tool-policies.ts'
 import { installTeamCapabilities } from './capabilities.ts'
 import { agentTeamsSource, observedSessionFormatVersion } from './harness-compat.ts'
 import { TEAM_TOOL_NAMES } from './tool-names.ts'
 import { workspaceStateRoots } from './workspace-roots.ts'
+import { resolveMaxConcurrentTasks, resolveTaskRetryPolicy } from './reliability.ts'
 
 import { authenticatedWebRoutes, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
 
@@ -108,9 +109,19 @@ export interface Config {
    * Captain model can select an existing policy but never submit raw lists.
    * `allow` keeps only the named global tools (the four coordination tools are
    * always added); `deny` removes the named global tools. Captain-only tools
-   * stay denied either way.
+   * stay denied either way. Built-in reviewer/tester/coder role presets are
+   * always available and can be selected by role or explicit id; an owner
+   * policy with the same id overrides the built-in preset.
    */
   toolPolicies?: Record<string, MemberToolPolicy>
+  /** Automatic fresh attempts for a task after a terminal transient member failure (default `2`; `0` disables). */
+  maxTaskRetries?: number
+  /** First retry delay in milliseconds, doubled for each later retry (default `1000`). */
+  retryBaseDelayMs?: number
+  /** Upper bound in milliseconds for any retry delay (default `30000`). */
+  retryMaxDelayMs?: number
+  /** Maximum claimed/in-progress tasks at once (default `8`; `0` keeps the legacy unlimited behavior). */
+  maxConcurrentTasks?: number
   /** Prompt-section order for the usage policy (default `117`, after delegation policy). */
   promptSectionOrder?: number
   /**
@@ -181,6 +192,10 @@ export const Config: z<Config> = z.object({
   toolPolicies: z.dict(toolPolicyConfig).default({}),
   memberMaxDepth: z.natural().default(0),
   maxMembers: z.natural().min(1).default(8),
+  maxTaskRetries: z.natural().max(100).default(2),
+  retryBaseDelayMs: z.natural().min(1).default(1_000),
+  retryMaxDelayMs: z.natural().min(1).default(30_000),
+  maxConcurrentTasks: z.natural().default(8),
   promptSectionOrder: z.natural().default(117),
   slashCommand: z.boolean().default(true),
 })
@@ -189,11 +204,11 @@ export const Config: z<Config> = z.object({
 export function usageSectionText(toolNames: string, profilesText = ''): string {
   return `AgentTeams captain protocol:
 1. Inspect current team state when needed, using agent_teams_status. Continue existing work without duplicating its roster/tasks. Create only when no current team exists, with the user's goal as description and approval="required"; automatic approval requires an explicit request to run immediately. Staged plans never spawn or schedule work.
-2. Add each needed role once; members inherit your model route unless another is requested/needed. A requested profile goes to create({profile}); it supplies its roster. Seed profiles also supply tasks; captain-planning profiles require your DAG. Do not duplicate either. A member may also select one owner-declared tool policy by id (tool_policy on add_member, a plan member, or a profile member): it is the only way to change which global tools that member sees and may invoke, and you can never pass raw allow/deny lists.
+2. Add each needed role once; members inherit your model route unless another is requested/needed. A requested profile goes to create({profile}); it supplies its roster. Seed profiles also supply tasks; captain-planning profiles require your DAG. Do not duplicate either. Exact role reviewer, tester, or coder automatically selects its built-in tool preset (reviewer: read-only inspection; tester: inspection plus native shell to run tests; coder: inspection plus workspace file read/edit). These presets filter model tool access only; they are not an OS sandbox, and shell or write tools still act with host permissions. A member may select an explicit policy id instead via tool_policy on add_member, a plan member, or a profile member: built-in presets or owner-declared ids; an explicit id always overrides the role, and an owner id with a built-in name overrides that preset. You can never pass raw allow/deny lists.
 3. Build the complete smallest useful DAG while staged. For an ordinary research/audit plan, pass the roster and dependency graph together in create({plan:{members,tasks}}) to avoid repeated setup rounds. Every task needs a subject; pass kind and assignee explicitly when the plan specifies them. Titles, descriptions and member roles do not set these fields. Dependencies represent prerequisites. Give every required contributor a task or explicit message. Present the plan and end your turn for review; never approve in that planning turn. Approve only after a later explicit user approval or the Web action.
 4. Respect Web approve/return/discard control messages. On return, ask what to change before editing; after the answer, use one atomic agent_teams_edit_plan batch (edit downstream references before removals), summarize and await review again. Never inspect or edit .agent-teams state files or plugin source code to revise plans. Discard does not authorize a replacement.
 5. The scheduler dispatches ready tasks after approval. Delegate; do not duplicate slow work or send messages merely to start a stage. Handle reports/user work, then yield when waiting is all that remains: reports wake you automatically. Use status after a delivery or user request, never busy-poll or wait for unassigned members.
-6. Tasks carry attempt_id capabilities. Use the current attempt_id; stale means ownership changed. Pause members only on explicit request; later guidance via send_message continues that same attempt. Retry, transfer or take over through reassign_task first; it revokes the old attempt and waits for quiescence. Prefer a member. Captain implementation/review takeover requires a user request. Every takeover is one ready task at a time, finished in this turn; never yield with captain-owned work open.
+6. Tasks carry attempt_id capabilities. Use the current attempt_id; stale means ownership changed. Pause members only on explicit request; later guidance via send_message continues that same attempt. Retry, transfer or take over through reassign_task first; it revokes the old attempt and waits for quiescence. Prefer a member. Captain implementation/review takeover requires a user request. Every takeover is one ready task at a time, finished in this turn; never yield with captain-owned work open. Transient terminal member failures automatically retry the same durable task on the same member, up to maxTaskRetries fresh attempts with exponential backoff. Permanent failures and exhausted retries stay failed for reassign_task. maxConcurrentTasks limits how many tasks run at once; extra ready work waits as pending and is dispatched when a slot frees.
 7. In a running team, correct never-started pending tasks with edit_plan update_task; preserve dependency and ownership contracts instead of cancelling and recreating the graph. A captain can cancel a never-started pending task directly. Active attempts still require reassign_task. Quality kinds (requirements, implementation, verification, review, repair, integration) require objective + acceptance; implementation/repair also require inScope + verify. Derive paths/commands from the workspace/profile, never assume src/ or pnpm test. Review/requirements complete only with verdict=pass; needs_revision/reject fail with findings. Never approve your own implementation or ask for a deliberate failure. When a quality contract itself is wrong (a verify command that cannot pass, an inScope that forbids the file the objective requires), fix it with agent_teams_amend_task — captain-only, non-terminal tasks only, frozen after a passing review, and every amendment is recorded in the task's revisions ledger — instead of letting the worker dead-lock or game the gate.
 8. When full quality mode is requested: requirements → implementation → verification → review → integration. Plan the entire DAG while staged, including implementation before requirements finishes and integration depending on review round 1. Failed review automatically adds repair + next review and rewires pending downstream gates. Do not recreate this loop, omit integration or depend on a failed task. Review acceptance judges the latest implementation. Do not put smoke-test scripts into task instructions.
 9. Halted means the user stopped work (including the captain turn). Resume only on a later explicit user request with a reason, via agent_teams_resume or create_task({resume:true,resumeReason}); creating tasks alone never resumes. Escalated means the review loop hit its limit, not a halt. Deployment requires explicit user confirmation.
@@ -202,6 +217,13 @@ Tools: ${toolNames}${profilesText === '' ? '' : `\n\n${profilesText}`}`
 }
 
 export function apply(ctx: Context, config: Config): void {
+  // Validate recovery knobs once at mount, including cross-field delay bounds.
+  const retryPolicy = resolveTaskRetryPolicy({
+    maxTaskRetries: config.maxTaskRetries,
+    retryBaseDelayMs: config.retryBaseDelayMs,
+    retryMaxDelayMs: config.retryMaxDelayMs,
+  })
+  const maxConcurrentTasks = resolveMaxConcurrentTasks(config.maxConcurrentTasks)
   const resolved: ToolsConfig = {
     stateDir: config.stateDir ?? '.agent-teams',
     memberProvider: config.memberProvider ?? 'spawn',
@@ -211,10 +233,14 @@ export function apply(ctx: Context, config: Config): void {
     fallback: config.fallback,
     memberMaxDepth: config.memberMaxDepth ?? 0,
     maxMembers: config.maxMembers ?? 8,
+    maxTaskRetries: retryPolicy.maxRetries,
+    retryBaseDelayMs: retryPolicy.baseDelayMs,
+    retryMaxDelayMs: retryPolicy.maxDelayMs,
+    maxConcurrentTasks,
     profiles: config.profiles ?? {},
     // Owner configuration is validated once, at mount: an empty or malformed
     // policy must never reach a member creation path.
-    toolPolicies: parseToolPolicies(config.toolPolicies),
+    toolPolicies: withRoleToolPolicyPresets(parseToolPolicies(config.toolPolicies)),
   }
 
   // Provider registration is a sibling plugin's effect (`subagent-spawn` /

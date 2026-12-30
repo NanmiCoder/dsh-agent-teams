@@ -10,9 +10,11 @@ import type { AgentTeamsTranslate } from './locales.ts'
 import { subscribeActivityRefresh } from './activity-monitor.ts'
 import { TeamSection } from './ActivityPanel.tsx'
 import { TeamList, WorkspaceFilter, consoleWorkspaceLabel } from './TeamList.tsx'
-import { IconPanelLeftOutline16, IconWarningOutline16 } from './icons.tsx'
+import { IconPanelLeftOutline16, IconTemplatesOutline16, IconWarningOutline16 } from './icons.tsx'
 import { LEAD_ART } from './artwork.ts'
 import { startConsolePolling } from './team-console-state.ts'
+import { fillAgentTeamsComposer, scheduleComposerFill } from './composer-draft.ts'
+import { TeamTemplateDialog } from './TeamTemplatePicker.tsx'
 import theme from './ThemeTokens.module.css'
 import css from './TeamConsole.module.css'
 
@@ -26,6 +28,8 @@ export interface TeamConsoleInjected {
   readonly modelDirectories?: ModelDirectoryResolver
   readonly remote?: unknown
   readonly navigation: ConsoleReturnTargetStore
+  /** Leave the console for the conversation; returns true when the layout accepted the switch. */
+  readonly showConversation?: () => boolean
 }
 
 export type TeamConsoleProps = PropsRuntime<'main'> & PropsLocale<'agentTeams'> & TeamConsoleInjected
@@ -59,10 +63,11 @@ function ConsoleLoading({ t }: { readonly t: AgentTeamsTranslate }) {
  * while the main key is selected and the document is visible, and every
  * controller is stopped on cleanup, panel switch, or unmount.
  */
-export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirectories, remote, navigation, usePanelInfo, t }: TeamConsoleProps) {
+export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirectories, remote, navigation, showConversation, usePanelInfo, t }: TeamConsoleProps) {
   const active = usePanelInfo((info) => info.activePanelId === CONSOLE_PANEL_ID)
   const snapshot = useSyncExternalStore(state.subscribe, state.getSnapshot, state.getSnapshot)
   const [retry, setRetry] = useState(0)
+  const [templateOpen, setTemplateOpen] = useState(false)
   const controllerRef = useRef<ConsolePollingController | null>(null)
   const [pageVisible, setPageVisible] = useState(() => (
     typeof document === 'undefined' || document.visibilityState !== 'hidden'
@@ -112,6 +117,19 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
       ? t('console.offline')
       : t('console.live')
 
+  // The template only fills the editable composer. It never sends the draft,
+  // approves a staged plan, or calls a backend tool.
+  const handleTemplateInsert = (text: string): boolean => {
+    if (fillAgentTeamsComposer(text)) {
+      showConversation?.()
+      return true
+    }
+    if (showConversation === undefined || !showConversation()) return false
+    // The conversation's composer may mount on the frame after the panel switch.
+    scheduleComposerFill(text)
+    return true
+  }
+
   return (
     <div
       className={`${css.root} ${theme.porcelainScope}`}
@@ -128,10 +146,21 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
             <p>{t('console.subtitle')}</p>
           </div>
         </div>
-        <span className={css.connection} data-status={snapshot.status}>
-          <i aria-hidden />
-          {statusLabel}
-        </span>
+        <div className={css.headActions}>
+          <button
+            type="button"
+            className={css.templateButton}
+            data-console-template-open
+            onClick={() => { setTemplateOpen(true) }}
+          >
+            <IconTemplatesOutline16 />
+            {t('template.cta')}
+          </button>
+          <span className={css.connection} data-status={snapshot.status}>
+            <i aria-hidden />
+            {statusLabel}
+          </span>
+        </div>
       </header>
 
       {snapshot.status === 'error' && (
@@ -179,6 +208,7 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
               mark="↳"
               title={t('console.emptyTitle')}
               body={t('console.emptyBody')}
+              action={{ label: t('template.cta'), run: () => { setTemplateOpen(true) } }}
             />
           )}
 
@@ -227,6 +257,12 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
           })()}
         </main>
       </div>
+      <TeamTemplateDialog
+        open={templateOpen}
+        onClose={() => { setTemplateOpen(false) }}
+        onInsert={handleTemplateInsert}
+        t={t}
+      />
     </div>
   )
 }

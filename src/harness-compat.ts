@@ -15,6 +15,7 @@ import * as dshSession from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import * as dshSubagent from '@deepseek-ai/dsh-subagent'
 import { BUILTIN_DENY_TOOLS, resolveMemberToolFilter, type MemberToolFilter } from './tool-policies.ts'
+import { MEMBER_TOOL_NAMES } from './tool-names.ts'
 
 /**
  * Exact protocol exported by dsh-subagent/internal in Alpha.5 and rc.1.
@@ -762,18 +763,22 @@ function unknownToolNames(error: unknown): string[] {
  * owner-declared tool policy contributed is never removed, because silently
  * spawning a member with a different filter than the owner declared is contract
  * drift, not recovery. Dropping a denied name the host does not register
- * changes nothing; dropping an allowed name would loosen the policy, so `allow`
- * is never relaxed and the four required coordination tools can never be
- * removed.
+ * changes nothing. An allow-list policy normally never relaxes `allow`; the
+ * sole exception is `relaxableAllow`, which callers populate only with
+ * optional host-specific names from an untouched built-in role preset (for
+ * example an absent alternate shell). Owner-written allow entries and the
+ * four required coordination tools are never relaxable.
  * @param start - performs one start attempt for the given `toolFilter`.
  * @param filter - the filter to attempt first.
  * @param relaxableDeny - built-in deny names the retry may drop.
+ * @param relaxableAllow - optional built-in preset allow names the retry may drop.
  * @returns the started member.
  */
 export async function startMemberWithLenientFilter<T>(
   start: (filter: MemberToolFilter) => Promise<T>,
   filter: MemberToolFilter,
   relaxableDeny: readonly string[] = BUILTIN_DENY_TOOLS,
+  relaxableAllow: readonly string[] = [],
 ): Promise<T> {
   const current: MemberToolFilter = {
     ...filter.allow === undefined ? {} : { allow: [...filter.allow] },
@@ -785,9 +790,11 @@ export async function startMemberWithLenientFilter<T>(
     } catch (error: unknown) {
       const unknown = unknownToolNames(error)
       if (unknown.length === 0) throw error
-      const droppable = unknown.filter(name => relaxableDeny.includes(name) && current.deny.includes(name))
-      if (droppable.length === 0) throw error
-      current.deny = current.deny.filter(name => !droppable.includes(name))
+      const droppableDeny = unknown.filter(name => relaxableDeny.includes(name) && current.deny.includes(name))
+      const droppableAllow = unknown.filter(name => relaxableAllow.includes(name) && current.allow?.includes(name) === true && !MEMBER_TOOL_NAMES.includes(name))
+      if (droppableDeny.length === 0 && droppableAllow.length === 0) throw error
+      if (droppableDeny.length > 0) current.deny = current.deny.filter(name => !droppableDeny.includes(name))
+      if (droppableAllow.length > 0 && current.allow !== undefined) current.allow = current.allow.filter(name => !droppableAllow.includes(name))
     }
   }
 }

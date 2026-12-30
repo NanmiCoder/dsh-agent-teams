@@ -22,6 +22,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ActivitySurface, WorkspaceActivity, createWorkspaceBridge, TEAM_TAB_ID, TEAM_TAB_KIND } from './WorkspaceActivity.tsx'
 import { TeamChatEntry, TeamTurnCard } from './TeamChatEntry.tsx'
 import { AgentTeamsComposerToggle } from './TeamDockAndEntry.tsx'
+import { AgentTeamsTemplateButton } from './TeamTemplatePicker.tsx'
 import { IconTeamsConsole } from './icons.tsx'
 import { createWorkspaceState } from './workspace-state.ts'
 import { AgentTeamsCard, type AgentTeamsCardInjected } from './AgentTeamsCard.tsx'
@@ -126,6 +127,17 @@ export function apply(ctx: ClientContext): void {
       return false
     }
   }
+  const showConversation = (): boolean => {
+    try {
+      if (typeof ctx.layout.selectPanel !== 'function') return false
+      // `null` is the layout's conversation selection (not a missing panel).
+      ctx.layout.selectPanel(null)
+      return true
+    } catch (error: unknown) {
+      console.warn(`agent-teams: failed to return to conversation: ${String(error)}`)
+      return false
+    }
+  }
   const openConsoleMember = (parentId: SessionId, childId: SessionId, teamKey: string): void => {
     // Remember the exact console page before navigation replaces the main panel.
     void openMemberFromConsole(
@@ -213,6 +225,7 @@ export function apply(ctx: ClientContext): void {
         modelDirectories: ctx.modelDirectories,
         remote: remoteClient(),
         navigation: consoleNavigation,
+        showConversation,
       }),
     }, TeamConsole)
     const disposeEntry = ctx.slots.inject('sidebar.panellist', () => {
@@ -230,7 +243,15 @@ export function apply(ctx: ClientContext): void {
       }, ({ t }: PropsLocale<'agentTeams'>) => (
         <AgentTeamsComposerToggle t={t} />
       )))
-      return [disposeNav, disposeToggle]
+      const disposeTemplates = ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+        name: 'conversation.input.left',
+        id: 'agent-teams-templates',
+        order: 41,
+        locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+      }, ({ t }: PropsLocale<'agentTeams'>) => (
+        <AgentTeamsTemplateButton t={t} />
+      )))
+      return [disposeNav, disposeToggle, disposeTemplates]
     })
     const disposeReturn = ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
       name: 'conversation.session.header.actions',

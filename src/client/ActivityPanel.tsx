@@ -60,13 +60,14 @@ import {
 } from './activity-monitor.ts'
 import { RuntimeControls } from './RuntimeControls.tsx'
 import { MemberInspector } from './MemberInspector.tsx'
+import { MemberObservabilityLine } from './MemberObservability.tsx'
 import { CommunicationFeed } from './CommunicationFeed.tsx'
 import { contextPressurePercent, formatTokenCount, isTeamPaused, stalledTaskState, totalTokensOf } from './team-running.ts'
 import { ACTION_ART, LEAD_ART, memberArtUrl } from './artwork.ts'
 import { OPEN_PANEL_EVENT } from './AgentTeamsCard.tsx'
 import { StagingPlanEditor } from './StagingPlanEditor.tsx'
 import type { AgentTeamsCardData } from './agent-teams-card-definition.ts'
-import type { AgentTeamsLocaleKey, AgentTeamsTranslate } from './locales.ts'
+import { formatTeamStopDescription, type AgentTeamsLocaleKey, type AgentTeamsTranslate } from './locales.ts'
 import {
   DEFAULT_PANEL_LAYOUT,
   PANEL_LAYOUT_STORAGE_KEY,
@@ -945,6 +946,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                                   : memberStateLabel(member, team.tasks, historic, t)}
                       </span>
                     </span>
+                    <MemberObservabilityLine team={team} member={member} historic={historic} t={t} />
                     <span className={css.memberStatusLine}>{discarded
                       ? t('member.status.discarded')
                       : stopped
@@ -1219,7 +1221,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
         onClose={() => { if (!stopping) setStopOpen(false) }}
         title={t('team.stopTitle', { team: team.name })}
         closeLabel={t('plan.cancel')}
-        description={t('team.stopDescription', { tasks: unfinishedCount, members: busyCount })}
+        description={formatTeamStopDescription(t, { tasks: unfinishedCount, members: busyCount })}
         footer={(
           <span className={`${css.stopModalActions} ${theme.porcelainScope}`}>
             <button type="button" disabled={stopping} onClick={() => { setStopOpen(false) }}>{t('team.stopCancel')}</button>

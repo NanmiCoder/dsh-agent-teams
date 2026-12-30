@@ -76,6 +76,10 @@
     memberModel: deepseek-v4      # 可选：成员模型覆盖
     memberMaxDepth: 1             # 成员相对委派上限（0=禁止，1=成员的直接子代理）；还需宿主 subagent.maxDepth ≥ 成员深度+1
     maxMembers: 8                 # 团队人数上限
+    maxConcurrentTasks: 8         # 同时处于 claimed/in_progress 的任务上限；0 = 不限制（默认 8）
+    maxTaskRetries: 2             # 瞬时失败自动重试同一任务的次数上限；0 = 关闭（默认 2）
+    retryBaseDelayMs: 1000        # 首次自动重试前等待毫秒数，之后指数增长（默认 1000）
+    retryMaxDelayMs: 30000        # 单次退避等待上限毫秒数，不得小于 retryBaseDelayMs（默认 30000）
     slashCommand: true            # 设为 false 可关闭 /agent-teams 确定性入口，仅保留自然语言触发
     executionPrompt: |            # 注入成员 persona 与每次任务派工
       The document does not need to record the process; it should only record facts, unless I explicitly request the process to be recorded.
@@ -83,18 +87,84 @@
     fallback:                     # 主模型不可用时的第二选择
       provider: openai
       model: gpt-5.5
-    toolPolicies:                 # #59 部署方声明的可复用成员工具策略
+    toolPolicies:                 # #59 部署方声明的可复用成员工具策略（可与内置预设同名覆盖）
       researcher:
         allow: [read, glob, grep] # 只保留这些全局工具（四个协调工具自动加入）
       implementer:
         deny: [web_search]        # 只移除这些全局工具
+      tester:
+        allow: [read, glob, grep, bash] # 示例：覆盖内置 tester，只允许 POSIX shell
 ```
 
 `memberMaxDepth` 是**成员相对**的委派层数上限（`0` = 禁止），而宿主 `subagent.maxDepth` 是**绝对深度**上限（默认 `1`）。成员本身已处于宿主深度 `1`，因此实际可用后代层数为 `min(memberMaxDepth, max(0, hostMaxDepth − memberDepth))`：只把 `memberMaxDepth` 设为 `1` 而不调整宿主设置时，成员仍然无法委派。要放行一层后代，请在 **Plugins → Subagent → Limits → “Maximum recursion depth”** 把宿主递归深度调到至少 `2`（等价于 profile 的 Cordis patch 中 `subagent` 条目写 `config.maxDepth: 2`）；委派工具若显式配置了自己的 `maxDepth`，以工具为准，宿主设置的改动在下一次委派尝试时生效。宿主因深度拒绝时会返回可操作的错误，直接给出本次尝试深度与需要调到的值。
 
-`toolPolicies` 的 id 由部署方声明，成员只能按 id 选择：`agent_teams_add_member` 的 `tool_policy`、内联 `plan` 的成员行，或 profile 成员行的 `tool_policy`。队长模型不能提交原始 allow/deny 列表，也不能在运行时新建策略。队长专属工具始终被拒绝且无法通过 allow 列表重新打开；四个协调工具（`agent_teams_claim_task`、`agent_teams_update_task`、`agent_teams_send_message`、`agent_teams_status`）始终可用，策略也不允许拒绝它们。未知 id、空策略或空列表会在挂载时或写入成员前直接失败，不会留下成员或可恢复的孤儿会话。生效的策略 id 与解析后的过滤器会写入 `team.json`（`toolPolicy` / `toolFilter`），`agent_teams_status` 显示策略 id；重启后由子会话持久 descriptor 重新应用同一过滤器。未配置策略的成员保持原有工具集与记录结构。该能力是全局工具的模型可见性与调用限制，不是 OS 沙箱或授权边界。
+### 内置角色工具预设
+
+无需在 `toolPolicies` 中声明即可使用以下预设。`role` 名称去首尾空白并忽略 ASCII 大小写后**精确等于**预设 id 时自动生效；例如 `Reviewer` 生效，`code reviewer` 不生效。所有创建入口共用同一个解析器：`agent_teams_add_member`、内联 `plan`、profile 成员行；`agent_teams_create` 的自动调度和恢复重派（spawn 或 fork）都沿用最终保存的同一过滤器。
+
+| 预设 id | 自动允许的全局工具 | 自动拒绝的全局工具 | 适用边界 |
+| --- | --- | --- | --- |
+| `reviewer` | `read`、`glob`、`grep` | 全部写入工具（`write`、`edit`、`apply_patch`）、shell（`bash`、`pwsh`）、终端、网络等未列入 allow 的工具 | 纯只读检查，不能直接编辑文件或执行命令 |
+| `tester` | `read`、`glob`、`grep` + 宿主平台的原生 shell（Windows 为 `pwsh`，其他平台为 `bash`；宿主同时注册的另一种 shell 也允许） | 全部写入工具（`write`、`edit`、`apply_patch`）、非原生 shell（宿主未注册时在启动重试中移除）、终端、网络等未列入 allow 的工具 | 可读取文件并执行测试命令，但没有直接编辑文件的工具 |
+| `coder` | `read`、`glob`、`grep`、`write`、`edit`、`apply_patch` | shell（`bash`、`pwsh`）、终端、网络等未列入 allow 的工具 | 可读取和修改文件，不提供命令执行工具；宿主未注册 `apply_patch` 时仅在启动重试中移除该可选工具 |
+
+- 四个协调工具始终自动加入，队长专属工具始终拒绝；预设不能重新打开它们。
+- 显式 `tool_policy` 优先于角色预设，例如 `role: reviewer` 搭配 `tool_policy: coder` 会按 coder 生效。部署方在 `toolPolicies` 中声明同名 id（如 `reviewer`）会整体覆盖内置预设，不会与内置 allow 列表合并；自定义策略保持原有校验和语义。
+- 默认安全且向后兼容未知角色：没有匹配预设、也没有显式 `tool_policy` 的角色（如 `researcher`）保持原先的工具集与记录结构。队长若需限制这些成员，可显式选 `tool_policy`。已有策略（显式策略或已生效的内置预设）不会被仅改角色静默放宽或替换；staged 成员省略 `tool_policy` 时保留现有策略。无策略的旧成员仅在角色改到预设名时获得对应预设；`agent_teams_edit_plan` 中显式传入空字符串 `tool_policy: ""` 会清除现有策略，并按清除后的角色重新解析预设（非预设角色回到原有默认工具集）。
+- 生效的预设 id 同样保存为 `toolPolicy`（如 `reviewer`），解析后的完整 allow/deny 保存为 `toolFilter`；外层 `agent_teams_status` / `add_member` / `edit_plan` 显示该 id，重启后重放同一过滤器。启动时的宽容重试只会移除**未被覆盖的内置预设**明确标为可选且宿主报告未知的 allow 名（tester 的备用 shell、coder 的 `apply_patch`）；必需工具、四个协调工具和任何部署方策略的 allow 名都不会被移除，未知工具导致失败而不是静默放宽。
+
+**安全边界（重要）：** 以上是全局工具对模型的可见性与调用限制，不是 OS 沙箱、文件系统 ACL 或命令白名单。`reviewer` 没有 shell 或写入工具，但读取工具仍受宿主自身权限约束；`tester` 的原生 shell 是任意代码执行，能够运行测试，也**可能间接修改源文件或访问网络**，本插件无法在现有策略层内约束 shell 内的具体命令；`coder` 可经宿主文件工具读写文件，但本插件也不限制宿主允许访问的路径范围。需要强隔离时，请配合宿主/OS 的沙箱、只读挂载、独立工作树和最小权限账号。
+
+自定义 `toolPolicies` 的 id 由部署方声明，成员只能按 id 选择：`agent_teams_add_member` 的 `tool_policy`、内联 `plan` 的成员行，或 profile 成员行的 `tool_policy`。队长模型不能提交原始 allow/deny 列表，也不能在运行时新建策略。队长专属工具始终被拒绝且无法通过 allow 列表重新打开；四个协调工具（`agent_teams_claim_task`、`agent_teams_update_task`、`agent_teams_send_message`、`agent_teams_status`）始终可用，策略也不允许拒绝它们。未知 id、空策略或空列表会在挂载时或写入成员前直接失败，不会留下成员或可恢复的孤儿会话。生效的策略 id 与解析后的过滤器会写入 `team.json`（`toolPolicy` / `toolFilter`），`agent_teams_status` 显示策略 id；重启后由子会话持久 descriptor 重新应用同一过滤器。未匹配预设且未配置策略的成员保持原有工具集与记录结构。
 
 最终优先级为：成员显式 `provider` + `model` / `model` → `memberModel` → 队长当前路由。成员沿用队长当前 provider/model 时继承队长的思考强度；provider 或 model 任一改变时自动使用目标模型的默认档。显式 `reasoning_effort`（目标模型支持的档位 id，或 `"default"`）优先，并在目标 provider/model 上创建前校验；不兼容时成员创建会明确失败。最终生效的 provider/model/思考强度会写入 `team.json`，供状态查询和成员冷恢复使用。
+
+
+## 瞬时失败重试、并发上限与恢复检查点
+
+四个可选字段及其默认值见上面的配置示例；它们是插件级配置，由部署方在 `cordis.patch.yml` 设置，模型不能通过工具参数改写。挂载时会校验：`maxTaskRetries` 为 `0..100` 的整数，`retryBaseDelayMs >= 1`，`retryMaxDelayMs >= retryBaseDelayMs`，`maxConcurrentTasks >= 0`；非法值使挂载失败，不会静默关闭保护。
+
+- **有界自动重试。** 仅对成员的终态瞬时失败生效：宿主自己的请求级重试已经耗尽并发出 `agent/error` 后，插件才接管，不在中途重复发请求。可重试代码为 `EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT`、`STREAM_CLOSED`。`AUTH`、`QUOTA`、`CONTEXT_WINDOW_EXCEEDED`、`MAX_TOKENS`、`UNKNOWN` 等永久或需人工处理的失败不自动重试。
+- **同一任务、同一成员、预算持久化。** 一次自动重试把原任务从开放 attempt 释放回 `pending`，清掉旧 `attemptId` 与未完成结果，仍在同一 `assignee` 上，并把 `retryCount` 加一；不会新建任务或成员。第 `n` 次重试（从 1 起）等待 `min(retryMaxDelayMs, retryBaseDelayMs × 2^(n−1))` 毫秒。`retryCount` 是任务累计已用自动重试次数，`retryAfter` 是等待中任务的到期时间戳（毫秒），`retryCode` / `retryReason` 记录最近一次瞬时代码与摘要；这些字段随 `team.json` 持久化，自动派发新 attempt 时保留历史并清除 `retryAfter`。预算不因进程重启、新一轮对话或调度器重新进入而重置；达到上限或遇到永久错误后任务保持 `failed`，按原流程向队长终态汇报一次，不再自动派发。需要人工继续时仍由队长使用 `agent_teams_reassign_task` 显式重试/转派；人工操作不受自动预算限制。
+- **并发上限。** `maxConcurrentTasks` 限制每个团队中状态为 `claimed` 或 `in_progress` 的任务总数，包括冷恢复仍持有的开放 attempt；达到上限时调度器保留 `pending` 任务及原指派，不新建 attempt、不派工，成员保持空闲。任务完成或释放并产生空闲边沿后，调度器会唤醒所有等待成员争用空出的槽位，同一成员仍串行处理，且每个成员最多持有一个开放任务。默认 `8` 为已有团队保留足够并行度；设为 `0` 关闭上限。调低上限不会取消已经运行的任务，只会阻止新的领取，直到活跃数回到上限以下。
+- **重启恢复检查点。** 不引入第二份数据库：`<stateDir>/<teamId>/team.json` 的原子写入就是持久检查点，保存成员身份、任务依赖与状态、已完成结果、`attempt` / `attemptId`、自动重试预算及 `retryAfter`。退避定时器本身只在进程内存中，重启后会根据持久化的 `retryAfter` 重新装定时器（已过期则立即具备派发条件）；进程切换后团队仍按原有运行控制规则先暂停，需显式恢复/准入后调度继续。已 `completed` 的任务与其输出不会在恢复时重跑，成员名额和任务 id 沿用原记录，不会为已完成的成员或任务重新登记；只有未完成的同一任务在同一成员上进入下一个 attempt。
+
+## 团队模板、成员观测与整队控制（v2）
+
+### 从模板起草团队
+
+打开输入框工具栏的 **模板**（英文界面 **Templates**），或在团队控制台顶部或就绪空状态点击 **用模板起草**。内置三个起点：
+
+| 模板 | 英文界面 | 建议角色数 |
+| --- | --- | --- |
+| 调研与分析 | Research & synthesis | 3：调研负责人、证据分析、批判性审查 |
+| 功能开发 + 评审 | Build + code review | 4：技术负责人、实现、代码审查、验证 |
+| 测试与质量保障 | Testing & QA | 4：测试负责人、自动化、探索性测试、回归审查 |
+
+选中模板后，可以编辑团队目标、每个角色的名称和职责、任务说明，也可以移除或新增角色；此对话框支持 **1–8** 个角色，插入后还能在输入框中补充，实际组建仍受 `maxMembers` 等团队配置约束。
+
+**插入到输入框** 会用生成的草稿**替换**当前输入框文本（不是追加），发送前仍可编辑。模板只是可编辑草稿：不会自动发送消息、批准计划、创建成员或任务，也不会写入 `team.json`。插入的文本是请队长先检查当前团队状态、再准备待审批计划的请求；已有团队时应继续原团队而不是重建。仍须由你手动发送，检查队长提交的 staged 计划并明确审批，才会创建成员并启动调度。
+
+### 成员观测
+
+成员列表与成员检查器显示主机回报的信息，不根据浏览器推测：
+
+- **实时状态**：工作中、自动重试等待中、恢复中、待命、已暂停、已停止，以及未知、尚未创建、已移除、历史等生命周期状态。具体可用值以主机快照为准。
+- **模型**：主机报告时显示实际生效的 provider/model 路由与思考强度；未报告时不补造。
+- **已记录耗时**：主机遥测累计的 LLM 与工具执行时间（悬停可看分项），不是墙钟在线时长，也不包含未被遥测记录的时间。
+- **错误**：最近一次由主机记录的错误，展示前先脱敏；这不表示主机已保存完整原始错误。
+
+### 整队控制
+
+成员检查器的 **团队控制** 标明“作用于整个团队”。它只调用已有的团队 pause / resume / halt 路由，并跟随主机快照决定按钮是否可用；不可用时会禁用并在提示中说明原因（例如尚未审批启动、已归档/只读、已暂停或已停止、操作进行中、没有可停止的活跃工作）。
+
+| 按钮 | 行为 |
+| --- | --- |
+| **暂停团队** | 在团队运行或部分活跃时暂停整队后续调度；暂停状态写入团队检查点，重启后仍先保持暂停，须显式恢复。 |
+| **恢复运行 (N)** | 仅在已暂停、已停止或部分失败后可用；括号中的 N 是可恢复时准备唤醒的成员数，不是任务数。部分恢复失败后按钮变为 **重试恢复 (N)**；同一运行时 epoch 内的失败重试复用同一个幂等 `requestId`，避免重复恢复。 |
+| **停止团队…** | 需要二次确认。确认框列出将受影响的未完成任务数（非 completed / failed / cancelled）和正在工作的成员数。停止沿用现有整队 halt 语义：取消队长当前回合、打断可继续成员、取消未完成任务并冻结后续调度；不会删除团队，已完成结果保留。 |
+
+主机目前不提供按成员取消或重试的接口。需要恢复某个具体任务时，仍由队长用 `agent_teams_reassign_task` 等任务工具显式重试或转派；整队恢复不会重建已完成成员或重跑已完成任务。
 
 ## 使用协议
 
@@ -156,7 +226,7 @@ profiles:
 
 - 调度是事件驱动而非常驻轮询；队长离线时无法冷恢复成员，任务和消息保留在磁盘，待队长恢复或调用状态工具后继续投递。
 - 一个队长同时只能带一个团队（与 Claude Code AgentTeams 一致）。
-- 成员 persona 替换部署默认 persona；成员仍拥有完整工具集（bash/fs/web 等）。
+- 成员 persona 替换部署默认 persona；未匹配内置角色预设且未设置 `tool_policy` 的成员保持原有完整工具集（bash/fs/web 等）。内置 `reviewer` / `tester` / `coder` 只是模型可见的工具过滤，不是 OS 沙箱；`tester` 的原生 shell 仍可间接写文件或访问网络，详见上文的安全边界。
 - 团队状态为文件级持久化，多进程同时操作同一团队不保证一致（同一 dsh 进程内已用锁串行化）。
 - 活动面板读磁盘真相，与会话日志事件流相互独立：切换/重启后先对当前会话做一次冷发现；仅在发现活动团队或存在对话流卡片需求时保持 1s 轮询，普通会话不会常驻扫描。
 - 主聊天窗的官方 Stop 只取消队长当前轮次；活动面板中具体团队的「停止团队」会在二次确认后同时取消 Captain 当前回合和全部 continuable 成员，并冻结后续调度。输入框仍可在停止完成后发送新的恢复指令。

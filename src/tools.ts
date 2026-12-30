@@ -90,7 +90,7 @@ import {
   type SwitchTeamModelsResult,
 } from './runtime-control.ts'
 import type { ModelSwitchRequest } from './members.ts'
-import { memberSpawnRelaxableDeny, optionalToolPolicy, requireToolPolicy, resolveMemberToolFilter, type MemberToolFilter, type MemberToolPolicy } from './tool-policies.ts'
+import { memberSpawnRelaxableAllow, memberSpawnRelaxableDeny, optionalToolPolicy, resolveMemberToolFilter, resolveRoleToolPolicy, withRoleToolPolicyPresets, type MemberToolFilter, type MemberToolPolicy } from './tool-policies.ts'
 import type { ContractAmendmentInput } from './state.ts'
 import type { AcceptanceResult, ArtifactDigest, ArtifactSnapshot, CommandResult, ReviewFinding, ReviewVerdict, TaskKind } from './types.ts'
 import {
@@ -108,6 +108,7 @@ import {
 } from './members.ts'
 import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamMessage, type TeamState, type TeamTask } from './types.ts'
 import { collectCompletedDependencyOutputs, formatDependencyOutputs, installTeamScheduler } from './scheduler.ts'
+import { resolveMaxConcurrentTasks, resolveTaskRetryPolicy, type TaskRetryPolicy } from './reliability.ts'
 import { installMailboxAdmission, isCurrentMail, mailboxContent, mailboxPrompt, readCurrentMailboxLocked } from './mailbox.ts'
 import { resolveTeamProfile } from './profiles.ts'
 import { forkLineageNote, leadIdentityOf, leadIdentityOfAsync, nearestLiveLead, sessionLeadsTeam, sessionLeadsTeamAsync } from './lineage.ts'
@@ -132,6 +133,14 @@ export interface ToolsConfig {
   memberMaxDepth?: number
   /** Team size cap (members). */
   maxMembers: number
+  /** Bounded automatic retries after a terminal transient member failure. */
+  maxTaskRetries?: number
+  /** Exponential backoff initial delay in milliseconds. */
+  retryBaseDelayMs?: number
+  /** Maximum delay for one retry in milliseconds. */
+  retryMaxDelayMs?: number
+  /** Running-task cap; 0 keeps legacy unlimited behavior. */
+  maxConcurrentTasks?: number
   /** Named team profiles from the active DSH profile. */
   profiles: Record<string, import('./profiles.ts').TeamProfileConfig>
   /** Owner-declared reusable member tool policies, keyed by policy id (#59). */
@@ -384,23 +393,28 @@ function isEmptyInlinePlan(plan: { readonly members?: unknown, readonly tasks?: 
  *
  * An unknown id fails here — before the member is written and before any child
  * is created — so a typo can never persist a half-configured member or leave a
- * resumable orphan behind. A member without a policy resolves to `{}`: the
- * previous behavior and record shape stay untouched.
- * @param config - resolved plugin config (declared policies + depth cap).
+ * resumable orphan behind. The same resolver serves add_member, inline plans,
+ * profiles and staged updates. An explicit policy id (owner-declared or a
+ * built-in preset id) always wins; otherwise an exact canonical role name
+ * (reviewer/tester/coder, case-insensitive) selects its built-in preset. An
+ * unrecognised role without an id keeps the legacy unfiltered shape `{}`.
+ * @param config - resolved plugin config (effective policy catalog + depth cap).
  * @param captain - the live captain, whose registry view names the host tools.
- * @param policyId - the selected policy id, or undefined for no policy.
+ * @param policyId - the explicit policy id, or undefined to use the role default.
+ * @param role - the member's role, used only when no explicit id is selected.
  * @returns the member fields to persist (`toolPolicy` + `toolFilter`), or `{}`.
  */
 function memberToolSelection(
   config: ToolsConfig,
   captain: Agent,
   policyId: string | undefined,
+  role: string | undefined,
 ): Pick<TeamMember, 'toolPolicy' | 'toolFilter'> {
-  if (policyId === undefined) return {}
-  const policy = requireToolPolicy(config.toolPolicies, policyId)
+  const selected = resolveRoleToolPolicy(config.toolPolicies, policyId, role)
+  if (selected === undefined) return {}
   return {
-    toolPolicy: policyId,
-    toolFilter: resolveMemberToolFilter(policy, {
+    toolPolicy: selected.id,
+    toolFilter: resolveMemberToolFilter(selected.policy, {
       maxDepth: config.memberMaxDepth,
       knownTools: restrictableToolNames(captain),
     }),
@@ -422,6 +436,12 @@ function memberToolSelection(
 function memberRelaxableDeny(config: ToolsConfig, member: TeamMember): readonly string[] | undefined {
   if (member.toolPolicy === undefined) return undefined
   return memberSpawnRelaxableDeny(optionalToolPolicy(config.toolPolicies, member.toolPolicy), true)
+}
+
+/** Optional built-in preset allow names the lenient spawn retry may drop. */
+function memberRelaxableAllow(config: ToolsConfig, member: TeamMember): readonly string[] | undefined {
+  if (member.toolPolicy === undefined) return undefined
+  return memberSpawnRelaxableAllow(config.toolPolicies, member.toolPolicy)
 }
 
 /** Validate references and cycles before a staged graph can be saved or run. */
@@ -751,6 +771,25 @@ export function stagedPlanFeedbackContext(teamName: string): string {
  * @param config - resolved tool config.
  */
 export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): AgentTeamsRuntime {
+  const retryPolicy: TaskRetryPolicy = resolveTaskRetryPolicy({
+    maxTaskRetries: config.maxTaskRetries,
+    retryBaseDelayMs: config.retryBaseDelayMs,
+    retryMaxDelayMs: config.retryMaxDelayMs,
+  })
+  const maxConcurrentTasks = resolveMaxConcurrentTasks(config.maxConcurrentTasks)
+  // Normalize direct programmatic callers as well as the plugin mount: the
+  // built-in role presets are always available, while an owner entry with the
+  // same id keeps its original object identity (custom policies are never
+  // eligible for lenient allow relaxation). Re-merging is idempotent.
+  config = {
+    ...config,
+    profiles: config.profiles ?? {},
+    toolPolicies: withRoleToolPolicyPresets(config.toolPolicies),
+    maxTaskRetries: retryPolicy.maxRetries,
+    retryBaseDelayMs: retryPolicy.baseDelayMs,
+    retryMaxDelayMs: retryPolicy.maxDelayMs,
+    maxConcurrentTasks,
+  }
   // Own the lazy worker before any asynchronous tool/route callback can race
   // with unload. Late callbacks retain a closed service and fail safely.
   const auditor = workspaceAuditor(ctx)
@@ -765,7 +804,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   const attachCaptainInWorkspace = async (workspace: string, team: TeamState): Promise<Agent | undefined> => (
     resolveExistingCaptainAgent(ctx, team.captainSessionId, ` in "${workspace}"`)
   )
-  const scheduler = installTeamScheduler(ctx, { stateDir: config.stateDir, executionPrompt: config.executionPrompt, dispatch: dispatchMember })
+  const scheduler = installTeamScheduler(ctx, { stateDir: config.stateDir, executionPrompt: config.executionPrompt, dispatch: dispatchMember, maxConcurrentTasks })
 
 
   async function dispatchMember(captain: Agent, teamId: string, memberName: string, text: string, signal: AbortSignal, mode: 'queue' | 'steer', attemptId?: string): Promise<boolean> {
@@ -802,7 +841,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           reasoningEffort: activeRoute.reasoningEffort ?? member.reasoningEffort,
           fallback: member.fallback,
         }, signal)
-        await spawnMember(ctx, memberRuntime(config), memberSelections, selection, captain, team, member, config.stateDir, signal, text, member.toolFilter, memberRelaxableDeny(config, member))
+        await spawnMember(ctx, memberRuntime(config), memberSelections, selection, captain, team, member, config.stateDir, signal, text, member.toolFilter, memberRelaxableDeny(config, member), memberRelaxableAllow(config, member))
         orphan = { ...member }
         delete member.spawnError
         delete member.lastError
@@ -848,18 +887,27 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             reasoningEffort: trimmedOptional(mutation.reasoningEffort),
             fallback: member.fallback,
           }, signal)
+          const previousRole = member.role
           member.role = trimmedOptional(mutation.role)
           member.provider = selection.provider
           member.model = selection.model
           member.reasoningEffort = selection.reasoningEffort
           member.executionPrompt = trimmedOptional(mutation.executionPrompt)
-          // The roster editor replaces route/prompt fields; the tool policy is
-          // only touched when the mutation names one, so a plan revision cannot
-          // silently widen a member's tool set.
+          // The roster editor replaces route/prompt fields; an existing tool
+          // policy is only touched when the mutation names one, so a revision
+          // cannot silently widen it. Explicit empty clears to the role preset
+          // (or legacy unfiltered behavior for a non-preset role). A legacy
+          // member with no policy adopted a preset only when its role changed.
           if (mutation.toolPolicy !== undefined) {
-            const selected = memberToolSelection(config, captain, trimmedOptional(mutation.toolPolicy))
+            const selected = memberToolSelection(config, captain, trimmedOptional(mutation.toolPolicy), member.role)
             member.toolPolicy = selected.toolPolicy
             member.toolFilter = selected.toolFilter
+          } else if (member.toolPolicy === undefined && member.role !== previousRole) {
+            const selected = memberToolSelection(config, captain, undefined, member.role)
+            if (selected.toolPolicy !== undefined) {
+              member.toolPolicy = selected.toolPolicy
+              member.toolFilter = selected.toolFilter
+            }
           }
         } else if (mutation.action === 'update_task') {
           const task = requireTask(fresh, mutation.taskId)
@@ -1059,10 +1107,10 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         description: 'Optional complete ordinary-work roster and DAG in one atomic call, instead of separate add_member/create_task rounds. Mutually exclusive with profile. For quality gates use create_task with the explicit quality contract.',
         properties: {
           members: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
-            name: { type: 'string', required: true }, role: { type: 'string' },
+            name: { type: 'string', required: true }, role: { type: 'string', description: 'Optional role. Exact (case-insensitive) reviewer, tester, or coder selects its built-in tool preset unless tool_policy overrides it.' },
             provider: { type: 'string' }, model: { type: 'string' }, reasoning_effort: { type: 'string' },
             executionPrompt: { type: 'string', description: 'Optional member-specific execution prompt.' },
-            tool_policy: { type: 'string', description: 'Optional owner-declared tool-policy id for this member.' },
+            tool_policy: { type: 'string', description: 'Optional policy id: built-in reviewer, tester, or coder preset, or owner-declared toolPolicies id; overrides the role preset.' },
           } } },
           tasks: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
             id: { type: 'string', required: true, description: 'Local reference used by dependencies in this plan; the result maps it to a durable task id.' },
@@ -1289,12 +1337,12 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             description: { type: 'string', description: 'Optional task description.' },
             assignee: { type: 'string', description: 'Optional task assignee; an empty string moves it to the shared pool.' },
             dependencies: { type: 'array', items: { type: 'string' }, description: 'Complete replacement dependency list for a task.' },
-            role: { type: 'string', description: 'Optional member role.' },
+            role: { type: 'string', description: 'Optional member role. Changing the role of a member without an existing tool policy to reviewer, tester, or coder applies that built-in preset.' },
             provider: { type: 'string', description: 'Optional member provider; defaults to the current staged route.' },
             model: { type: 'string', description: 'Optional member model; defaults to the current staged route.' },
             reasoning_effort: { type: 'string', description: 'Optional member reasoning effort.' },
             execution_prompt: { type: 'string', description: 'Optional member-specific execution prompt.' },
-            tool_policy: { type: 'string', description: 'Optional owner-declared tool-policy id for this member; an empty string clears it back to the unchanged default tool set.' },
+            tool_policy: { type: 'string', description: 'Optional policy id: built-in reviewer, tester, or coder preset, or an owner-declared toolPolicies id. Omitting it keeps any existing policy; an empty string clears an explicit policy back to the role preset (or the unchanged default tool set for a non-preset role).' },
           },
         },
       },
@@ -1430,12 +1478,12 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     description: 'Add a member to the team roster. Planning and idle roster rows do not call a model. After approval, the member session starts with its first ready task or explicit message and remains durable for later work.',
     parameters: {
       name: { type: 'string', required: true, description: 'Unique member name inside the team.' },
-      role: { type: 'string', description: 'Role of the member (e.g. researcher, engineer, reviewer).' },
+      role: { type: 'string', description: 'Role of the member (e.g. researcher, engineer, reviewer). Exact reviewer, tester, or coder (case-insensitive) applies the corresponding built-in tool preset unless tool_policy overrides it.' },
       provider: { type: 'string', description: 'Optional LLM provider route. Use only when the user explicitly requests a different provider; requires model. Omit to use the configured member route (memberLlmProvider/memberModel) or the captain\'s current route.' },
       model: { type: 'string', description: 'Optional model override (used verbatim, including any "/" in the id). Omit for the configured memberModel default (paired with memberLlmProvider when set) or the captain\'s current model.' },
       reasoning_effort: { type: 'string', description: 'Optional reasoning effort override: one of the target model\'s supported effort ids, or "default" to force its default. When omitted, the captain\'s effort is inherited only for the same provider/model; a changed route uses the target default.' },
       executionPrompt: { type: 'string', description: 'Optional member-specific execution prompt. It remains editable while staged.' },
-      tool_policy: { type: 'string', description: 'Optional id of a tool policy declared by the deployment owner (config toolPolicies). It restricts which global tools this member sees and may invoke: a policy allow-list also keeps the four coordination tools, and captain-only tools can never be reopened. Omit for the unchanged default tool set.' },
+      tool_policy: { type: 'string', description: 'Optional policy id: built-in role preset (reviewer read-only; tester inspection + native shell, no file writers; coder workspace file read/edit, no shell) or an id declared by the deployment owner (config toolPolicies; an owner id overrides a built-in preset). Restricts which global tools this member sees and may invoke: an allow-list also keeps the four coordination tools, and captain-only tools can never be reopened. Explicit id overrides the role preset; omit to use the preset matching reviewer/tester/coder, otherwise the legacy default tool set.' },
     },
     output: {
       schema: {
@@ -1487,7 +1535,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           reasoningEffort: trimmedOptional(args.reasoning_effort),
           fallback: config.fallback,
         }, exec.signal)
-        const toolSelection = memberToolSelection(config, captain, trimmedOptional(args.tool_policy))
+        const toolSelection = memberToolSelection(config, captain, trimmedOptional(args.tool_policy), args.role)
         const member: TeamMember = {
           id: '',
           name: memberName,
@@ -2750,9 +2798,9 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
   }))
   // Live-member hydration validates saved filters against registered tools.
-  const memberSelections = installMemberSelectionRuntime(ctx, config.stateDir, (workspace, teamId, memberName) => (
-    scheduler.kickMember(workspace, teamId, memberName)
-  ))
+  const memberSelections = installMemberSelectionRuntime(ctx, config.stateDir, (workspace, teamId) => (
+    scheduler.kickTeam(workspace, teamId)
+  ), retryPolicy)
 
   const pauseTeam: AgentTeamsRuntime['pauseTeam'] = ({ workspace, teamId, captain, expectedRevision, signal }) => (
     pauseTeamWork({
@@ -3108,7 +3156,7 @@ async function initializeProfileTeam(input: {
       const selection = selections[index]!
       // A profile member selects a policy by id; an unknown id fails here,
       // before the team directory and any child session exist (#59).
-      const toolSelection = memberToolSelection(input.config, input.captain, template.toolPolicy)
+      const toolSelection = memberToolSelection(input.config, input.captain, template.toolPolicy, template.role)
       return {
         id: '',
         name: template.name,

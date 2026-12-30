@@ -433,3 +433,188 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: 11.5px;
 }
+
+/* Per-member observability strip (host-reported state, route, timing, error). */
+.observation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 3px;
+}
+
+.obsItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: var(--at-radius-pill);
+  border: 1px solid var(--at-border-subtle);
+  background: var(--at-surface-soft);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 17px;
+}
+
+.obsItem[data-tone='active'] {
+  border-color: var(--at-pill-running-border);
+  background: var(--at-pill-running-bg);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.obsItem[data-tone='warn'] {
+  border-color: var(--at-pill-warn-border);
+  background: var(--at-pill-warn-bg);
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.obsItem[data-tone='error'] {
+  flex: 1 1 100%;
+  border-color: var(--at-pill-error-border);
+  background: var(--at-pill-error-bg);
+  color: var(--dsw-alias-state-error-primary);
+  align-items: flex-start;
+}
+
+.obsLabel {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 620;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.obsItem[data-tone='active'] .obsLabel,
+.obsItem[data-tone='warn'] .obsLabel,
+.obsItem[data-tone='error'] .obsLabel {
+  color: inherit;
+  opacity: 0.82;
+}
+
+.obsValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.obsItem[data-tone='error'] .obsValue {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.liveDot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.liveDot[data-tone='active'] {
+  background: var(--dsw-alias-state-business-primary);
+}
+
+.liveDot[data-tone='warn'] {
+  background: var(--dsw-alias-state-warn-primary);
+}
+
+.liveDot[data-tone='error'] {
+  background: var(--dsw-alias-state-error-primary);
+}
+
+.metaHint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.liveValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Team-scoped controls surfaced inside the member inspector. */
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--at-border-glass);
+  background: var(--at-surface-soft);
+}
+
+.controlsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.controlsHead .sectionTitle {
+  margin: 0;
+}
+
+.controlScope {
+  padding: 2px 8px;
+  border-radius: var(--at-radius-pill);
+  border: 1px solid var(--at-border-subtle);
+  background: var(--at-surface-strong);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  font-weight: 620;
+  letter-spacing: 0.02em;
+  line-height: 16px;
+}
+
+.controlActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.controlActions .btn {
+  flex: 1 1 108px;
+}
+
+.controlHint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.btnDanger {
+  color: var(--dsw-alias-state-error-primary);
+  border-color: var(--at-pill-error-border);
+  background: var(--at-pill-error-bg);
+}
+
+.btnDanger:hover:not(:disabled) {
+  border-color: var(--at-pill-error-border);
+  background: var(--at-pill-error-bg);
+  color: var(--dsw-alias-state-error-primary);
+  filter: brightness(1.04);
+}
+
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}

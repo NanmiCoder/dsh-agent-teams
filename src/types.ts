@@ -186,6 +186,14 @@ export interface TeamTask {
   handoffFromMemberId?: string
   /** Progress reported by the previous worker, kept separate from this attempt's result. */
   handoffProgress?: { from: string; attempt: number; to: string; text: string }
+  /** Automatic retries already scheduled for this durable task (bounded by config). */
+  retryCount?: number
+  /** Epoch milliseconds before which the scheduler must not dispatch a scheduled retry. */
+  retryAfter?: number
+  /** Terminal failure code that caused the most recent automatic retry. */
+  retryCode?: string
+  /** Concise terminal failure summary retained with the automatic retry. */
+  retryReason?: string
   /** A handoff is quiescing the old owner; the scheduler must not dispatch it yet. */
   reassigning?: boolean
   /** Quality-gate kind. Missing values are treated as `work`. */

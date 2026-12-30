@@ -1,4 +1,4 @@
-/** Terminal member failures, composed with Harness's actual retry plugin. */
+/** Terminal member failures and bounded delivery retries, composed with Harness's actual retry plugin. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import fsPromises, { mkdtemp, rm } from 'node:fs/promises'
@@ -25,7 +25,7 @@ async function eventually(predicate) {
   assert.fail('terminal failure did not settle')
 }
 
-async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = false, rejectDelivery = false, nativeRecovery = false, rejectContinuation = false } = {}) {
+async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = false, rejectDelivery = false, nativeRecovery = false, rejectContinuation = false, retryPolicy } = {}) {
   const workspace = await mkdtemp(join(tmpdir(), 'dsh-member-failure-'))
   const pendingFailures = []
   let settleOnCleanup = () => {}
@@ -111,9 +111,9 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
     }
   }
   const scheduler = installTeamScheduler(ctx, { stateDir: '.agent-teams' })
-  const runtime = installMemberSelectionRuntime(ctx, '.agent-teams', (workspace, teamId, memberName) => (
-    scheduler.kickMember(workspace, teamId, memberName)
-  ))
+  const runtime = installMemberSelectionRuntime(ctx, '.agent-teams', (workspace, teamId) => (
+    scheduler.kickTeam(workspace, teamId)
+  ), retryPolicy)
   const dispose = await runtime.withPending(captain.id, 'agent-teams:team:worker', {
     provider: 'fake', model: 'primary', ...fallback ? { fallback } : {},
   }, () => setup({
@@ -510,4 +510,55 @@ await test('a removed member whose turn dies with agent/error still records a se
   assert.equal(after.tasks[0].output, 'already landed')
   assert.equal(h.deliveries.length, 0)
   assert.match((await h.mailbox())[0].content, /No open attempt was owned; no task state was changed/)
+})
+
+await test('configured runtime policy retries a final transient error once, then reports exhaustion', async t => {
+  const retryPolicy = { maxRetries: 1, baseDelayMs: 40, maxDelayMs: 40 }
+  const h = await fixture(t, { retryPolicy })
+  const before = Date.now()
+  h.terminal()
+  await eventually(async () => (await h.state()).tasks[0].retryCount === 1)
+  const pending = (await h.state()).tasks[0]
+  assert.equal(pending.status, 'pending')
+  assert.equal(pending.assignee, 'worker')
+  assert.equal(pending.attempt, 1)
+  assert.equal(pending.attemptId, undefined, 'the terminal error released the old attempt id')
+  assert.equal(pending.retryCode, 'STREAM_CLOSED')
+  assert.match(pending.retryReason, /SSE stream ended without \[DONE\]/)
+  assert.ok(pending.retryAfter >= before + 40, 'backoff is persisted before scheduling')
+  assert.equal((await h.state()).members[0].status, 'idle')
+  assert.equal(h.deliveries.length, 0, 'no retry is dispatched before its due time')
+  assert.equal((await h.mailbox()).length, 0)
+  assert.equal(h.steers.length, 0, 'a retryable failure is not reported as terminal')
+  await eventually(() => h.deliveries.length === 1)
+  assert.ok(Date.now() >= pending.retryAfter)
+  const dispatched = h.deliveries[0]
+  assert.equal(dispatched.id, h.child.id, 'the same live member session receives the retry')
+  const retryPrompt = Array.isArray(dispatched.content)
+    ? dispatched.content.map(block => block.text ?? '').join('\n')
+    : dispatched.content
+  assert.match(retryPrompt, /Automatic retry 1 \(STREAM_CLOSED\)/)
+  assert.ok(retryPrompt.includes('Task: t1'))
+  const retried = (await h.state()).tasks[0]
+  assert.equal(retried.attempt, 2)
+  assert.equal(retried.status, 'claimed')
+  assert.notEqual(retried.attemptId, 'a1')
+  assert.equal(retried.retryCount, 1)
+  assert.equal(retried.retryAfter, undefined)
+  assert.equal((await h.state()).members[0].status, 'working')
+  // A fresh turn fails terminally; the retry budget lives on the durable task,
+  // so it is not replenished by a new turn or by scheduler re-entry.
+  h.child.status = 'running'
+  h.terminal({ turn: 2 })
+  await eventually(async () => (await h.state()).tasks[0].status === 'failed' && (await h.mailbox()).length === 1)
+  const failed = (await h.state()).tasks[0]
+  assert.equal(failed.attempt, 2)
+  assert.equal(failed.attemptId, retried.attemptId)
+  assert.equal(failed.retryCount, 1)
+  assert.equal(failed.retryAfter, undefined)
+  assert.match(failed.output, /STREAM_CLOSED/)
+  assert.match((await h.mailbox())[0].content, /STREAM_CLOSED/)
+  await delay(70)
+  assert.equal(h.deliveries.length, 1, 'exhaustion schedules no third attempt')
+  assert.equal(h.warnings.length, 0)
 })

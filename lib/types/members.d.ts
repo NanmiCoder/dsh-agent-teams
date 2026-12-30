@@ -15,6 +15,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import { type Agent, type ModelSelection } from '@deepseek-ai/dsh-agent';
 import type { Session } from '@deepseek-ai/dsh-session';
 import { type SessionFormatBearer } from './harness-compat.ts';
+import { type TaskRetryPolicy } from './reliability.ts';
 import type { MemberToolFilter } from './tool-policies.ts';
 import { type TeamMember, type TeamState, type TeamTask } from './types.ts';
 /** Persona snapshot of a profile protocol; the full text lives on team.json. */
@@ -202,11 +203,11 @@ export declare function settledTaskRecord(observed: Pick<TeamTask, 'id'> | undef
  * @returns the exact message the captain will read.
  */
 export declare function memberFailureMessage(memberName: string, summary: string, disposition: MemberFailureDisposition, task: Pick<TeamTask, 'id' | 'subject'> | undefined, settledRecord: Pick<TeamTask, 'id' | 'status' | 'subject'> | undefined): string;
-/** Record a final turn failure, never an intermediate request retry. */
+/** Record a final turn failure, never an intermediate request retry; a configured transient failure schedules a bounded fresh attempt. */
 export declare function failMemberOpenAttempt(ctx: Context, stateRoot: string, teamId: string, memberName: string, failure: {
     readonly code: string;
     readonly message: string;
-}, fallbackSession: Session, observed: FailedMemberAttempt): Promise<boolean>;
+}, fallbackSession: Session, observed: FailedMemberAttempt, retryPolicy?: TaskRetryPolicy): Promise<boolean>;
 /**
  * Resolve the member's currently effective provider/model/effort for status,
  * create, and activity snapshots, matching `selectionFromMember`. Once a
@@ -244,7 +245,7 @@ export declare function resolveMemberLlmSelection(ctx: Context, captain: Agent, 
  * record. Legacy members without a complete saved route retain Harness's
  * descriptor provider/model behavior.
  */
-export declare function installMemberSelectionRuntime(ctx: Context, stateDir: string, onFailureSettled?: (workspace: string, teamId: string, memberName: string) => Promise<void>): MemberSelectionRuntime;
+export declare function installMemberSelectionRuntime(ctx: Context, stateDir: string, onFailureSettled?: (workspace: string, teamId: string, memberName: string) => Promise<void>, retryPolicy?: TaskRetryPolicy): MemberSelectionRuntime;
 /**
  * The member's system prompt (persona), shadowing the deployment persona for
  * that child. Self-contained: it replaces the whole persona section.
@@ -302,8 +303,10 @@ export declare function delegationAdvisory(input: DelegationAdvisoryInput): stri
  * @param relaxableDeny - deny names the lenient retry may drop for this
  *   member; the caller narrows it for a policy member so a name the owner
  *   declared is never silently removed.
+ * @param relaxableAllow - optional allow names the lenient retry may drop;
+ *   only untouched built-in role presets supply any (host-specific extras).
  */
-export declare function spawnMember(ctx: Context, config: MemberRuntimeConfig, selections: MemberSelectionRuntime, llmSelection: MemberLlmSelection, captain: Agent, team: TeamState, member: TeamMember, stateDir: string, signal: AbortSignal, initialPrompt?: string, resolvedFilter?: MemberToolFilter, relaxableDeny?: readonly string[]): Promise<void>;
+export declare function spawnMember(ctx: Context, config: MemberRuntimeConfig, selections: MemberSelectionRuntime, llmSelection: MemberLlmSelection, captain: Agent, team: TeamState, member: TeamMember, stateDir: string, signal: AbortSignal, initialPrompt?: string, resolvedFilter?: MemberToolFilter, relaxableDeny?: readonly string[], relaxableAllow?: readonly string[]): Promise<void>;
 /**
  * Deliver one message to a member as its next FIFO turn. Best effort: a
  * failure (member gone or not continuable) is logged and reported as `false`

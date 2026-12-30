@@ -73,9 +73,19 @@ export interface Config {
      * Captain model can select an existing policy but never submit raw lists.
      * `allow` keeps only the named global tools (the four coordination tools are
      * always added); `deny` removes the named global tools. Captain-only tools
-     * stay denied either way.
+     * stay denied either way. Built-in reviewer/tester/coder role presets are
+     * always available and can be selected by role or explicit id; an owner
+     * policy with the same id overrides the built-in preset.
      */
     toolPolicies?: Record<string, MemberToolPolicy>;
+    /** Automatic fresh attempts for a task after a terminal transient member failure (default `2`; `0` disables). */
+    maxTaskRetries?: number;
+    /** First retry delay in milliseconds, doubled for each later retry (default `1000`). */
+    retryBaseDelayMs?: number;
+    /** Upper bound in milliseconds for any retry delay (default `30000`). */
+    retryMaxDelayMs?: number;
+    /** Maximum claimed/in-progress tasks at once (default `8`; `0` keeps the legacy unlimited behavior). */
+    maxConcurrentTasks?: number;
     /** Prompt-section order for the usage policy (default `117`, after delegation policy). */
     promptSectionOrder?: number;
     /**

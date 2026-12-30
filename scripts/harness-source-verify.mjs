@@ -17,7 +17,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { runRuntimeScenarios, runtimeScenarios } from './harness-runtime-scenarios.mjs';
+import { runRuntimeScenarios, runtimeScenarios, ptcRuntimeScenarios } from './harness-runtime-scenarios.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const pluginName = '@nanmicoder/dsh-agent-teams';
@@ -43,7 +43,7 @@ export function parseSourceArguments(argv) {
     for (const required of ['--host-dir', '--artifact', '--report-dir']) {
         if (!flags.has(required)) throw Error(required + ' required');
     }
-    if (flags.has('--scenario') && !runtimeScenarios.includes(flags.get('--scenario'))) throw Error('Unknown scenario');
+    if (flags.has('--scenario') && ![...runtimeScenarios, ...ptcRuntimeScenarios].includes(flags.get('--scenario'))) throw Error('Unknown scenario');
     return flags;
 }
 

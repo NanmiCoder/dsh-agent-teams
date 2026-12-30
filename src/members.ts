@@ -30,8 +30,10 @@ import {
 } from './harness-compat.ts'
 import {
   markMailboxDelivered, appendMailbox, CAPTAIN_KEY, createMessage, isMemberAdmitted,
+  invalidateTaskAttempt,
   readRetiredMemberIds, readTeamSync, readTeam, releaseMailboxDelivery, withTeamLock, writeTeam,
 } from './state.ts'
+import { isTransientMemberFailure, retryDelayMs, type TaskRetryPolicy } from './reliability.ts'
 import { mailboxPrompt } from './mailbox.ts'
 import { nearestLiveLead } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
@@ -348,7 +350,7 @@ export function memberFailureMessage(
     : `${head} Task ${settledRecord.id} ("${settledRecord.subject}") was already closed as ${settledRecord.status}; its record was left unchanged. This member's last turn died after that task had closed.`
 }
 
-/** Record a final turn failure, never an intermediate request retry. */
+/** Record a final turn failure, never an intermediate request retry; a configured transient failure schedules a bounded fresh attempt. */
 export async function failMemberOpenAttempt(
   ctx: Context,
   stateRoot: string,
@@ -357,6 +359,7 @@ export async function failMemberOpenAttempt(
   failure: { readonly code: string; readonly message: string },
   fallbackSession: Session,
   observed: FailedMemberAttempt,
+  retryPolicy?: TaskRetryPolicy,
 ): Promise<boolean> {
   const summary = `${failure.message} (code ${failure.code})`
   const lockKey = `team:${stateRoot}:${teamId}`
@@ -376,17 +379,43 @@ export async function failMemberOpenAttempt(
         : team.tasks.find(candidate => candidate.id === observed.task!.id),
     })
     if (disposition === 'ignored') return
+    let retryScheduled = false
     if (disposition === 'failed_attempt' && task !== undefined) {
       // Historical records may lack a capability id. Bind this failure report
       // to the terminal attempt so a later retry invalidates unread mail.
       if (observed.openAttemptOnly === true) task.attemptId ??= randomUUID()
-      task.status = 'failed'
-      task.output = summary
-      task.updatedAt = Date.now()
+      const now = Date.now()
+      const retryOrdinal = (task.retryCount ?? 0) + 1
+      if (retryPolicy !== undefined && retryPolicy.maxRetries > 0
+        && retryOrdinal <= retryPolicy.maxRetries && isTransientMemberFailure(failure.code)) {
+        // Keep the same durable task and member. Invalidate the dead attempt
+        // first so late updates from it are stale, then durably park the task
+        // until its backoff expires. The retry count is written with team.json
+        // before the scheduler timer exists and survives a cold restart.
+        invalidateTaskAttempt(task, task.assignee ?? memberName)
+        task.retryCount = retryOrdinal
+        task.retryAfter = now + retryDelayMs(retryOrdinal, retryPolicy)
+        task.retryCode = failure.code
+        task.retryReason = summary
+        task.updatedAt = now
+        retryScheduled = true
+      } else {
+        task.status = 'failed'
+        task.output = summary
+        task.updatedAt = now
+      }
     }
     if (member !== undefined && member.status !== 'removed') {
       member.lastError = summary
       if (ctx.agents.get(brandedSessionId(member.id))?.status !== 'running') member.status = 'idle'
+    }
+    if (retryScheduled && task !== undefined) {
+      await writeTeam(stateRoot, team)
+      appendTeamEvent(ctx, captainSessionOf(ctx, team.captainSessionId, fallbackSession), 'agent-teams/task-updated', {
+        teamId, taskId: task.id, status: task.status, assignee: memberName,
+        retryCount: task.retryCount, retryAfter: task.retryAfter, retryCode: task.retryCode, retryReason: task.retryReason,
+      })
+      return { captainSessionId: team.captainSessionId, message: undefined, retryScheduled: true }
     }
     // Only a terminal record of the observed task may be described, and only a
     // completed one supports a claim about delivered work. Anything else — a
@@ -419,9 +448,11 @@ export async function failMemberOpenAttempt(
       content: message.content,
       ts: message.ts,
     })
-    return { captainSessionId: team.captainSessionId, message }
+    return { captainSessionId: team.captainSessionId, message, retryScheduled: false }
   })
   if (prepared === undefined) return false
+  if (prepared.retryScheduled) return true
+  if (prepared.message === undefined) return false
   // Use the same lease/acknowledgment contract as send_message, outside the
   // team lock: steering can synchronously start another agent turn.
   const captain = nearestLiveLead(ctx, { captainSessionId: prepared.captainSessionId })
@@ -711,6 +742,7 @@ export function installMemberSelectionRuntime(
   ctx: Context,
   stateDir: string,
   onFailureSettled?: (workspace: string, teamId: string, memberName: string) => Promise<void>,
+  retryPolicy?: TaskRetryPolicy,
 ): MemberSelectionRuntime {
   const pending = new Map<string, MemberLlmSelection>()
   const pendingSetup = new Map<string, NonNullable<TeamMember['runtimeSetup']>>()
@@ -826,11 +858,12 @@ export function installMemberSelectionRuntime(
       if (turn === lastFailedTurn) return
       lastFailedTurn = turn
       try {
-        const recorded = await failMemberOpenAttempt(ctx, stateRoot, teamId, memberName, failure, child.session, observed)
+        const recorded = await failMemberOpenAttempt(ctx, stateRoot, teamId, memberName, failure, child.session, observed, retryPolicy)
         if (!recorded) return
         // The failure event precedes driver quiescence. Observe the real
         // lifecycle and kick explicitly even if its idle event was missed.
-        // Never force an active Agent's status to idle or retry the failed task.
+        // Never force an active Agent's status to idle. Only the bounded policy
+        // recorded above may schedule a fresh attempt of the same task.
         await child.whenIdle()
         await withTeamLock(`team:${stateRoot}:${teamId}`, async () => {
           const team = await readTeam(stateRoot, teamId)
@@ -1214,6 +1247,8 @@ export function delegationAdvisory(input: DelegationAdvisoryInput): string | und
  * @param relaxableDeny - deny names the lenient retry may drop for this
  *   member; the caller narrows it for a policy member so a name the owner
  *   declared is never silently removed.
+ * @param relaxableAllow - optional allow names the lenient retry may drop;
+ *   only untouched built-in role presets supply any (host-specific extras).
  */
 export async function spawnMember(
   ctx: Context,
@@ -1228,6 +1263,7 @@ export async function spawnMember(
   initialPrompt?: string,
   resolvedFilter?: MemberToolFilter,
   relaxableDeny?: readonly string[],
+  relaxableAllow?: readonly string[],
 ): Promise<void> {
   // Fail loud at the first use: provider registration is a sibling plugin's
   // effect and may settle after this plugin mounts. Capability checks here
@@ -1303,6 +1339,7 @@ export async function spawnMember(
     },
     requestedFilter,
     relaxableDeny,
+    relaxableAllow,
   )
   member.id = start.childId
   if (usesManagedActivations(ctx.subagents)) {

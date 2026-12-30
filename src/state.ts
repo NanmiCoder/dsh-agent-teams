@@ -336,6 +336,9 @@ export function activateTaskAttempt(task: TeamTask, assignee: string): string {
   task.attemptId = attemptId
   task.handoffId = undefined
   task.reassigning = false
+  // A dispatch consumes any due retry schedule; the retry budget stays on the
+  // task so a restart or another transient failure cannot reset it.
+  delete task.retryAfter
   clearAttemptResult(task)
   task.updatedAt = Date.now()
   return attemptId
@@ -369,6 +372,9 @@ export function invalidateTaskAttempt(
 ): void {
   task.attemptId = undefined
   delete task.handoffProgress
+  // Manual invalidation cancels a pending retry delay. The consumed automatic
+  // retry count is history and deliberately survives reassignment.
+  delete task.retryAfter
   task.handoffId = randomUUID()
   task.status = 'pending'
   task.assignee = nextAssignee
@@ -1173,6 +1179,14 @@ function describeTaskDefect(task: Record<string, unknown>): string | undefined {
   if (!isOptionalString(task['handoffId'])) return 'handoffId must be a string'
   if (!isOptionalString(task['handoffFromMemberId'])) return 'handoffFromMemberId must be a string'
   if (!isOptionalHandoffProgress(task['handoffProgress'])) return 'handoffProgress is invalid'
+  if (task['retryCount'] !== undefined && !(Number.isSafeInteger(task['retryCount']) && (task['retryCount'] as number) >= 0)) {
+    return `retryCount ${JSON.stringify(task['retryCount'])} must be an integer >= 0`
+  }
+  if (task['retryAfter'] !== undefined && !(isFiniteNumber(task['retryAfter']) && task['retryAfter'] >= 0)) {
+    return 'retryAfter must be a non-negative finite number'
+  }
+  if (!isOptionalString(task['retryCode'])) return 'retryCode must be a string'
+  if (!isOptionalString(task['retryReason'])) return 'retryReason must be a string'
   if (task['reassigning'] !== undefined && typeof task['reassigning'] !== 'boolean') return 'reassigning must be a boolean'
   if (!isFiniteNumber(task['createdAt'])) return 'createdAt must be a finite number'
   if (!isFiniteNumber(task['updatedAt'])) return 'updatedAt must be a finite number'
@@ -1276,6 +1290,12 @@ export function isTeamTask(value: unknown): value is TeamTask {
     && isOptionalString(value['handoffId'])
     && isOptionalString(value['handoffFromMemberId'])
     && isOptionalHandoffProgress(value['handoffProgress'])
+    && (value['retryCount'] === undefined
+      || (Number.isSafeInteger(value['retryCount']) && (value['retryCount'] as number) >= 0))
+    && (value['retryAfter'] === undefined
+      || (isFiniteNumber(value['retryAfter']) && value['retryAfter'] >= 0))
+    && isOptionalString(value['retryCode'])
+    && isOptionalString(value['retryReason'])
     && (value['reassigning'] === undefined || typeof value['reassigning'] === 'boolean')
     && isFiniteNumber(value['createdAt'])
     && isFiniteNumber(value['updatedAt'])

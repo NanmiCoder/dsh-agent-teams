@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { discoverWorkspacePackages, inspectResolvedCohort, parseSourceArguments, selectSourceCandidate } from './harness-source-verify.mjs';
+import { ptcRuntimeScenarios, runtimeScenarios } from './harness-runtime-scenarios.mjs';
 
 const baseArgs = ['--host-dir', '/host', '--artifact', '/plugin.tgz', '--report-dir', '/report'];
 const commit = 'a'.repeat(40);
@@ -16,6 +17,15 @@ test('source invocation cannot masquerade as an npm host-version verification', 
     assert.throws(() => parseSourceArguments([...baseArgs, '--artifact', 'other']), /duplicate/);
     assert.throws(() => parseSourceArguments(baseArgs.slice(0, -2)), /report-dir required/);
     assert.throws(() => parseSourceArguments([...baseArgs, '--scenario', 'pretend-pass']), /Unknown scenario/);
+});
+
+test('default-PTC regression is explicit opt-in for source verification', () => {
+    assert.deepEqual(ptcRuntimeScenarios, ['ptc-default']);
+    assert.equal(runtimeScenarios.includes('ptc-default'), false);
+    assert.equal(parseSourceArguments([...baseArgs, '--scenario', 'ptc-default']).get('--scenario'), 'ptc-default');
+    for (const scenario of runtimeScenarios) {
+        assert.equal(parseSourceArguments([...baseArgs, '--scenario', scenario]).get('--scenario'), scenario);
+    }
 });
 
 test('candidate acceptance requires the policy SHA and a clean source checkout', () => {

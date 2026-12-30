@@ -58,10 +58,19 @@ test('Harness renders every CSS module from metadata without touching the isolat
   // beside the right-sidebar workspace, including for sessions with no team.
   assert.ok(slots.some(slot => slot.name === 'sidebar.panellist' && slot.id === 'agent-teams-console' && slot.order === 20))
   assert.ok(slots.some(slot => slot.name === 'conversation.input.left' && slot.id === 'agent-teams-toggle' && slot.order === 40))
+  // The visual team-template picker lives beside the composer toggle and is
+  // available without an existing team, just like the console/workspace entries.
+  assert.ok(slots.some(slot => slot.name === 'conversation.input.left' && slot.id === 'agent-teams-templates' && slot.order === 41))
   assert.ok(slots.some(slot => slot.id === 'agent-teams-entry'))
   assert.ok(slots.some(slot => slot.id === 'agent-teams-summary'))
   slots.find(slot => slot.name === 'sidebar.right.pane.tab').inject().openConsole()
   assert.deepEqual(panels, ['agent-teams-console'])
+  // Inserting a template draft from the console returns to the conversation
+  // (layout.selectPanel(null)) so the filled composer is visible and editable.
+  const consolePanel = slots.find(slot => slot.name === 'main' && slot.key === 'agent-teams-console')
+  assert.equal(typeof consolePanel?.inject().showConversation, 'function')
+  assert.equal(consolePanel.inject().showConversation(), true)
+  assert.deepEqual(panels, ['agent-teams-console', null])
   assert.deepEqual(sources.map(source => source.id), ['agent-teams'])
   dispose()
 })

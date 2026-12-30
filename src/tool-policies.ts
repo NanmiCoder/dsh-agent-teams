@@ -217,3 +217,82 @@ export function resolveMemberToolFilter(policy: MemberToolPolicy | undefined, co
   if (allow.length === 0) throw new Error('a tool policy allow list cannot be empty once captain-only tools are removed')
   return { allow, deny }
 }
+
+/** Built-in role preset ids. An owner policy with the same id overrides the preset. */
+export const ROLE_TOOL_POLICY_PRESET_IDS = ['reviewer', 'tester', 'coder'] as const
+export type RoleToolPolicyPresetId = typeof ROLE_TOOL_POLICY_PRESET_IDS[number]
+
+function frozenRolePolicy(allow: readonly string[]): MemberToolPolicy {
+  return Object.freeze({ allow: Object.freeze([...allow]) as unknown as string[] })
+}
+
+// The host names its shell tools differently per platform: Windows registers
+// pwsh and POSIX registers bash. Prefer the native one; the other is optional
+// so a host that also registers both still permits it. The native shell is
+// required: a tester silently reduced to read-only would not be a tester.
+const NATIVE_SHELL = process.platform === 'win32' ? 'pwsh' : 'bash'
+const ALTERNATE_SHELL = process.platform === 'win32' ? 'bash' : 'pwsh'
+
+/**
+ * Frozen built-in role presets. They reuse the ordinary allow-list resolver:
+ * the four member coordination tools are added by the resolver, captain-only
+ * tools cannot be re-admitted, and an explicit member policy always wins.
+ * - reviewer: read-only inspection (no file writers and no shell).
+ * - tester: inspection plus the native shell to run tests; no file writers.
+ * - coder: workspace file inspection and editing (write/edit/apply_patch).
+ *
+ * These are model tool visibility/invocation policies, not an OS sandbox.
+ * In particular a shell admitted to tester is arbitrary code execution and
+ * is not prevented from writing files by this layer.
+ */
+export const ROLE_TOOL_POLICY_PRESETS: Readonly<Record<RoleToolPolicyPresetId, MemberToolPolicy>> = Object.freeze({
+  reviewer: frozenRolePolicy(['read', 'glob', 'grep']),
+  tester: frozenRolePolicy(['read', 'glob', 'grep', NATIVE_SHELL, ALTERNATE_SHELL]),
+  coder: frozenRolePolicy(['read', 'glob', 'grep', 'write', 'edit', 'apply_patch']),
+})
+
+// Only names added by an untouched built-in preset may be dropped from its
+// allow list on the lenient spawn retry. Owner-written policies (and owner
+// overrides of a built-in id) are never relaxed.
+const ROLE_OPTIONAL_ALLOW: Readonly<Record<RoleToolPolicyPresetId, readonly string[]>> = Object.freeze({
+  reviewer: Object.freeze([]),
+  tester: Object.freeze([ALTERNATE_SHELL]),
+  coder: Object.freeze(['apply_patch']),
+})
+
+/** Canonical built-in preset id for a role, matching only trimmed, case-folded exact names. */
+export function roleToolPolicyPresetId(role: string | undefined): RoleToolPolicyPresetId | undefined {
+  const id = role?.trim().toLowerCase()
+  if (id === undefined || id === '') return undefined
+  return ROLE_TOOL_POLICY_PRESET_IDS.find(candidate => candidate === id)
+}
+
+/** Merge owner-declared policies over the built-ins; owner entries win by id. */
+export function withRoleToolPolicyPresets(ownerPolicies?: Readonly<Record<string, MemberToolPolicy>>): Readonly<Record<string, MemberToolPolicy>> {
+  const catalog: Record<string, MemberToolPolicy> = Object.create(null) as Record<string, MemberToolPolicy>
+  for (const id of ROLE_TOOL_POLICY_PRESET_IDS) catalog[id] = ROLE_TOOL_POLICY_PRESETS[id]
+  for (const [id, policy] of Object.entries(ownerPolicies ?? {})) catalog[id] = policy
+  return Object.freeze(catalog) as Readonly<Record<string, MemberToolPolicy>>
+}
+
+/**
+ * Resolve one member's effective policy selection: an explicit id wins,
+ * otherwise a canonical built-in role selects its preset. An unrecognised
+ * role without an explicit id keeps the legacy unfiltered member behavior.
+ */
+export function resolveRoleToolPolicy(
+  policies: Record<string, MemberToolPolicy>,
+  requestedId: string | undefined,
+  role: string | undefined,
+): { id: string; policy: MemberToolPolicy } | undefined {
+  const id = requestedId ?? roleToolPolicyPresetId(role)
+  if (id === undefined) return undefined
+  return { id, policy: requireToolPolicy(policies, id) }
+}
+
+/** Optional allow-list names a spawn may relax only for an untouched built-in preset. */
+export function memberSpawnRelaxableAllow(policies: Record<string, MemberToolPolicy>, id: string): readonly string[] {
+  const presetId = ROLE_TOOL_POLICY_PRESET_IDS.find(candidate => candidate === id)
+  if (presetId === undefined || policies[id] !== ROLE_TOOL_POLICY_PRESETS[presetId]) return []
+  return ROLE_OPTIONAL_ALLOW[presetId]
+}

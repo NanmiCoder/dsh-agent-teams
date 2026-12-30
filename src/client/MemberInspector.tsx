@@ -24,6 +24,13 @@ import {
   totalTokensOf,
 } from './team-running.ts'
 import { memberArtUrl } from './artwork.ts'
+import { MemberControls } from './MemberControls.tsx'
+import {
+  memberLatestError,
+  memberLiveStatus,
+  memberRuntimeTiming,
+  redactSensitiveText,
+} from './member-observability.ts'
 import theme from './ThemeTokens.module.css'
 import css from './MemberInspector.module.css'
 
@@ -80,8 +87,11 @@ export function MemberInspector({
   const totalTokens = totalTokensOf(member.telemetry)
   const pressurePct = contextPressurePercent(member.telemetry)
   const pressure = member.telemetry?.contextPressure
-  const stats = member.telemetry?.stats
   const retry = member.telemetry?.retry
+  const live = memberLiveStatus(team, member, historic === true)
+  const timing = memberRuntimeTiming(member)
+  const latestError = memberLatestError(team, member)
+  const retryReason = retry?.reason ? redactSensitiveText(retry.reason, 180) : ''
   const ownedTasks = team.tasks.filter((task) => task.assignee === member.name)
   const otherMembers = team.members.filter((candidate) => candidate.status !== 'removed' && candidate.name !== member.name)
   const memberMessages = (team.messages ?? []).filter(
@@ -106,7 +116,7 @@ export function MemberInspector({
       setFeedback(t('inspector.compacted'))
       notifyRefresh()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(redactSensitiveText(err instanceof Error ? err.message : String(err)))
     } finally {
       setCompacting(false)
     }
@@ -126,7 +136,7 @@ export function MemberInspector({
       })
       notifyRefresh()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(redactSensitiveText(err instanceof Error ? err.message : String(err)))
     } finally {
       setReassigningTaskId(null)
     }
@@ -152,7 +162,7 @@ export function MemberInspector({
         : t('inspector.steerSent', { name: member.name }))
       notifyRefresh()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(redactSensitiveText(err instanceof Error ? err.message : String(err)))
     } finally {
       setSending(false)
     }
@@ -205,6 +215,14 @@ export function MemberInspector({
       </header>
 
       <div className={css.metaGrid}>
+        <div className={css.metaCard} data-inspector-live={live.kind} data-live-tone={live.tone} aria-live="polite">
+          <span className={css.metaLabel}>{t('inspector.live')}</span>
+          <span className={`${css.metaValue} ${css.liveValue}`}>
+            <i className={css.liveDot} data-tone={live.tone} aria-hidden />
+            {t(live.labelKey)}
+          </span>
+        </div>
+
         <div className={css.metaCard}>
           <span className={css.metaLabel}>{t('inspector.model')}</span>
           <span className={css.metaValue}>
@@ -248,35 +266,38 @@ export function MemberInspector({
           </div>
         )}
 
-        {stats !== undefined && (
+        {timing !== undefined && (
           <div className={css.metaCard} data-inspector-timing>
             <span className={css.metaLabel}>{t('inspector.timing')}</span>
             <span className={css.metaValue}>
-              {t('inspector.timingDetail', {
-                turns: stats.turns,
-                llm: formatDurationMs(stats.llmMs),
-                tool: formatDurationMs(stats.toolMs),
+              {t(timing.turns === 1 ? 'inspector.timingDetail.one' : 'inspector.timingDetail', {
+                turns: timing.turns,
+                llm: formatDurationMs(timing.llmMs),
+                tool: formatDurationMs(timing.toolMs),
               })}
             </span>
+            <span className={css.metaHint}>{t('inspector.timingNote')}</span>
           </div>
         )}
       </div>
 
-      {retry?.active === true && (
+      {retry?.active === true && live.kind === 'retrying' && (
         <div className={css.retryBanner} role="status" data-inspector-retry>
           {t('inspector.retrying', { attempt: retry.attempt ?? 1 })}
-          {retry.reason ? ` (${retry.reason})` : ''}
+          {retryReason !== '' ? ` (${retryReason})` : ''}
         </div>
       )}
 
-      {(member.lastError || member.spawnError) && (
-        <div className={css.errorBanner} role="alert" data-inspector-error>
-          {t('inspector.lastError', { message: member.lastError ?? member.spawnError ?? '' })}
+      {latestError !== undefined && (
+        <div className={css.errorBanner} role="alert" data-inspector-error data-error-source={latestError.source}>
+          {t('inspector.lastError', { message: latestError.message })}
         </div>
       )}
 
-      {error !== '' && <div className={css.errorBanner} role="alert">{error}</div>}
+      {error !== '' && <div className={css.errorBanner} role="alert" data-inspector-action-error>{error}</div>}
       {feedback !== '' && <div className={css.statusNote} role="status">{feedback}</div>}
+
+      <MemberControls team={team} historic={historic === true} readOnly={readOnly === true} onRefresh={onRefresh} t={t} />
 
       {ownedTasks.length > 0 && (
         <div>

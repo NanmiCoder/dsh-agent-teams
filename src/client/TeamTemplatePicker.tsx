@@ -1,0 +1,278 @@
+/** Template picker dialog and its composer-toolbar launcher. */
+
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { AgentTeamsTranslate } from './locales.ts'
+import { fillAgentTeamsComposer } from './composer-draft.ts'
+import {
+  MAX_TEMPLATE_AGENTS,
+  TEAM_TEMPLATES,
+  addDraftAgent,
+  buildTemplateComposerText,
+  isValidTemplateDraft,
+  removeDraftAgent,
+  templateDraft,
+  updateDraftAgent,
+  updateDraftGoal,
+  type TeamTemplateId,
+  type TemplateDraft,
+} from './team-templates.ts'
+import { IconCodeOutline16, IconSearchOutline16, IconShieldCheckOutline16, IconTemplatesOutline16 } from './icons.tsx'
+import theme from './ThemeTokens.module.css'
+import css from './TeamTemplatePicker.module.css'
+
+function TemplateMark({ id }: { readonly id: TeamTemplateId }) {
+  if (id === 'research') return <IconSearchOutline16 />
+  if (id === 'code') return <IconCodeOutline16 />
+  return <IconShieldCheckOutline16 />
+}
+
+export interface TeamTemplateFormProps {
+  readonly t: AgentTeamsTranslate
+  readonly selectedId: TeamTemplateId
+  readonly draft: TemplateDraft
+  readonly onSelect: (id: TeamTemplateId) => void
+  readonly onChange: (draft: TemplateDraft) => void
+}
+
+/** Controlled editor: choosing a card replaces the draft with that template's starting roles and tasks. */
+export function TeamTemplateForm({ t, selectedId, draft, onSelect, onChange }: TeamTemplateFormProps) {
+  const onCardKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+        ? -1
+        : 0
+    if (delta === 0) return
+    event.preventDefault()
+    const next = (index + delta + TEAM_TEMPLATES.length) % TEAM_TEMPLATES.length
+    const spec = TEAM_TEMPLATES[next]
+    if (spec === undefined) return
+    onSelect(spec.id)
+    const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')
+    buttons?.[next]?.focus()
+  }
+
+  return (
+    <div className={css.form} data-team-template-form>
+      <p className={css.planNote} data-template-plan-only>
+        <IconShieldCheckOutline16 />
+        <span>{t('template.planOnly')}</span>
+      </p>
+
+      <div className={css.cards} role="radiogroup" aria-label={t('template.dialogTitle')} data-template-cards>
+        {TEAM_TEMPLATES.map((spec, index) => {
+          const selected = spec.id === selectedId
+          return (
+            <button
+              key={spec.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className={css.card}
+              data-template-card={spec.id}
+              data-modal-autofocus={index === 0 ? '' : undefined}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => { if (!selected) onSelect(spec.id) }}
+              onKeyDown={(event) => { onCardKeyDown(event, index) }}
+            >
+              <span className={css.cardTop}>
+                <span className={css.cardMark} aria-hidden><TemplateMark id={spec.id} /></span>
+                <span className={css.cardTitle}>{t(spec.titleKey)}</span>
+              </span>
+              <span className={css.cardTagline}>{t(spec.taglineKey)}</span>
+              <span className={css.cardMeta}>
+                <span className={css.countPill}>{t(spec.agents.length === 1 ? 'template.agentCount.one' : 'template.agentCount', { count: spec.agents.length })}</span>
+              </span>
+              <span className={css.rolePreview}>{spec.agents.map((item) => t(item.roleKey)).join(' · ')}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className={css.editArea}>
+        <label className={css.field}>
+          <span className={css.fieldLabel}>{t('template.goalLabel')}</span>
+          <textarea
+            className={css.textarea}
+            data-template-goal
+            rows={2}
+            value={draft.goal}
+            onChange={(event) => { onChange(updateDraftGoal(draft, event.target.value)) }}
+          />
+        </label>
+
+        <div className={css.rosterHead}>
+          <span className={css.fieldLabel}>{t(draft.agents.length === 1 ? 'template.rosterLabel.one' : 'template.rosterLabel', { count: draft.agents.length })}</span>
+          <span className={css.editHint}>{t('template.editHint')}</span>
+        </div>
+
+        <ol className={css.roster} data-template-roster>
+          {draft.agents.map((agent, index) => {
+            const who = agent.role.trim() === '' ? `#${index + 1}` : agent.role.trim()
+            return (
+              <li key={index} className={css.agentRow} data-template-agent={index}>
+                <span className={css.agentIndex} aria-hidden>{index + 1}</span>
+                <div className={css.agentFields}>
+                  <label className={css.miniField}>
+                    <span className={css.miniLabel}>{t('template.roleLabel')}</span>
+                    <input
+                      className={css.input}
+                      data-template-role
+                      type="text"
+                      value={agent.role}
+                      placeholder={t('template.newRole')}
+                      onChange={(event) => { onChange(updateDraftAgent(draft, index, { role: event.target.value })) }}
+                    />
+                  </label>
+                  <label className={css.miniField}>
+                    <span className={css.miniLabel}>{t('template.taskLabel')}</span>
+                    <textarea
+                      className={css.textarea}
+                      data-template-task
+                      rows={2}
+                      value={agent.task}
+                      placeholder={t('template.newTask')}
+                      onChange={(event) => { onChange(updateDraftAgent(draft, index, { task: event.target.value })) }}
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  className={css.removeBtn}
+                  data-template-remove
+                  aria-label={`${t('template.removeAgent')}: ${who}`}
+                  title={t('template.removeAgent')}
+                  disabled={draft.agents.length <= 1}
+                  onClick={() => { onChange(removeDraftAgent(draft, index)) }}
+                >
+                  <span aria-hidden>×</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+
+        <button
+          type="button"
+          className={css.addBtn}
+          data-template-add
+          disabled={draft.agents.length >= MAX_TEMPLATE_AGENTS}
+          onClick={() => { onChange(addDraftAgent(draft, '', '')) }}
+        >
+          <span aria-hidden>+</span>
+          {t('template.addAgent')}
+        </button>
+        <p className={css.replaceHint}>
+          {t('template.replaceHint')} {t('template.maxAgentsHint', { max: MAX_TEMPLATE_AGENTS })}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export interface TeamTemplateDialogProps {
+  readonly open: boolean
+  readonly onClose: () => void
+  /** Must return true only after the draft reached the composer. Never approves or sends anything. */
+  readonly onInsert: (text: string) => boolean
+  readonly t: AgentTeamsTranslate
+  readonly initialTemplateId?: TeamTemplateId
+}
+
+export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplateId = 'research' }: TeamTemplateDialogProps) {
+  const [selectedId, setSelectedId] = useState<TeamTemplateId>(initialTemplateId)
+  const [draft, setDraft] = useState<TemplateDraft>(() => templateDraft(initialTemplateId, t))
+  const [notice, setNotice] = useState<string | undefined>(undefined)
+  const wasOpen = useRef(false)
+
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      setSelectedId(initialTemplateId)
+      setDraft(templateDraft(initialTemplateId, t))
+      setNotice(undefined)
+    }
+    wasOpen.current = open
+  }, [open, initialTemplateId, t])
+
+  const handleSelect = (id: TeamTemplateId): void => {
+    if (id === selectedId) return
+    setSelectedId(id)
+    setDraft(templateDraft(id, t))
+    setNotice(undefined)
+  }
+  const canInsert = isValidTemplateDraft(draft)
+  const handleInsert = (): void => {
+    if (!canInsert) return
+    if (onInsert(buildTemplateComposerText(draft, t))) {
+      setNotice(undefined)
+      onClose()
+    } else {
+      setNotice(t('template.insertFailed'))
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t('template.dialogTitle')}
+      closeLabel={t('template.cancel')}
+      description={t('template.dialogDescription')}
+      className={`${theme.porcelainScope} ${css.modal}`}
+      contentClassName={css.content}
+      footer={(
+        <div className={css.footer}>
+          <button type="button" className={css.secondaryBtn} data-team-template-cancel onClick={onClose}>{t('template.cancel')}</button>
+          <button type="button" className={css.primaryBtn} data-team-template-insert disabled={!canInsert} onClick={handleInsert}>{t('template.insert')}</button>
+        </div>
+      )}
+    >
+      {notice !== undefined && <p className={css.notice} role="alert" data-template-notice>{notice}</p>}
+      <TeamTemplateForm
+        t={t}
+        selectedId={selectedId}
+        draft={draft}
+        onSelect={handleSelect}
+        onChange={(next) => { setDraft(next); setNotice(undefined) }}
+      />
+    </Modal>
+  )
+}
+
+/** Composer toolbar chip: drafts a template into the composer, never sends it. */
+export function AgentTeamsTemplateButton({ t }: { readonly t: AgentTeamsTranslate }) {
+  const cardRef = useRef<HTMLElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const [status, setStatus] = useState('')
+  return (
+    <>
+      <button
+        type="button"
+        className={css.composerBtn}
+        data-agent-teams-template-toggle
+        title={t('template.buttonTitle')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={(event) => {
+          cardRef.current = event.currentTarget.closest<HTMLElement>('[data-composer-card]')
+          setOpen(true)
+        }}
+      >
+        <IconTemplatesOutline16 />
+        <span>{t('template.buttonLabel')}</span>
+      </button>
+      <TeamTemplateDialog
+        open={open}
+        onClose={() => { setOpen(false) }}
+        t={t}
+        onInsert={(text) => {
+          const filled = fillAgentTeamsComposer(text, cardRef.current)
+          setStatus(filled ? t('template.inserted') : t('template.insertFailed'))
+          return filled
+        }}
+      />
+      <span className={css.srOnly} role="status" aria-live="polite">{status}</span>
+    </>
+  )
+}

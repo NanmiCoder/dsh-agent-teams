@@ -100,6 +100,50 @@
   white-space: nowrap;
 }
 
+/* Header actions keep the template launcher and connection pill on one row;
+   they wrap beneath the heading on narrow console panes instead of overlapping it. */
+.headActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: none;
+}
+
+.headActions .connection {
+  margin-top: 0;
+}
+
+.templateButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--at-accent-border);
+  border-radius: var(--at-radius-pill);
+  background: var(--at-accent-soft);
+  box-shadow: var(--at-shadow-sm);
+  color: var(--dsw-alias-state-business-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms var(--at-ease), border-color 140ms var(--at-ease);
+}
+
+.templateButton:hover {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--at-accent-soft-hover);
+}
+
+.templateButton svg {
+  flex: none;
+}
+
 .connection i {
   width: 7px;
   height: 7px;
@@ -531,6 +575,17 @@
 
   .error {
     margin: 12px 14px 0;
+  }
+}
+
+@container team-console (max-width: 560px) {
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .headActions {
+    width: 100%;
+    justify-content: flex-start;
   }
 }
 

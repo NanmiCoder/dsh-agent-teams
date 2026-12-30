@@ -230,14 +230,37 @@ check(
     && (clientIndexSource.match(/locale:\s*AGENT_TEAMS_LOCALE_NAMESPACE/gu)?.length ?? 0) >= 7,
 )
 check(
-  'global console stays reachable from the right workspace without a sidebar or composer entry',
+  'global console registers the main panel, right workspace, sidebar entry and composer launchers',
   clientIndexSource.includes("ctx.slots.inject('main'")
     && clientIndexSource.includes("name: 'main'")
     && clientIndexSource.includes('key: CONSOLE_PANEL_ID')
+    && clientIndexSource.includes('}, TeamConsole)')
+    && clientIndexSource.includes("ctx.slots.inject('sidebar.panellist'")
+    && clientIndexSource.includes("name: 'sidebar.panellist'")
+    && clientIndexSource.includes('id: CONSOLE_PANEL_ID')
+    && clientIndexSource.includes('order: 20')
+    && clientIndexSource.includes("('console.navLabel')")
+    && clientIndexSource.includes("ctx.slots.inject('conversation.input.left'")
+    && clientIndexSource.includes("id: 'agent-teams-toggle'")
+    && clientIndexSource.includes('order: 40')
+    && clientIndexSource.includes('<AgentTeamsComposerToggle t={t} />')
+    && clientIndexSource.includes("id: 'agent-teams-templates'")
+    && clientIndexSource.includes('order: 41')
+    && clientIndexSource.includes('<AgentTeamsTemplateButton t={t} />')
+    && clientIndexSource.includes("slots.inject('sidebar.right.pane.tab'")
+    && clientIndexSource.includes("name: 'sidebar.right.pane.tab'")
+    && clientIndexSource.includes('key: TEAM_TAB_ID')
     && clientIndexSource.includes('openConsole: () => openConsole(CONSOLE_PANEL_ID)')
-    && !/sidebar\.(?:panellist|session\.row)|conversation\.input\./u.test(clientBundle)
+    && /name:\s*"main",\s*key:\s*CONSOLE_PANEL_ID/u.test(clientBundle)
+    && /name:\s*"sidebar\.panellist",\s*id:\s*CONSOLE_PANEL_ID,\s*order:\s*20/u.test(clientBundle)
+    && /name:\s*"conversation\.input\.left",\s*id:\s*"agent-teams-toggle",\s*order:\s*40/u.test(clientBundle)
+    && /name:\s*"conversation\.input\.left",\s*id:\s*"agent-teams-templates",\s*order:\s*41/u.test(clientBundle)
+    && /name:\s*"sidebar\.right\.pane\.tab",\s*key:\s*TEAM_TAB_ID/u.test(clientBundle)
     && teamConsoleSource.includes("export const CONSOLE_PANEL_ID = 'agent-teams-console'")
+    && teamConsoleSource.includes('data-agent-teams-console')
+    && teamConsoleSource.includes('role="alert"')
     && teamConsoleCss.includes('--dsh-frame-leading-clearance'),
+  'the right-sidebar workspace and main console must stay registered alongside discoverable global launchers',
 )
 check(
   'console owns an independent cross-workspace snapshot and avoids 1 Hz archive scans',

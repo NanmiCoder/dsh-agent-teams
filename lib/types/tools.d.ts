@@ -34,6 +34,14 @@ export interface ToolsConfig {
     memberMaxDepth?: number;
     /** Team size cap (members). */
     maxMembers: number;
+    /** Bounded automatic retries after a terminal transient member failure. */
+    maxTaskRetries?: number;
+    /** Exponential backoff initial delay in milliseconds. */
+    retryBaseDelayMs?: number;
+    /** Maximum delay for one retry in milliseconds. */
+    retryMaxDelayMs?: number;
+    /** Running-task cap; 0 keeps legacy unlimited behavior. */
+    maxConcurrentTasks?: number;
     /** Named team profiles from the active DSH profile. */
     profiles: Record<string, import('./profiles.ts').TeamProfileConfig>;
     /** Owner-declared reusable member tool policies, keyed by policy id (#59). */

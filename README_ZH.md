@@ -14,6 +14,10 @@
   <a href="https://atomgit.com/NanmiCoder/dsh-agent-teams"><img src="https://atomgit.com/NanmiCoder/dsh-agent-teams/star/new_badge.svg" alt="AtomGit"></a>
 </p>
 
+## Fork 构建：DSH 0.4.1 与恢复的入口
+
+这是 `trung1560x2/dsh-agent-teams` 的 fork。本地 **0.1.35** 构建恢复了全局 **Teams** 侧边栏入口和 **AgentTeams** 输入框按钮，并在上游 PR #414 的 0.4 工作区根目录修复之上增加了 DSH `0.4.1-alpha.1` 兼容支持。**0.1.35 未发布到 npm**；下文的 npm 版本指向上游包。有关 fork 变更、验证结果和本地安装，请参见 [FORK_NOTES.md](./FORK_NOTES.md)。如需安装此 fork 构建，请先运行 `pnpm pack`，再通过 DSH 桌面配置的插件管理器添加生成的 `.tgz`，或使用本 fork 的 Git 源。下文保留上游 npm 安装说明以供参考。
+
 ## 一句话，拉起一支协作团队
 
 `dsh-agent-teams` 把当前 DeepSeek Harness 会话变成队长：自动拆解任务与依赖、分工给专业子 Agent，协作完成后汇总交付。
@@ -33,13 +37,13 @@
 在侧栏打开 **插件 → 添加插件**，输入下面的 npm 精确版本（**推荐**：安装后可直接在插件页开启原生**检查更新与一键在线升级**），安装后点击 **立即启用**，提示重启时重启应用即可：
 
 ```text
-@nanmicoder/dsh-agent-teams@0.1.34
+@nanmicoder/dsh-agent-teams@0.1.35
 ```
 
-已通过 npm 安装的老用户，在 **插件** 页点 **刷新** 检查更新，选择 **0.1.34** 即可一键升级。
+已通过 npm 安装的老用户，在 **插件** 页点 **刷新** 检查更新，选择 **0.1.35** 即可一键升级。
 
 > [!IMPORTANT]
-> - 首次从 npm 安装时请写明精确版本（`@0.1.34`）：桌面端自带的 pnpm 11 默认启用 24 小时发布等待期，新版发布首日不带版本号会装到上一个版本。桌面端内置独立的 Harness 内核，不受全局 CLI 影响。
+> - 首次从 npm 安装时请写明精确版本（`@0.1.35`）：桌面端自带的 pnpm 11 默认启用 24 小时发布等待期，新版发布首日不带版本号会装到上一个版本。桌面端内置独立的 Harness 内核，不受全局 CLI 影响。
 > - 如需尝鲜仓库最新代码或暂无法访问 npm 镜像，也可粘贴 `https://github.com/NanmiCoder/dsh-agent-teams` 安装；注意未固定 commit 的 Git 安装**不支持** DSH 原生在线更新（之前用 GitHub 地址安装的老用户，卸载后改用上方 npm 精确版本重装即可获得后续一键更新）。
 
 ### CLI / Web
@@ -49,7 +53,7 @@
 npm install --global @deepseek-ai/dsh@0.2.2-rc.5
 
 # 2. 为对应 profile 安装插件（将 `web` 换成你实际使用的 profile）
-dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.34
+dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.35
 # 或直接从 GitHub 安装：
 # dsh plugin --profile web add github:NanmiCoder/dsh-agent-teams
 ```

@@ -53,7 +53,11 @@ test('Harness renders every CSS module from metadata without touching the isolat
   assert.deepEqual(Object.keys(sheets).sort(), files.map(name => 'src/client/' + name).sort())
   assert.match(sheets['src/client/AgentTeamsCard.module.css'].text(), /_chatEntry img\{[^}]*width:20px/)
   assert.equal(tags.size, 0)
-  assert.deepEqual(slots.filter(({ name }) => /^(sidebar\.(?!right\.)|conversation\.input\.)/.test(name)), [])
+  // 0.1.35 restores the discoverable launchers removed in 0.1.34: a global
+  // Teams sidebar entry and the composer toggle. Both must stay registered
+  // beside the right-sidebar workspace, including for sessions with no team.
+  assert.ok(slots.some(slot => slot.name === 'sidebar.panellist' && slot.id === 'agent-teams-console' && slot.order === 20))
+  assert.ok(slots.some(slot => slot.name === 'conversation.input.left' && slot.id === 'agent-teams-toggle' && slot.order === 40))
   assert.ok(slots.some(slot => slot.id === 'agent-teams-entry'))
   assert.ok(slots.some(slot => slot.id === 'agent-teams-summary'))
   slots.find(slot => slot.name === 'sidebar.right.pane.tab').inject().openConsole()

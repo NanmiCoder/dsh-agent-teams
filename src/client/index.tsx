@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: pulls the official browser locale service into ClientContext.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Conversation folding is target-neutral; keyed Chat rendering is owned by
@@ -21,6 +21,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ActivitySurface, WorkspaceActivity, createWorkspaceBridge, TEAM_TAB_ID, TEAM_TAB_KIND } from './WorkspaceActivity.tsx'
 import { TeamChatEntry, TeamTurnCard } from './TeamChatEntry.tsx'
+import { AgentTeamsComposerToggle } from './TeamDockAndEntry.tsx'
+import { IconTeamsConsole } from './icons.tsx'
 import { createWorkspaceState } from './workspace-state.ts'
 import { AgentTeamsCard, type AgentTeamsCardInjected } from './AgentTeamsCard.tsx'
 import { agentTeamsCardDefinition } from './agent-teams-card-definition.ts'
@@ -132,6 +134,9 @@ export function apply(ctx: ClientContext): void {
       () => openMemberRequest(parentId, childId),
     )
   }
+  const ConsolePanelIcon = ({ size, active }: PropsRuntime<'sidebar.panellist'>) => (
+    <IconTeamsConsole size={size} active={active} />
+  )
   const Panel = ({ t, usePanelInfo }: PropsLocale<'agentTeams'> & PanelNavigationProps) => {
     // A host's standard hook set is fixed for this mounted plugin instance.
     const usePanel = usePanelInfo ?? useLegacyPanelInfo
@@ -191,8 +196,11 @@ export function apply(ctx: ClientContext): void {
     locale: AGENT_TEAMS_LOCALE_NAMESPACE,
   }, Panel))
 
-  // The right workspace opens the cross-workspace console. Member transcripts
-  // can return to that console without requiring a left navigation entry.
+  // Global console. Register the main panel before exposing the sidebar entry,
+  // composer launcher and return button so a control can never target an
+  // unregistered key. The fixed sidebar entry keeps the console reachable
+  // even when the current session has no team yet (restores upstream #400,
+  // #398 after 0.1.34 removed the only discoverable launchers).
   ctx.slots.inject('main', () => {
     const disposePanel = ctx.slots.register({
       name: 'main',
@@ -207,6 +215,23 @@ export function apply(ctx: ClientContext): void {
         navigation: consoleNavigation,
       }),
     }, TeamConsole)
+    const disposeEntry = ctx.slots.inject('sidebar.panellist', () => {
+      const disposeNav = ctx.slots.register({
+        name: 'sidebar.panellist',
+        id: CONSOLE_PANEL_ID,
+        order: 20,
+        label: () => ctx.locale.bind(AGENT_TEAMS_LOCALE_NAMESPACE)('console.navLabel'),
+      }, ConsolePanelIcon)
+      const disposeToggle = ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+        name: 'conversation.input.left',
+        id: 'agent-teams-toggle',
+        order: 40,
+        locale: AGENT_TEAMS_LOCALE_NAMESPACE,
+      }, ({ t }: PropsLocale<'agentTeams'>) => (
+        <AgentTeamsComposerToggle t={t} />
+      )))
+      return [disposeNav, disposeToggle]
+    })
     const disposeReturn = ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
       name: 'conversation.session.header.actions',
       id: 'agent-teams-console-return',
@@ -218,7 +243,7 @@ export function apply(ctx: ClientContext): void {
         openConsole,
       }),
     }, ConsoleReturnButton))
-    return [disposePanel, disposeReturn]
+    return [disposePanel, disposeEntry, disposeReturn]
   })
 
   // The host command is only the slash-menu/admission surface. Its input is

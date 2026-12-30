@@ -221,6 +221,7 @@ export declare const zh: {
     'archive.label': string;
     'archive.discardedLabel': string;
     'console.title': string;
+    'console.navLabel': string;
     'console.eyebrow': string;
     'console.subtitle': string;
     'console.workspaces': string;
@@ -340,6 +341,13 @@ export declare const zh: {
     'dock.paused': string;
     'dock.partial': string;
     'dock.halted': string;
+    'entry.toggleLabel': string;
+    'entry.toggleTitle': string;
+    'entry.costTitle': string;
+    'entry.costBody': string;
+    'entry.costDontRemind': string;
+    'entry.costConfirm': string;
+    'entry.costCancel': string;
     'sessionPanel.title': string;
     'sessionPanel.openWorkspace': string;
     'hero.kpi.progress': string;
@@ -581,6 +589,7 @@ export declare const en: {
     'archive.label': string;
     'archive.discardedLabel': string;
     'console.title': string;
+    'console.navLabel': string;
     'console.eyebrow': string;
     'console.subtitle': string;
     'console.workspaces': string;
@@ -700,6 +709,13 @@ export declare const en: {
     'dock.paused': string;
     'dock.partial': string;
     'dock.halted': string;
+    'entry.toggleLabel': string;
+    'entry.toggleTitle': string;
+    'entry.costTitle': string;
+    'entry.costBody': string;
+    'entry.costDontRemind': string;
+    'entry.costConfirm': string;
+    'entry.costCancel': string;
     'sessionPanel.title': string;
     'sessionPanel.openWorkspace': string;
     'hero.kpi.progress': string;

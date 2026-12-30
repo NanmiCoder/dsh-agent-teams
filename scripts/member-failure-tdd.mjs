@@ -1,6 +1,7 @@
 /** Terminal member failures and bounded delivery retries, composed with Harness's actual retry plugin. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { realpathSync } from 'node:fs'
 import fsPromises, { mkdtemp, rm } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -28,7 +29,11 @@ async function eventually(predicate, timeoutMs = 1000) {
 }
 
 async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = false, rejectDelivery = false, nativeRecovery = false, rejectContinuation = false, retryPolicy } = {}) {
-  const workspace = await mkdtemp(join(tmpdir(), 'dsh-member-failure-'))
+  // Hosted Windows TEMP may be a different case or an 8.3 alias. The runtime
+  // canonicalizes child.session.header.cwd before deriving its state root, so
+  // the fixture must address the same canonical workspace in its reads and
+  // path-keyed filesystem hooks.
+  const workspace = realpathSync.native(await mkdtemp(join(tmpdir(), 'dsh-member-failure-')))
   const pendingFailures = []
   let settleOnCleanup = () => {}
   t.after(async () => {
@@ -302,11 +307,18 @@ for (const cancel of ['turn', 'setup']) {
     const abort = new AbortController()
     const staged = Promise.withResolvers()
     const release = Promise.withResolvers()
-    const target = join(h.stateRoot, 'team', 'team.json')
+    const target = realpathSync.native(join(h.stateRoot, 'team', 'team.json'))
     const writeFile = fsPromises.writeFile
     fsPromises.writeFile = async (file, ...args) => {
       await writeFile(file, ...args)
-      if (typeof file === 'string' && file.startsWith(target + '.') && file.endsWith('.tmp')) {
+      // Compare the file that was actually written by its canonical path, not
+      // the caller's spelling. This keeps interception tied to the expected
+      // team.json temp file even if a host/runtime passes a path alias here.
+      let written
+      if (typeof file === 'string') {
+        try { written = realpathSync.native(file) } catch {}
+      }
+      if (written !== undefined && written.startsWith(target + '.') && written.endsWith('.tmp')) {
         staged.resolve()
         await release.promise
       }

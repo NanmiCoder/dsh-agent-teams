@@ -31,6 +31,7 @@ import {
   type ModelSwitchRequest,
 } from './members.ts'
 import type { TeamScheduler } from './scheduler.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 import {
   appendMailbox,
   CAPTAIN_KEY,
@@ -723,7 +724,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
         teamId: teamSnapshot.id,
         reason: prepared.reason,
       })
-      const workspace = leadCaptain.session.header.cwd ?? process.cwd()
+      const workspace = canonicalTeamWorkspace(leadCaptain.session.header.cwd ?? process.cwd())
       await scheduler.kickTeam(workspace, teamSnapshot.id, leadCaptain)
     }
     return {
@@ -770,7 +771,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
     }
   }
 
-  const workspace = leadCaptain.session.header.cwd ?? process.cwd()
+  const workspace = canonicalTeamWorkspace(leadCaptain.session.header.cwd ?? process.cwd())
   const memberErrors: Record<string, string> = {}
   const resumedMembers = new Set<string>(prepared.carried)
 

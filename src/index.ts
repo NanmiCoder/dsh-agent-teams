@@ -49,6 +49,7 @@ import { agentTeamsSource, observedSessionFormatVersion } from './harness-compat
 import { TEAM_TOOL_NAMES } from './tool-names.ts'
 import { workspaceStateRoots } from './workspace-roots.ts'
 import { resolveMaxConcurrentTasks, resolveTaskRetryPolicy } from './reliability.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 
 import { authenticatedWebRoutes, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
 import { registerTemplateRoutes } from './template-routes.ts'
@@ -385,7 +386,8 @@ export function apply(ctx: Context, config: Config): void {
           res.end(JSON.stringify({ error: 'captain session is not attached' }))
           return
         }
-        const workspace = captain.session.header.cwd ?? process.cwd()
+        // Routes and live member status events must share one state root and lock key even when the host spells the primary checkout through an alias (8.3 short path, junction, symlink).
+        const workspace = canonicalTeamWorkspace(captain.session.header.cwd ?? process.cwd())
         const stateRoot = join(workspace, resolved.stateDir)
         const team = await findTeamByCaptain(stateRoot, captain.id, await leadIdentityOfAsync(ctx, captain.session))
         if (team === undefined || team.id !== teamId) {
@@ -441,7 +443,7 @@ export function apply(ctx: Context, config: Config): void {
           res.end(JSON.stringify({ error: 'captain session is not attached' }))
           return
         }
-        const workspace = captain.session.header.cwd ?? process.cwd()
+        const workspace = canonicalTeamWorkspace(captain.session.header.cwd ?? process.cwd())
         const stateRoot = join(workspace, resolved.stateDir)
         const team = await findTeamByCaptain(stateRoot, captain.id, await leadIdentityOfAsync(ctx, captain.session))
         if (team === undefined || team.id !== teamId) {
@@ -576,7 +578,7 @@ export function apply(ctx: Context, config: Config): void {
     ): Promise<{ workspace: string; stateRoot: string; captain?: import('@deepseek-ai/dsh-agent').Agent } | undefined> => {
       const liveCaptain = ctx.agents.get(sessionId as import('@deepseek-ai/dsh-session').SessionId)
       if (liveCaptain !== undefined) {
-        const workspace = liveCaptain.session.header.cwd ?? process.cwd()
+        const workspace = canonicalTeamWorkspace(liveCaptain.session.header.cwd ?? process.cwd())
         const stateRoot = join(workspace, resolved.stateDir)
         const team = await findTeamByCaptain(stateRoot, liveCaptain.id, await leadIdentityOfAsync(ctx, liveCaptain.session))
         if (team !== undefined && team.id === teamId) {

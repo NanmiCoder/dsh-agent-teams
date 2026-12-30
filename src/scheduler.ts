@@ -368,6 +368,8 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     },
 
     async kickTeam(workspace, teamId, suppliedCaptain) {
+      // Accept an alias-spelled captain/worktree cwd without creating a second state root or lock key.
+      workspace = canonicalTeamWorkspace(workspace)
       const stateRoot = stateRootOf(workspace, config)
       const team = await readTeam(stateRoot, teamId)
       if (team === undefined || isTeamSuspended(team) || team.phase === 'staged') return
@@ -380,6 +382,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     },
 
     async kickMember(workspace, teamId, memberName, suppliedCaptain) {
+      workspace = canonicalTeamWorkspace(workspace)
       const stateRoot = stateRootOf(workspace, config)
       const queueKey = memberQueueKey(stateRoot, teamId, memberName)
       await serializeMember(queueKey, async () => {

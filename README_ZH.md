@@ -17,7 +17,7 @@
 
 ## Fork 构建：DSH 0.4.1 与 v0.3 团队运维
 
-这是 `trung1560x2/dsh-agent-teams` 的 fork。当前版本 **0.3.0** 是面向 DSH `0.4.1-alpha.1`（预览版）的本地构建实验性发布，从 fork 的 [GitHub Releases](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.0) 分发，源码标记为 `v0.3.0`。它保留已恢复的全局 **Teams** 侧边栏入口与 **AgentTeams** 输入框按钮、在上游 PR #414 的 0.4 工作区根目录修复之上实现的预览宿主兼容，以及此前的 fork 功能：仅填入草稿的起点模板、成员观测与整队暂停/恢复/停止、角色工具预设、有界重试、并发上限和检查点恢复。v0.3 更新新增：队长也可将团队保存为模板的持久模板库、按成员的消息/停止/重试控制、可选的 token/成本/时间预算与停滞告警、可选的 Git 工作树与受守卫的本地集成、审批与审计安全策略，以及带显式恢复写回围栏的持久元数据恢复检查点。**这不是上游 npm 发布**，此 fork 版本也未发布到 npm；npm 包和插件页的“刷新”按钮指向上游包，不是此构建。fork 变更、验证证据与限制见 [FORK_NOTES.md](./FORK_NOTES.md)，细节见 [v0.3.0 发布说明](./release-notes/v0.3.0.md)。本 fork 的 **Fork CI** 只构建、验证并上传 workflow artifact，从不发布或部署。托管 Actions 运行独立于本发布记录的本地验证。
+这是 `trung1560x2/dsh-agent-teams` 的 fork。当前版本 **0.3.1** 是面向 DSH `0.4.1-alpha.1`（预览版）的本地构建实验性补丁发布，从 fork 的 [GitHub Releases](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.1) 分发，源码标记为 `v0.3.1`。它保留已恢复的全局 **Teams** 侧边栏入口与 **AgentTeams** 输入框按钮、在上游 PR #414 的 0.4 工作区根目录修复之上实现的预览宿主兼容，以及此前的 fork 功能：仅填入草稿的起点模板、成员观测与整队暂停/恢复/停止、角色工具预设、有界重试、并发上限和检查点恢复。v0.3 更新新增：队长也可将团队保存为模板的持久模板库、按成员的消息/停止/重试控制、可选的 token/成本/时间预算与停滞告警、可选的 Git 工作树与受守卫的本地集成、审批与审计安全策略，以及带显式恢复写回围栏的持久元数据恢复检查点。**这不是上游 npm 发布**，此 fork 版本也未发布到 npm；npm 包和插件页的“刷新”按钮指向上游包，不是此构建。fork 变更、验证证据与限制见 [FORK_NOTES.md](./FORK_NOTES.md)，细节见 [v0.3.1 发布说明](./release-notes/v0.3.1.md)。**此发布序列中较早的归档已被取代，并非原地修复：** 其不可变标签与资产保持原样，但它早于一项 Windows 工作区别名并发修复，不应继续使用。请安装 0.3.1；[历史 v0.3.0 发布说明与被取代构建警告](./release-notes/v0.3.0.md)仅为审计记录保留。本 fork 的 **Fork CI** 只构建、验证并上传 workflow artifact，从不发布或部署。托管 Actions 运行独立于本发布记录的本地验证。
 
 ## 一句话，拉起一支协作团队
 
@@ -31,11 +31,11 @@
 
 ## 安装此 fork 构建
 
-此 fork 构建以 `.tgz` 及匹配的 `.sha256` 从 fork 的 [GitHub Releases](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.0) 或 fork 的 Git 源分发，**不通过 npm 发布**。版本 **0.3.0** 未发布到 npm；请不要使用上游 npm 精确版本或插件页的“刷新”按钮安装此 fork。此 fork 的验证目标为 DSH `0.4.1-alpha.1`（预览版）；验证证据与限制见 [FORK_NOTES.md](./FORK_NOTES.md) 与 [v0.3.0 验证证据](./docs/v0.3-verification-evidence.md)。
+此 fork 构建以 `.tgz` 及匹配的 `.sha256` 从 fork 的 [GitHub Releases](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.1) 或 fork 的 Git 源分发，**不通过 npm 发布**。版本 **0.3.1** 未发布到 npm；请不要使用上游 npm 精确版本或插件页的“刷新”按钮安装此 fork。此 fork 的验证目标为 DSH `0.4.1-alpha.1`（预览版）；验证证据与限制见 [FORK_NOTES.md](./FORK_NOTES.md) 与 [v0.3.1 验证证据](./docs/v0.3-verification-evidence.md)。
 
 ### 使用 Fork CI 产物或本地构建包
 
-1. 从 [v0.3.0 fork 发布](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.0) 下载 `nanmicoder-dsh-agent-teams-0.3.0.tgz` 及其 `.sha256`；或从成功的 [Fork CI 运行](https://github.com/trung1560x2/dsh-agent-teams/actions) 下载 `dsh-agent-teams-fork-<commit-sha>` artifact zip，并解压出 `dsh-agent-teams-fork.tgz` 与其 `.sha256` 文件（workflow artifact 保留 14 天）。发布归档经本地验证，其证据不依赖托管 Actions 结果。也可以从已打标签的 fork 检出处本地构建：
+1. 从 [v0.3.1 fork 发布](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.1) 下载 `nanmicoder-dsh-agent-teams-0.3.1.tgz` 及其 `.sha256`；或从成功的 [Fork CI 运行](https://github.com/trung1560x2/dsh-agent-teams/actions) 下载 `dsh-agent-teams-fork-<commit-sha>` artifact zip，并解压出 `dsh-agent-teams-fork.tgz` 与其 `.sha256` 文件（workflow artifact 保留 14 天）。修正后的 0.3.1 归档由通过全新本地构建、类型检查、完整验证门禁与产物戳检查的源码构建；这些本地结果不依赖托管 Actions 结果。带标签修订的托管 Fork CI 结果另行记录在 [FORK_NOTES.md](./FORK_NOTES.md)。也可以从已打标签的 fork 检出处本地构建：
 
    ```sh
    pnpm install --frozen-lockfile
@@ -48,7 +48,7 @@
 
 ### 从 fork 的 Git 源安装
 
-v0.3.0 源码发布在 fork 的 `v0.3.0` 标签。如果你的 DSH 版本支持在 **插件 → 添加插件** 中填写 Git 源，可填写 `https://github.com/trung1560x2/dsh-agent-teams`；宿主的 Git 支持与 ref 选择决定实际获得的提交。Git 安装不是经过验证的归档，也不支持 DSH 原生在线更新按钮。如需可复现的 fork 构建，请优先使用 `v0.3.0` Release 附带的已校验 `.tgz`。
+修正后的 v0.3.1 源码发布在 fork 的 `v0.3.1` 标签。如果你的 DSH 版本支持在 **插件 → 添加插件** 中填写 Git 源，可填写 `https://github.com/trung1560x2/dsh-agent-teams`；宿主的 Git 支持与 ref 选择决定实际获得的提交。Git 安装不是经过验证的归档，也不支持 DSH 原生在线更新按钮。如需可复现的 fork 构建，请优先使用 `v0.3.1` Release 附带的已校验 `.tgz`。
 
 ### 上游 npm 包（不是此 fork）
 
@@ -115,7 +115,7 @@ v0.3.0 源码发布在 fork 的 `v0.3.0` 标签。如果你的 DSH 版本支持�
 - **安全证据止步于宿主接缝。** 真实宿主探针挂载了解包的 DSH `0.4.1-alpha.1` 工具服务，并在真实审批接缝处使用进程内的审批/沙箱服务桩；没有走通已安装桌面的审批对话框、“永不询问”持久化选择或真实 OS 隔离器。缺少所需工具钩子的宿主无法强制执行加固模式，旧宿主继续走标准/回退行为。详见 [v0.3 验证证据](./docs/v0.3-verification-evidence.md)。
 - **部分安全能力是最佳努力，不是保证。** 按成员幂等回执每队只保留最新 100 条，足够晚的重放可能在回执被淘汰后再次执行；损坏的回执返回错误。加固审计在审批服务抛错或返回非预期结果时可能缺少终态审批结果记录（探针中执行仍被阻止）；基于模式的脱敏是尽力而为，审计历史有界且会丢失。模板快照脱敏与审计元数据不是密钥保管库或取证日志；恢复元数据不是签名或访问控制。
 - **恢复不是恰好一次。** 围栏令牌保护的是插件显式恢复路径之后的成员写回；一个人为构造、同一成员有两个 `in_progress` 任务的畸形状态只会为第一个任务加围栏，正常调度器不会产生该状态。`team.json` 与边车之间崩溃可能让边车保持陈旧直到核对；从不依据边车重建团队，也无法撤销外部工具副作用。
-- **UI 证据包含一次真实宿主走查及独立夹具。** 签入的 v0.3 浏览器报告是在系统 Chrome 中以构建后的客户端模块对模拟宿主/后端运行。另由独立验证把修复后的 rc.2 归档安装到隔离的真实 DSH `0.4.1-alpha.1` profile，并在已认证的系统 Chrome 中操作随包模板界面：创建/编辑/复制/删除及刷新后的持久化、**使用草案**、保存快照、审批/守卫响应与 390px 布局均正常。这是 Chrome 对接已安装宿主与实际随包 bundle，不是 Electron 窗口的像素检查，GUI 走查止于暂存草案，没有真实模型回合。AI 模板的保存/列出/读取/创建在真实 harness 工具上运行，只有 LLM 适配器是模拟的。配置后的预算停滞、受守卫 Git 集成与加固审批对话框流程没有在该最终宿主上以交互方式重跑。真实宿主安全探针独立于夹具与这次 GUI 走查。
+- **UI 证据包含一次真实宿主走查及独立夹具。** 签入的 v0.3 浏览器报告是在系统 Chrome 中以构建后的客户端模块对模拟宿主/后端运行。另由独立验证把修复后的 rc.2 归档安装到隔离的真实 DSH `0.4.1-alpha.1` profile，并在已认证的系统 Chrome 中操作随包模板界面：创建/编辑/复制/删除及刷新后的持久化、**使用草案**、保存快照、审批/守卫响应与 390px 布局均正常。这是 Chrome 对接已安装宿主与实际随包 bundle，不是 Electron 窗口的像素检查，GUI 走查止于暂存草案，没有真实模型回合。AI 模板的保存/列出/读取/创建在真实 harness 工具上运行，只有 LLM 适配器是模拟的。配置后的预算停滞、受守卫 Git 集成与加固审批对话框流程没有在该宿主上以交互方式重跑。真实宿主安全探针独立于夹具与这次 GUI 走查。之后的 0.3.1 补丁改动控制、恢复与调度路径上的工作区规范化；其全新本地验证涵盖新增 Windows junction 回归以及普通路径与 junction 别名下的运行时 E2E，但没有在 0.3.1 上重跑已安装宿主 GUI 走查。
 
 ## 文档与开发
 

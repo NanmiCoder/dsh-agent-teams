@@ -17,9 +17,11 @@ const deliveryHarness = process.argv.includes('--delivery-harness')
 const modernHarness = deliveryHarness || process.argv.includes('--modern-harness')
 const hostQueue = Symbol.for(deliveryHarness ? 'dsh.subagent.deliverPrompt' : 'dsh.subagent.queuePrompt')
 
-async function eventually(predicate) {
-  for (let i = 0; i < 100; i++) {
+async function eventually(predicate, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs
+  while (true) {
     if (await predicate()) return
+    if (Date.now() >= deadline) break
     await delay(10)
   }
   assert.fail('terminal failure did not settle')
@@ -160,8 +162,10 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
     unread: () => readUnreadMailbox(stateRoot, 'team', 'captain'),
     retry: (policy, code) => { const value = payload(policy, code); return retryHandler(value, () => memberError(value)) },
     terminal({ settle = true, turn = 1 } = {}) {
-      pendingFailures.push(listeners.get('agent/error')?.({ agent: child, turn, step: 0, error: new LlmError(failure.message, failure.code) }))
+      const recording = listeners.get('agent/error')?.({ agent: child, turn, step: 0, error: new LlmError(failure.message, failure.code) })
+      pendingFailures.push(recording)
       if (settle) settleSilently()
+      return recording
     },
   }
 }
@@ -513,24 +517,28 @@ await test('a removed member whose turn dies with agent/error still records a se
 })
 
 await test('configured runtime policy retries a final transient error once, then reports exhaustion', async t => {
-  const retryPolicy = { maxRetries: 1, baseDelayMs: 40, maxDelayMs: 40 }
+  // Keep the parked window comfortably wider than a busy Windows event loop.
+  // The retry is allowed to claim the task as soon as retryAfter is due, so
+  // an assertion against the live record must not race a very short backoff.
+  const retryBackoffMs = 500
+  const retryPolicy = { maxRetries: 1, baseDelayMs: retryBackoffMs, maxDelayMs: retryBackoffMs }
   const h = await fixture(t, { retryPolicy })
   const before = Date.now()
-  h.terminal()
-  await eventually(async () => (await h.state()).tasks[0].retryCount === 1)
+  await h.terminal()
   const pending = (await h.state()).tasks[0]
+  assert.equal(pending.retryCount, 1)
   assert.equal(pending.status, 'pending')
   assert.equal(pending.assignee, 'worker')
   assert.equal(pending.attempt, 1)
   assert.equal(pending.attemptId, undefined, 'the terminal error released the old attempt id')
   assert.equal(pending.retryCode, 'STREAM_CLOSED')
   assert.match(pending.retryReason, /SSE stream ended without \[DONE\]/)
-  assert.ok(pending.retryAfter >= before + 40, 'backoff is persisted before scheduling')
+  assert.ok(pending.retryAfter >= before + retryBackoffMs, 'backoff is persisted before scheduling')
   assert.equal((await h.state()).members[0].status, 'idle')
   assert.equal(h.deliveries.length, 0, 'no retry is dispatched before its due time')
   assert.equal((await h.mailbox()).length, 0)
   assert.equal(h.steers.length, 0, 'a retryable failure is not reported as terminal')
-  await eventually(() => h.deliveries.length === 1)
+  await eventually(() => h.deliveries.length === 1, 5000)
   assert.ok(Date.now() >= pending.retryAfter)
   const dispatched = h.deliveries[0]
   assert.equal(dispatched.id, h.child.id, 'the same live member session receives the retry')

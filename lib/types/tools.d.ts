@@ -10,11 +10,17 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import { type MemberModelChangeInput, type PauseTeamResult, type ResumeTeamResult, type SwitchTeamModelsResult } from './runtime-control.ts';
+import { type DirectMessageResult, type MemberModelChangeInput, type PauseTeamResult, type ResumeTeamResult, type SwitchTeamModelsResult } from './runtime-control.ts';
 import type { ModelSwitchRequest } from './members.ts';
 import { type MemberToolPolicy } from './tool-policies.ts';
 import type { ArtifactSnapshot } from './types.ts';
 import { type TeamState, type TeamTask } from './types.ts';
+import type { TeamTemplateView } from './team-templates.ts';
+import { type AgentControlSnapshot, type RetryMemberResult, type RetryTaskResult, type StopMemberResult } from './agent-controls.ts';
+import { type SecuritySnapshot, type TeamSecurityConfig } from './team-security.ts';
+import { type BudgetSnapshotInput, type CheckpointWorktreeInput, type CleanupWorktreeInput, type IntegrationPlanInput, type IntegrateWorktreeInput, type OperationsRuntimeSnapshot, type RuntimeOperationsConfig, type RuntimeWorktreesConfig } from './runtime-operations.ts';
+import type { ResourceGovernorConfig } from './resource-governor.ts';
+import type { CheckpointResult, CleanupResult, IntegrationPlan, IntegrationResult, RecoveryReport } from './worktree-isolation.ts';
 export { steerCaptainReport } from './members.ts';
 /** Resolved plugin config consumed by the tools. */
 export interface ToolsConfig {
@@ -46,6 +52,16 @@ export interface ToolsConfig {
     profiles: Record<string, import('./profiles.ts').TeamProfileConfig>;
     /** Owner-declared reusable member tool policies, keyed by policy id (#59). */
     toolPolicies: Record<string, MemberToolPolicy>;
+    /** Optional override for the persistent template store file (defaults to `<DSH_HOME>/agent-teams/templates.json`). */
+    templateStorePath?: string;
+    /** Member tool security mode and sandbox preference. Defaults to standard (legacy policy filters only). */
+    security?: TeamSecurityConfig;
+    /** Optional per-team/member resource budgets. Omitted means unlimited and observational only. */
+    budgets?: ResourceGovernorConfig;
+    /** Optional selected-member Git worktree isolation. Omitted/disabled keeps the primary checkout. */
+    worktrees?: RuntimeWorktreesConfig;
+    /** Operations polling settings; defaults to 2000 ms. */
+    operations?: RuntimeOperationsConfig;
 }
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
 export type StagedPlanMutation = {
@@ -126,13 +142,17 @@ export interface AgentTeamsRuntime {
         captain?: Agent;
         to: string;
         content: string;
+        requestId?: string;
         signal?: AbortSignal;
-    }): Promise<{
-        readonly ok: true;
-        readonly messageId: string;
-        readonly delivered: boolean;
-        readonly selectiveWake: boolean;
-    }>;
+    }): Promise<DirectMessageResult>;
+    stopMember(input: StopMemberRuntimeInput): Promise<StopMemberResult>;
+    retryTask(input: RetryTaskRuntimeInput): Promise<RetryTaskResult>;
+    retryMember(input: RetryMemberRuntimeInput): Promise<RetryMemberResult>;
+    agentControls(input: {
+        workspace: string;
+        teamId: string;
+        messageLimit?: number;
+    }): Promise<AgentControlSnapshot>;
     compactMember(input: {
         workspace: string;
         teamId: string;
@@ -169,6 +189,81 @@ export interface AgentTeamsRuntime {
         readonly teamId: string;
         readonly teamName: string;
     }>;
+    /** Stage a team from a stored template for the live captain. Always staged: never approves or starts work. */
+    stageTeamFromTemplate(input: StageTeamFromTemplateInput): Promise<TemplateStageResult>;
+    /** Save the team led by `captain` (staged or live) as a new custom template, stripping runtime IDs/status and secrets. */
+    snapshotTeamTemplate(input: {
+        captain: Agent;
+        teamId: string;
+        name?: string;
+        goal?: string;
+    }): Promise<TeamTemplateView>;
+    /** Read-only security mode, probed sandbox capabilities and bounded redacted team audit trail. */
+    securitySnapshot(input: {
+        workspace: string;
+        teamId: string;
+        limit?: number;
+        signal?: AbortSignal;
+    }): Promise<SecuritySnapshot>;
+    /** Read-only budget/worktree state for a team. Never ticks or enforces. */
+    operationsSnapshot(input: BudgetSnapshotInput & {
+        includeRemoved?: boolean;
+    }): Promise<OperationsRuntimeSnapshot>;
+    checkpointWorktree(input: CheckpointWorktreeInput): Promise<CheckpointResult>;
+    prepareWorktreeIntegration(input: IntegrationPlanInput): Promise<IntegrationPlan>;
+    integrateWorktree(input: IntegrateWorktreeInput): Promise<IntegrationResult>;
+    cleanupWorktree(input: CleanupWorktreeInput): Promise<CleanupResult>;
+    recoverWorktrees(input: {
+        workspace: string;
+        teamId: string;
+    }): Promise<RecoveryReport>;
+}
+export interface StopMemberRuntimeInput {
+    workspace: string;
+    teamId: string;
+    memberName: string;
+    reason?: string;
+    requestId?: string;
+    captain?: Agent;
+    signal?: AbortSignal;
+}
+export interface RetryTaskRuntimeInput {
+    workspace: string;
+    teamId: string;
+    taskId: string;
+    reason?: string;
+    requestId?: string;
+    captain?: Agent;
+    signal?: AbortSignal;
+}
+export interface RetryMemberRuntimeInput {
+    workspace: string;
+    teamId: string;
+    memberName: string;
+    reason?: string;
+    requestId?: string;
+    captain?: Agent;
+    signal?: AbortSignal;
+}
+/** Input for staging a stored template as a new draft team. */
+export interface StageTeamFromTemplateInput {
+    captain: Agent;
+    templateId: string;
+    /** Optional team name override; defaults to the template name. */
+    name?: string;
+    /** Optional goal/description override; defaults to the template definition goal. */
+    description?: string;
+    signal?: AbortSignal;
+}
+/** Result of staging a team from a template. The plan always awaits explicit user approval. */
+export interface TemplateStageResult {
+    teamId: string;
+    teamName: string;
+    templateId: string;
+    templateVersion: number;
+    phase: 'staged';
+    members: number;
+    tasks: number;
 }
 export declare function haltTeamWork(input: {
     ctx: Context;

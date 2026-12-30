@@ -245,6 +245,12 @@ export interface AtomicReplaceOptions {
  * @returns nothing once the file has been replaced by one of the two paths.
  */
 export declare function replaceFileAtomicOrDirect(temporary: string, file: string, content: string, primitives: AtomicReplacePrimitives, options?: AtomicReplaceOptions): Promise<void>;
+/**
+ * Atomically replace one UTF-8 state file from a same-directory temp file,
+ * degrading to a direct overwrite when the atomic rename cannot proceed
+ * (see {@link replaceFileAtomicOrDirect} for the Windows EPERM rationale).
+ */
+export declare function atomicWriteText(file: string, content: string, commit?: TeamWriteCommit): Promise<void>;
 export declare const HANDOFF_PROGRESS_LIMIT = 2048;
 /**
  * Name the first durable defect in a record `coerceTeamState` rejected. Before

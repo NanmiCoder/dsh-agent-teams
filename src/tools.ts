@@ -84,6 +84,7 @@ import {
   RuntimeControlError,
   sendDirectTeamMessage,
   switchTeamModels,
+  type DirectMessageResult,
   type MemberModelChangeInput,
   type PauseTeamResult,
   type ResumeTeamResult,
@@ -111,7 +112,46 @@ import { collectCompletedDependencyOutputs, formatDependencyOutputs, installTeam
 import { resolveMaxConcurrentTasks, resolveTaskRetryPolicy, type TaskRetryPolicy } from './reliability.ts'
 import { installMailboxAdmission, isCurrentMail, mailboxContent, mailboxPrompt, readCurrentMailboxLocked } from './mailbox.ts'
 import { resolveTeamProfile } from './profiles.ts'
+import {
+  createTemplate,
+  deleteTemplate,
+  duplicateTemplate,
+  getTemplate,
+  listTemplates,
+  snapshotTeamDefinition,
+  templateToProfileConfig,
+  updateTemplate,
+  TeamTemplateError,
+} from './team-templates.ts'
+import type { TeamTemplateView } from './team-templates.ts'
+import {
+  buildAgentControlSnapshot,
+  retryTeamMember,
+  retryTeamTask,
+  stopTeamMember,
+  type AgentControlSnapshot,
+  type RetryMemberResult,
+  type RetryTaskResult,
+  type StopMemberResult,
+} from './agent-controls.ts'
 import { forkLineageNote, leadIdentityOf, leadIdentityOfAsync, nearestLiveLead, sessionLeadsTeam, sessionLeadsTeamAsync } from './lineage.ts'
+import { installTeamSecurity, parseTeamSecurityConfig, type SecuritySnapshot, type TeamSecurityConfig, type TeamSecurityRuntime } from './team-security.ts'
+import { readSessionTelemetry } from './telemetry.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
+import {
+  createRuntimeOperations,
+  type BudgetSnapshotInput,
+  type CheckpointWorktreeInput,
+  type CleanupWorktreeInput,
+  type IntegrationPlanInput,
+  type IntegrateWorktreeInput,
+  type OperationsRuntimeSnapshot,
+  type RuntimeOperationsConfig,
+  type RuntimeWorktreesConfig,
+  type WorktreeTargetInput,
+} from './runtime-operations.ts'
+import type { ResourceGovernorConfig } from './resource-governor.ts'
+import type { CheckpointResult, CleanupResult, IntegrationPlan, IntegrationResult, RecoveryReport } from './worktree-isolation.ts'
 
 export { steerCaptainReport } from './members.ts'
 
@@ -145,6 +185,16 @@ export interface ToolsConfig {
   profiles: Record<string, import('./profiles.ts').TeamProfileConfig>
   /** Owner-declared reusable member tool policies, keyed by policy id (#59). */
   toolPolicies: Record<string, MemberToolPolicy>
+  /** Optional override for the persistent template store file (defaults to `<DSH_HOME>/agent-teams/templates.json`). */
+  templateStorePath?: string
+  /** Member tool security mode and sandbox preference. Defaults to standard (legacy policy filters only). */
+  security?: TeamSecurityConfig
+  /** Optional per-team/member resource budgets. Omitted means unlimited and observational only. */
+  budgets?: ResourceGovernorConfig
+  /** Optional selected-member Git worktree isolation. Omitted/disabled keeps the primary checkout. */
+  worktrees?: RuntimeWorktreesConfig
+  /** Operations polling settings; defaults to 2000 ms. */
+  operations?: RuntimeOperationsConfig
 }
 
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
@@ -189,10 +239,79 @@ export interface AgentTeamsRuntime {
   pauseTeam(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; signal?: AbortSignal }): Promise<PauseTeamResult>
   resumeTeam(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; requestId?: string; reason?: string; signal?: AbortSignal }): Promise<ResumeTeamResult>
   switchModels(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; captainModel?: ModelSwitchRequest; members?: readonly MemberModelChangeInput[]; signal?: AbortSignal }): Promise<SwitchTeamModelsResult>
-  sendDirectMessage(input: { workspace: string; teamId: string; captain?: Agent; to: string; content: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly messageId: string; readonly delivered: boolean; readonly selectiveWake: boolean }>
+  sendDirectMessage(input: { workspace: string; teamId: string; captain?: Agent; to: string; content: string; requestId?: string; signal?: AbortSignal }): Promise<DirectMessageResult>
+  stopMember(input: StopMemberRuntimeInput): Promise<StopMemberResult>
+  retryTask(input: RetryTaskRuntimeInput): Promise<RetryTaskResult>
+  retryMember(input: RetryMemberRuntimeInput): Promise<RetryMemberResult>
+  agentControls(input: { workspace: string; teamId: string; messageLimit?: number }): Promise<AgentControlSnapshot>
   compactMember(input: { workspace: string; teamId: string; memberName: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly compacted: boolean; readonly sessionId: string; readonly memberName: string }>
   reassignTask(input: { workspace: string; teamId: string; captain?: Agent; taskId: string; assignee: string; reason?: string; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly taskId: string; readonly previousAssignee: string; readonly assignee: string; readonly status: string }>
   archiveTeam(input: { workspace: string; teamId: string; captain?: Agent; signal?: AbortSignal }): Promise<{ readonly ok: true; readonly teamId: string; readonly teamName: string }>
+  /** Stage a team from a stored template for the live captain. Always staged: never approves or starts work. */
+  stageTeamFromTemplate(input: StageTeamFromTemplateInput): Promise<TemplateStageResult>
+  /** Save the team led by `captain` (staged or live) as a new custom template, stripping runtime IDs/status and secrets. */
+  snapshotTeamTemplate(input: { captain: Agent; teamId: string; name?: string; goal?: string }): Promise<TeamTemplateView>
+  /** Read-only security mode, probed sandbox capabilities and bounded redacted team audit trail. */
+  securitySnapshot(input: { workspace: string; teamId: string; limit?: number; signal?: AbortSignal }): Promise<SecuritySnapshot>
+  /** Read-only budget/worktree state for a team. Never ticks or enforces. */
+  operationsSnapshot(input: BudgetSnapshotInput & { includeRemoved?: boolean }): Promise<OperationsRuntimeSnapshot>
+  checkpointWorktree(input: CheckpointWorktreeInput): Promise<CheckpointResult>
+  prepareWorktreeIntegration(input: IntegrationPlanInput): Promise<IntegrationPlan>
+  integrateWorktree(input: IntegrateWorktreeInput): Promise<IntegrationResult>
+  cleanupWorktree(input: CleanupWorktreeInput): Promise<CleanupResult>
+  recoverWorktrees(input: { workspace: string; teamId: string }): Promise<RecoveryReport>
+}
+
+export interface StopMemberRuntimeInput {
+  workspace: string
+  teamId: string
+  memberName: string
+  reason?: string
+  requestId?: string
+  captain?: Agent
+  signal?: AbortSignal
+}
+
+export interface RetryTaskRuntimeInput {
+  workspace: string
+  teamId: string
+  taskId: string
+  reason?: string
+  requestId?: string
+  captain?: Agent
+  signal?: AbortSignal
+}
+
+export interface RetryMemberRuntimeInput {
+  workspace: string
+  teamId: string
+  memberName: string
+  reason?: string
+  requestId?: string
+  captain?: Agent
+  signal?: AbortSignal
+}
+
+/** Input for staging a stored template as a new draft team. */
+export interface StageTeamFromTemplateInput {
+  captain: Agent
+  templateId: string
+  /** Optional team name override; defaults to the template name. */
+  name?: string
+  /** Optional goal/description override; defaults to the template definition goal. */
+  description?: string
+  signal?: AbortSignal
+}
+
+/** Result of staging a team from a template. The plan always awaits explicit user approval. */
+export interface TemplateStageResult {
+  teamId: string
+  teamName: string
+  templateId: string
+  templateVersion: number
+  phase: 'staged'
+  members: number
+  tasks: number
 }
 
 /** The caller agent, or a loud failure for non-agent callers. */
@@ -205,7 +324,8 @@ function requireCaptain(exec: ToolRunContext): Agent {
 
 /** The captain's workspace directory (team state root parent). */
 function workspaceOf(agent: Agent): string {
-  return agent.session.header.cwd ?? process.cwd()
+  // An isolated member executes with its worktree as cwd; team state and tools still belong to the primary workspace recorded in its durable binding.
+  return canonicalTeamWorkspace(agent.session.header.cwd ?? process.cwd())
 }
 
 /** Resolved absolute state root. */
@@ -796,19 +916,55 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   installRetiredMemberGuard(ctx, config.stateDir)
   installMemberDelegationGuard(ctx, config.stateDir, config.memberMaxDepth ?? 0)
   installMailboxAdmission(ctx, config.stateDir)
+  const security: TeamSecurityRuntime = installTeamSecurity(ctx, parseTeamSecurityConfig(config.security), config.stateDir)
+  // Operations own durable budget sidecars and selected-member worktrees. The stop handler is attached to the runtime below; only the governor's member-scoped actions reach it.
+  let budgetRuntime: Pick<AgentTeamsRuntime, 'stopMember'> | undefined
+  const operations = createRuntimeOperations(config, {
+    readTokenTotals: async (memberId) => {
+      const telemetry = await readSessionTelemetry(ctx, memberId, { allowCold: false })
+      return telemetry?.tokenUsage
+    },
+    stopMember: async (action, teamId, memberName, workspace) => {
+      if (budgetRuntime === undefined) throw new Error('agent-teams runtime is not ready to enforce budgets')
+      await budgetRuntime.stopMember({
+        workspace, teamId, memberName, requestId: 'budget-stop:' + action.id,
+        reason: 'Resource budget exhausted (' + action.reasons.join(', ') + '): ' + action.summary,
+      })
+    },
+    warn: message => ctx.logger.warn(message),
+    now: config.worktrees?.now ?? (() => Date.now()),
+  })
   const inFlightResumes = new Map<string, Promise<ResumeTeamResult>>()
   const registerTeamTool = (definition: Parameters<typeof ctx.tools.register>[0]): void => {
     // Team calls resolve their own workspace. Harness 0.3 renamed environment to host.
     ctx.tools.register(Object.assign(definition, { environment: 'independent', host: 'independent' } as const))
   }
+  const templateStoreOptions = () => ({
+    ...config.templateStorePath === undefined ? {} : { path: config.templateStorePath },
+    maxMembers: config.maxMembers,
+  })
+  /** Resolve the team this captain currently leads, optionally requiring it to be the named one. */
+  const findCaptainTeamForTemplate = async (captain: Agent, teamId: string): Promise<TeamState> => {
+    const stateRoot = stateRootOf(workspaceOf(captain), config)
+    const team = await findTeamByCaptain(stateRoot, captain.id, await leadIdentityOfAsync(ctx, captain.session))
+    if (team === undefined) throw new Error('you are not leading a team in this workspace yet; stage or create a team before saving it as a template')
+    if (team.id !== teamId && team.id !== sanitizeKey(teamId)) {
+      throw new Error('team "' + teamId + '" is not the team you lead (current team: "' + team.id + '")')
+    }
+    return team
+  }
   const attachCaptainInWorkspace = async (workspace: string, team: TeamState): Promise<Agent | undefined> => (
     resolveExistingCaptainAgent(ctx, team.captainSessionId, ` in "${workspace}"`)
   )
-  const scheduler = installTeamScheduler(ctx, { stateDir: config.stateDir, executionPrompt: config.executionPrompt, dispatch: dispatchMember, maxConcurrentTasks })
+  const scheduler = installTeamScheduler(ctx, {
+    stateDir: config.stateDir, executionPrompt: config.executionPrompt, dispatch: dispatchMember, maxConcurrentTasks,
+    onMemberStatus: ({ workspace, teamId, memberId, status }) => operations.onMemberStatus(workspace, teamId, memberId, status),
+  })
 
 
   async function dispatchMember(captain: Agent, teamId: string, memberName: string, text: string, signal: AbortSignal, mode: 'queue' | 'steer', attemptId?: string): Promise<boolean> {
-    const root = stateRootOf(workspaceOf(captain), config)
+    const createWorkspace = workspaceOf(captain)
+    const root = stateRootOf(createWorkspace, config)
     // Record why a member never started. The scheduler treats a failed dispatch as
     // "not now" and retries, so without this the captain only ever sees an
     // unexplained `unspawned` member and no diagnostic reaches any surface.
@@ -833,7 +989,24 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         const member = team.members.find(item => item.name === memberName && item.status !== 'removed')
         if (member === undefined || member.stopping === true || team.tasks.some(task => task.reassigning === true && task.assignee === memberName)) return false
         if (attemptId !== undefined && !team.tasks.some(task => task.attemptId === attemptId && task.assignee === memberName && (task.status === 'claimed' || task.status === 'in_progress'))) return false
-        if (member.id !== '') return deliverToMember(ctx, captain, member.id, text, signal, mode)
+        if (member.id !== '') {
+          // A repeated dispatch resumes the warm/cold child in its original cwd. Selected members must still have their durable ready worktree; never silently fall back to the primary checkout or provision a different directory for a running child.
+          const reused = await operations.ensureMemberWorktree(createWorkspace, team, member)
+          if (reused !== undefined) {
+            const live = ctx.agents.get(member.id as SessionId)
+            const liveCwd = live?.session.header.cwd
+            if (live !== undefined && liveCwd !== undefined) {
+              const { realpathSync } = await import('node:fs')
+              const normalize = (value: string): string => { try { return realpathSync.native(value) } catch { return value } }
+              if (normalize(liveCwd) !== normalize(reused.record.path)) throw new Error('member ' + member.name + ' is live outside its provisioned worktree; retire it and dispatch a fresh member')
+            }
+          }
+          await operations.onMemberDispatch(createWorkspace, team.id, member, attemptId)
+          return deliverToMember(ctx, captain, member.id, text, signal, mode)
+        }
+        // Only selected members receive a plugin-owned worktree. The primary captain cwd is never changed.
+        let isolation = await operations.ensureMemberWorktree(createWorkspace, team, member)
+        const memberCwd = isolation?.record.path
         const activeRoute = effectiveMemberRoute(member)
         const selection = await resolveMemberLlmSelection(ctx, captain, {
           provider: activeRoute.provider || member.provider,
@@ -841,11 +1014,20 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           reasoningEffort: activeRoute.reasoningEffort ?? member.reasoningEffort,
           fallback: member.fallback,
         }, signal)
-        await spawnMember(ctx, memberRuntime(config), memberSelections, selection, captain, team, member, config.stateDir, signal, text, member.toolFilter, memberRelaxableDeny(config, member), memberRelaxableAllow(config, member))
+        await spawnMember(ctx, memberRuntime(config), memberSelections, selection, captain, team, member, config.stateDir, signal, text, member.toolFilter, memberRelaxableDeny(config, member), memberRelaxableAllow(config, member), (childId) => {
+          // Bind the durable member id to this root before the child's first
+          // model/tool step, then apply the configured host sandbox mode when
+          // the host exposes its sandbox-policy service. Audit hooks and the
+          // lazy pre-execute check cover a child that is not yet live here.
+          if (isolation !== undefined) isolation = { record: isolation.record, binding: operations.bindChildMember(createWorkspace, isolation.binding, childId) }
+          security.bindTeam(root, team)
+          security.applyMemberSandbox(ctx.agents.get(childId as SessionId))
+        }, memberCwd)
         orphan = { ...member }
         delete member.spawnError
         delete member.lastError
         await writeTeam(root, team)
+        await operations.onMemberSpawned(createWorkspace, team.id, member, attemptId)
         orphan = undefined
         return true
       })
@@ -1223,7 +1405,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             config,
             memberSelections,
             captain,
-            exec,
+            signal: exec.signal,
             stateRoot,
             teamName,
             teamId,
@@ -1287,6 +1469,300 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         state_dir: join(stateRoot, snapshot.id),
         phase: snapshot.phase ?? 'running',
         ...snapshot.profile === undefined ? {} : { profile: snapshot.profile.name },
+        task_planning: snapshot.profile?.taskPlanning ?? 'seed',
+        members: snapshot.members.map((member) => {
+          const route = effectiveMemberRoute(member)
+          return {
+            member_name: member.name,
+            member_id: member.id,
+            ...member.role === undefined ? {} : { member_role: member.role },
+            provider: route.provider,
+            model: route.model,
+            ...route.reasoningEffort === undefined ? {} : { reasoning_effort: route.reasoningEffort },
+            ...member.toolPolicy === undefined ? {} : { tool_policy: member.toolPolicy },
+            status: member.status,
+          }
+        }),
+        tasks: snapshot.tasks.map((task) => ({
+          task_id: task.id,
+          seed_id: task.profileSeedId ?? '',
+          subject: task.subject,
+          status: task.status,
+          ...task.kind === undefined ? {} : { kind: task.kind },
+          ...task.assignee === undefined ? {} : { assignee: task.assignee },
+          dependencies: task.dependencies,
+        })),
+      }
+    },
+  }))
+
+  registerTeamTool(defineTool({
+    name: 'agent_teams_list_templates',
+    description: 'List reusable AgentTeams templates: immutable built-ins first, then saved custom templates. Use a returned template id with agent_teams_get_template or agent_teams_create_from_template. Templates hold only the goal, roster and task graph; runtime state, messages and secrets are never stored.',
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          templates: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
+            template_id: { type: 'string', required: true },
+            name: { type: 'string', required: true },
+            builtin: { type: 'boolean', required: true },
+            read_only: { type: 'boolean', required: true },
+            version: { type: 'number', required: true },
+            goal: { type: 'string' },
+            description: { type: 'string' },
+            member_count: { type: 'number', required: true },
+            task_count: { type: 'number', required: true },
+            updated_at: { type: 'string' },
+          } } },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.templates.length === 0
+          ? 'No templates are available.'
+          : value.templates.map(item => (item.builtin ? '[built-in, read-only] ' : '[custom] ') + item.template_id + ' — ' + item.name + ' (v' + item.version + ', ' + item.member_count + ' members, ' + item.task_count + ' tasks)' + (item.description === undefined ? '' : ': ' + item.description)).join('\n'),
+      }],
+    },
+    async execute() {
+      const templates = await listTemplates(templateStoreOptions())
+      return { templates: templates.map(templateSummary) }
+    },
+  }))
+
+  registerTeamTool(defineTool({
+    name: 'agent_teams_get_template',
+    description: 'Read one reusable template (built-in or custom) with its full definition: goal, roster, model/fallback/tool settings and task graph with quality contracts. Built-ins are read-only; duplicate or save modified fields under a new name instead of editing them.',
+    parameters: {
+      template_id: { type: 'string', required: true, description: 'Template id from agent_teams_list_templates.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          template_id: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          builtin: { type: 'boolean', required: true },
+          read_only: { type: 'boolean', required: true },
+          version: { type: 'number', required: true },
+          definition_json: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: 'Template ' + value.template_id + ' "' + value.name + '" v' + value.version + (value.builtin ? ' (built-in, read-only)' : '') + '\n' + value.definition_json,
+      }],
+    },
+    async execute(args) {
+      const template = await getTemplate(args.template_id, templateStoreOptions())
+      if (template === undefined) throw new TeamTemplateError('not_found', 'template "' + args.template_id + '" not found')
+      return {
+        template_id: template.id,
+        name: template.name,
+        builtin: template.builtin,
+        read_only: template.readOnly,
+        version: template.version,
+        definition_json: JSON.stringify(template.definition),
+      }
+    },
+  }))
+
+  registerTeamTool(defineTool({
+    name: 'agent_teams_save_template',
+    description: 'Save a reusable team template, persistently and across workspaces. Two ways: (1) snapshot an existing team you lead with team_id — the exact goal, roster and task graph are captured, while team/member ids, statuses, outputs, messages, artifacts and secrets are stripped; (2) provide goal + members + tasks directly (after staging a plan, or from scratch). Pass template_id to replace an existing custom template (version increments). Built-in templates are immutable. Saving a template never creates, approves or starts a team.',
+    parameters: {
+      name: { type: 'string', description: 'Template name. Required for a new template; optional with template_id (keeps the current name) or with team_id (defaults to the team name).' },
+      template_id: { type: 'string', description: 'Existing custom template id to replace in place. Built-in ids are rejected as immutable.' },
+      team_id: { type: 'string', description: 'Snapshot the team you currently lead into a template definition instead of passing goal/members/tasks. Allowed alongside name, goal and template_id only.' },
+      goal: { type: 'string', description: 'Template goal. Required when team_id is omitted; optional goal override with team_id.' },
+      description: { type: 'string', description: 'Short team purpose shown in listings.' },
+      protocol: { type: 'string', description: 'Shared ways-of-working protocol for the whole team.' },
+      executionPrompt: { type: 'string', description: 'Default execution prompt inherited by members that do not set their own.' },
+      taskPlanning: { type: 'string', enum: ['seed', 'captain'], description: 'seed keeps the template task graph; captain leaves the graph for the captain to design.' },
+      fallback: { type: 'object', additionalProperties: false, description: 'Optional profile-level fallback model route (provider and model must be paired).', properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } },
+      reviewPolicy: { type: 'object', additionalProperties: false, description: 'Optional review-loop limits.', properties: { requirementsMinRounds: { type: 'number' }, requirementsMaxRounds: { type: 'number' }, codeMaxRounds: { type: 'number' }, maxRepairAttempts: { type: 'number' }, requiredReviewers: { type: 'array', items: { type: 'string' } } } },
+      members: { type: 'array', description: 'Roster. Names are unique; never use "captain". Provider and model are either both set or both omitted.', items: { type: 'object', additionalProperties: false, properties: {
+        name: { type: 'string', required: true },
+        role: { type: 'string' },
+        provider: { type: 'string' }, model: { type: 'string' }, reasoning_effort: { type: 'string' },
+        executionPrompt: { type: 'string', description: 'Persona / standing instructions for this member.' },
+        fallback: { type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } },
+        tool_policy: { type: 'string', description: 'Built-in reviewer/tester/coder preset or an owner-declared tool policy id.' },
+      } } },
+      tasks: { type: 'array', description: 'Task graph with local ids (t1, t2, ...). Dependencies reference local ids and must be acyclic. Quality kinds need their contracts: requirements/verification/review/integration need objective+acceptance; implementation/repair need inScope+verify; review needs reviewedTaskId referencing an implementation/repair task plus an independent reviewer; repair needs sourceTaskId+sourceFindingIds.', items: { type: 'object', additionalProperties: false, properties: {
+        id: { type: 'string', required: true }, subject: { type: 'string', required: true }, description: { type: 'string' }, assignee: { type: 'string', description: 'Required; must match a member name in this template.' },
+        dependencies: { type: 'array', items: { type: 'string' } },
+        kind: { type: 'string', enum: ['requirements', 'implementation', 'verification', 'review', 'repair', 'integration', 'work'] },
+        round: { type: 'number' }, objective: { type: 'string' },
+        inScope: { type: 'array', items: { type: 'string' } }, outOfScope: { type: 'array', items: { type: 'string' } },
+        acceptance: { type: 'array', items: { type: 'string' } }, verify: { type: 'array', items: { type: 'string' } },
+        deliverables: { type: 'array', items: { type: 'string' } }, nonGoals: { type: 'array', items: { type: 'string' } },
+        reviewedTaskId: { type: 'string' }, sourceTaskId: { type: 'string' }, sourceFindingIds: { type: 'array', items: { type: 'string' } },
+        coverageOf: { type: 'array', items: { type: 'string' }, description: 'Goal items this task covers.' },
+      } } },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          template_id: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          builtin: { type: 'boolean', required: true },
+          read_only: { type: 'boolean', required: true },
+          version: { type: 'number', required: true },
+          source: { type: 'string', required: true },
+          action: { type: 'string', required: true },
+          member_count: { type: 'number', required: true },
+          task_count: { type: 'number', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: 'Template "' + value.name + '" (' + value.template_id + ') ' + (value.action === 'updated' ? 'updated to v' : 'saved as v') + value.version + ' with ' + value.member_count + ' members and ' + value.task_count + ' tasks. Stored persistently; use agent_teams_create_from_template to stage a new team from it. Saving a template does not approve or start any team.',
+      }],
+    },
+    async execute(args, exec) {
+      const captain = requireCaptain(exec)
+      const options = templateStoreOptions()
+      const name = args.name !== undefined && args.name.trim() !== '' ? args.name : undefined
+      let definitionInput: Record<string, unknown>
+      let source: 'manual' | 'snapshot' = 'manual'
+      if (args.team_id !== undefined) {
+        if (args.description !== undefined || args.protocol !== undefined || args.executionPrompt !== undefined || args.fallback !== undefined || args.taskPlanning !== undefined || args.reviewPolicy !== undefined || args.members !== undefined || args.tasks !== undefined) {
+          throw new Error('agent_teams_save_template with team_id snapshots the team: pass only team_id, optional name, optional goal override and optional template_id')
+        }
+        const team = await findCaptainTeamForTemplate(captain, args.team_id)
+        const snapshot = snapshotTeamDefinition(team, {
+          ...name === undefined ? {} : { name },
+          ...args.goal === undefined ? {} : { goal: args.goal },
+        })
+        definitionInput = { ...snapshot }
+        source = 'snapshot'
+      } else {
+        if (args.goal === undefined) throw new Error('agent_teams_save_template requires goal when team_id is omitted')
+        definitionInput = {
+          goal: args.goal,
+          ...args.description === undefined ? {} : { description: args.description },
+          ...args.protocol === undefined ? {} : { protocol: args.protocol },
+          ...args.executionPrompt === undefined ? {} : { executionPrompt: args.executionPrompt },
+          ...args.fallback === undefined ? {} : { fallback: args.fallback },
+          ...args.taskPlanning === undefined ? {} : { taskPlanning: args.taskPlanning },
+          ...args.reviewPolicy === undefined ? {} : { reviewPolicy: args.reviewPolicy },
+          ...args.members === undefined ? {} : { members: args.members },
+          ...args.tasks === undefined ? {} : { tasks: args.tasks },
+        }
+      }
+      let saved: TeamTemplateView
+      let action: 'created' | 'updated'
+      if (args.template_id !== undefined) {
+        const existing = await getTemplate(args.template_id, options)
+        if (existing === undefined) throw new TeamTemplateError('not_found', 'template "' + args.template_id + '" not found')
+        if (existing.readOnly) throw new TeamTemplateError('immutable', 'built-in template "' + args.template_id + '" is read-only; save under a new name to customize it')
+        saved = await updateTemplate(args.template_id, { name: name ?? existing.name, ...definitionInput }, options)
+        action = 'updated'
+      } else {
+        const finalName = name ?? (typeof definitionInput['name'] === 'string' ? definitionInput['name'] : undefined)
+        if (finalName === undefined) throw new Error('template name is required when saving a definition directly')
+        const { name: _snapshotName, ...definitionFields } = definitionInput
+        saved = await createTemplate({ name: finalName, ...definitionFields }, { ...options, source })
+        action = 'created'
+      }
+      return {
+        template_id: saved.id,
+        name: saved.name,
+        builtin: saved.builtin,
+        read_only: saved.readOnly,
+        version: saved.version,
+        source: saved.source ?? source,
+        action,
+        member_count: saved.definition.members.length,
+        task_count: saved.definition.tasks.length,
+      }
+    },
+  }))
+
+  registerTeamTool(defineTool({
+    name: 'agent_teams_delete_template',
+    description: 'Delete a saved custom template. Built-in templates are immutable and cannot be deleted. Deleting a template never affects teams already staged or running from it.',
+    parameters: {
+      template_id: { type: 'string', required: true, description: 'Custom template id to delete.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          template_id: { type: 'string', required: true },
+          deleted: { type: 'boolean', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: value.deleted ? 'Template ' + value.template_id + ' deleted.' : 'Template ' + value.template_id + ' was not deleted.' }],
+    },
+    async execute(args) {
+      const result = await deleteTemplate(args.template_id, templateStoreOptions())
+      return { template_id: result.id, deleted: result.deleted }
+    },
+  }))
+
+  registerTeamTool(defineTool({
+    name: 'agent_teams_create_from_template',
+    description: 'Stage a new team draft from a saved template (built-in or custom). approval must be required: this only creates a staged plan for explicit user review in the Web plan view. It never approves the plan, spawns members or starts work. After staging, the plan can be inspected with agent_teams_status and saved back with agent_teams_save_template.',
+    parameters: {
+      template_id: { type: 'string', required: true, description: 'Template id from agent_teams_list_templates.' },
+      name: { type: 'string', description: 'Optional new team name; defaults to the template name.' },
+      description: { type: 'string', description: 'Optional goal override for this team; defaults to the template goal.' },
+      approval: { type: 'string', enum: ['required'], description: 'Always required. Templates only produce staged drafts awaiting explicit user approval.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          team_id: { type: 'string', required: true },
+          team_name: { type: 'string', required: true },
+          captain_session_id: { type: 'string', required: true },
+          state_dir: { type: 'string', required: true },
+          template_id: { type: 'string', required: true },
+          template_version: { type: 'number', required: true },
+          phase: { type: 'string', required: true },
+          task_planning: { type: 'string' },
+          members: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { member_name: { type: 'string', required: true }, member_id: { type: 'string', required: true }, member_role: { type: 'string' }, provider: { type: 'string', required: true }, model: { type: 'string', required: true }, reasoning_effort: { type: 'string' }, tool_policy: { type: 'string' }, status: { type: 'string', required: true } } } },
+          tasks: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { task_id: { type: 'string', required: true }, seed_id: { type: 'string', required: true }, subject: { type: 'string', required: true }, status: { type: 'string', required: true }, kind: { type: 'string' }, assignee: { type: 'string' }, dependencies: { type: 'array', items: { type: 'string' }, required: true } } } },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: 'Team "' + value.team_name + '" was staged from template ' + value.template_id + ' (v' + value.template_version + ') under ' + value.state_dir + '. It is a draft: phase=' + value.phase + '. No member has been spawned and no task has started. Summarize the plan for the user and wait for explicit approval in the plan view; do not approve it yourself.'
+          + (value.tasks === undefined ? '' : '\n' + value.tasks.map(task => task.task_id + ' [seed ' + task.seed_id + ']: ' + task.subject + '; assignee=' + (task.assignee ?? 'unassigned') + '; dependencies=' + task.dependencies.join(',')).join('\n')),
+      }],
+    },
+    async execute(args, exec) {
+      const captain = requireCaptain(exec)
+      if (args.approval !== undefined && args.approval !== 'required') {
+        throw new Error('agent_teams_create_from_template only supports approval=required (staged drafts awaiting user approval)')
+      }
+      const staged = await stageTeamFromTemplate({
+        captain,
+        templateId: args.template_id,
+        ...args.name === undefined ? {} : { name: args.name },
+        ...args.description === undefined ? {} : { description: args.description },
+        ...exec.signal === undefined ? {} : { signal: exec.signal },
+      })
+      const stateRoot = stateRootOf(workspaceOf(captain), config)
+      const snapshot = await readTeam(stateRoot, staged.teamId)
+      if (snapshot === undefined) throw new Error('team "' + staged.teamId + '" was staged but could not be read back')
+      return {
+        team_id: snapshot.id,
+        team_name: snapshot.name,
+        captain_session_id: snapshot.captainSessionId,
+        state_dir: join(stateRoot, snapshot.id),
+        template_id: staged.templateId,
+        template_version: staged.templateVersion,
+        phase: snapshot.phase ?? 'staged',
         task_planning: snapshot.profile?.taskPlanning ?? 'seed',
         members: snapshot.members.map((member) => {
           const route = effectiveMemberRoute(member)
@@ -2051,6 +2527,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     parameters: {
       task_id: { type: 'string', required: true, description: 'The task id to update.' },
       attempt_id: { type: 'string', description: 'Members must explicitly include the current attempt_id from their assignment/claim in EVERY update, including failed reviews with findings. If omitted, retry with the same current id; omission does not revoke the attempt.' },
+      fencing_token: { type: 'string', description: 'Required for a member writing against an attempt revived by an explicit resume. Copy fencing_token from the [AgentTeams resumed] prompt. Superseded turns without the current token are rejected.' },
       status: {
         type: 'string',
         enum: ['in_progress', 'completed', 'failed', 'cancelled'],
@@ -2157,6 +2634,12 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           }
           if (task.attemptId !== undefined && args.attempt_id !== task.attemptId) {
             throw new Error(`stale attempt for task ${task.id}: expected the current attempt_id; stop work and request fresh assignment`)
+          }
+          const fence = fresh.runtimeControl?.resume?.taskFencingTokens?.[task.id]
+          if (fence !== undefined && fence.attemptId === task.attemptId) {
+            const presented = args.fencing_token?.trim() ?? ''
+            if (presented === '') throw new Error(`missing fencing_token for task ${task.id}: this attempt was revived by an explicit resume; copy fencing_token from the current [AgentTeams resumed] prompt`)
+            if (presented !== fence.token) throw new Error(`stale fencing_token for task ${task.id}: a newer resume superseded this turn; stop writing and do not retry with an old token`)
           }
         }
         if (TERMINAL_TASK_STATUSES.includes(task.status)) {
@@ -2365,6 +2848,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     parameters: {
       source_task_id: { type: 'string', description: 'Sender task, NOT the recipient task. Members include it with source_attempt_id. Captains sending guidance normally omit both source fields.' },
       source_attempt_id: { type: 'string', description: 'Sender execution capability paired with source_task_id. Stale reports are rejected. Omit for ordinary captain guidance.' },
+      fencing_token: { type: 'string', description: 'Required when reporting against an attempt revived by an explicit resume; copy it from the [AgentTeams resumed] prompt. Reports from superseded turns are rejected.' },
       to: { type: 'string', required: true, description: 'Recipient: "captain" or a member name.' },
       content: { type: 'string', required: true, description: 'The message text.' },
       from: { type: 'string', description: 'Sender (defaults to the caller: the captain, or the calling member).' },
@@ -2407,6 +2891,14 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           : requireTask(fresh, sourceTaskId)
         if (sourceTaskId !== undefined && (source?.assignee !== identity.name || source.attemptId !== sourceAttemptId)) {
           throw new Error('stale or foreign source attempt; stop sending results from the revoked task')
+        }
+        if (identity.kind === 'member' && source !== undefined) {
+          const fence = fresh.runtimeControl?.resume?.taskFencingTokens?.[source.id]
+          if (fence !== undefined && fence.attemptId === source.attemptId) {
+            const presented = args.fencing_token?.trim() ?? ''
+            if (presented === '') throw new Error(`missing fencing_token when reporting for revived task ${source.id}; copy it from the current [AgentTeams resumed] prompt`)
+            if (presented !== fence.token) throw new Error(`stale fencing_token when reporting for task ${source.id}: a newer resume superseded this turn`)
+          }
         }
         const sourceFields = source?.attemptId === undefined ? {} : { sourceTaskId: source.id, sourceAttemptId: source.attemptId, sourceTaskStatus: source.status }
         const owned = to === CAPTAIN_KEY ? undefined : memberOpenTask(fresh, requireMember(fresh, to).name)
@@ -2797,6 +3289,149 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       return { deleted: true, team_name: team.name }
     },
   }))
+   // Per-agent controls. These tools are captain-only (MEMBER_TOOL_NAMES omits
+   // them); the Web UI reaches the same runtime methods through authenticated routes.
+   registerTeamTool(defineTool({
+     name: 'agent_teams_stop_member',
+     description: 'Stop one teammate without pausing the rest of the team. Cancels that member\'s pending, claimed and in-progress tasks (including review or integration work), discards unread inbox mail, interrupts its live turn, and notifies it that its old work must not continue. Other members keep running. Use retry_task or retry_member to restart cancelled work as a fresh attempt. Send request_id to make this control idempotent.',
+     parameters: {
+       member_name: { type: 'string', required: true, description: 'Active member name to stop.' },
+       reason: { type: 'string', description: 'Optional reason recorded on cancelled tasks.' },
+       request_id: { type: 'string', description: 'Optional idempotency key (letters, digits, . _ : -, up to 128 chars).' },
+     },
+     output: {
+       schema: { type: 'object', additionalProperties: false, properties: {
+         ok: { type: 'boolean', required: true },
+         team_id: { type: 'string', required: true },
+         member_name: { type: 'string', required: true },
+         request_id: { type: 'string' },
+         replayed: { type: 'boolean', required: true },
+         cancelled_count: { type: 'number', required: true },
+         cancelled_task_ids: { type: 'array', required: true, items: { type: 'string' } },
+         interrupted: { type: 'boolean', required: true },
+         notified: { type: 'boolean', required: true },
+         runtime_status: { type: 'string', required: true },
+       } },
+       render: (_args, value) => [{ type: 'text', text: `Stopped member ${value.member_name}; cancelled ${value.cancelled_count} task(s)${value.replayed ? ' (replayed request)' : ''}. Runtime is ${value.runtime_status}; other members were not paused.` }],
+     },
+     async execute(args, exec) {
+       const captain = requireCaptain(exec)
+       const workspace = workspaceOf(captain)
+       const team = await requireCaptainTeam(ctx, workspace, config, captain)
+       const result = await runtime.stopMember({
+         workspace, teamId: team.id, memberName: args.member_name, captain, ...args.reason === undefined ? {} : { reason: args.reason }, ...args.request_id === undefined ? {} : { requestId: args.request_id }, signal: exec.signal,
+       })
+       return { ok: true, team_id: result.teamId, member_name: result.memberName, ...result.requestId === undefined ? {} : { request_id: result.requestId }, replayed: result.replayed, cancelled_count: result.cancelledCount, cancelled_task_ids: result.cancelledTasks.map(item => item.taskId), interrupted: result.interrupted, notified: result.notified, runtime_status: result.runtime.status }
+     },
+   }))
+
+   registerTeamTool(defineTool({
+     name: 'agent_teams_retry_task',
+     description: 'Reset one failed or cancelled assigned task to pending and ask the scheduler to start a fresh attempt with its current assignee. Completed, running and already-pending tasks are refused; dependencies and quality gates must allow the retry. The previous attempt is revoked and prior result evidence is cleared so late updates are rejected. Send request_id to make this control idempotent.',
+     parameters: {
+       task_id: { type: 'string', required: true, description: 'Task id to retry.' },
+       reason: { type: 'string', description: 'Optional reason for the manual retry.' },
+       request_id: { type: 'string', description: 'Optional idempotency key.' },
+     },
+     output: {
+       schema: { type: 'object', additionalProperties: false, properties: {
+         ok: { type: 'boolean', required: true },
+         team_id: { type: 'string', required: true },
+         request_id: { type: 'string' },
+         replayed: { type: 'boolean', required: true },
+         task_id: { type: 'string', required: true },
+         status: { type: 'string', required: true },
+         assignee: { type: 'string', required: true },
+         attempt: { type: 'number', required: true },
+         attempt_id: { type: 'string' },
+         started: { type: 'boolean', required: true },
+       } },
+       render: (_args, value) => [{ type: 'text', text: `Task ${value.task_id} reset for ${value.assignee}: status ${value.status}, attempt ${value.attempt}${value.started ? ' (started)' : ' (waiting for scheduler)'}${value.replayed ? ' [replayed request]' : ''}.` }],
+     },
+     async execute(args, exec) {
+       const captain = requireCaptain(exec)
+       const workspace = workspaceOf(captain)
+       const team = await requireCaptainTeam(ctx, workspace, config, captain)
+       const result = await runtime.retryTask({
+         workspace, teamId: team.id, taskId: args.task_id, captain, ...args.reason === undefined ? {} : { reason: args.reason }, ...args.request_id === undefined ? {} : { requestId: args.request_id }, signal: exec.signal,
+       })
+       const task = result.task
+       return { ok: true, team_id: result.teamId, ...result.requestId === undefined ? {} : { request_id: result.requestId }, replayed: result.replayed, task_id: task.taskId, status: task.status, assignee: task.assignee, attempt: task.attempt, ...task.attemptId === undefined ? {} : { attempt_id: task.attemptId }, started: task.started }
+     },
+   }))
+
+   registerTeamTool(defineTool({
+     name: 'agent_teams_retry_member',
+     description: 'Retry every retryable failed or cancelled task assigned to one teammate, skipping completed, running, pending and gate-blocked tasks and reporting why. The scheduler starts fresh attempts for the reset tasks. Does not resume a paused/halted/staged team. Send request_id to make this control idempotent.',
+     parameters: {
+       member_name: { type: 'string', required: true, description: 'Active member whose assigned tasks should be retried.' },
+       reason: { type: 'string', description: 'Optional reason for the manual retry.' },
+       request_id: { type: 'string', description: 'Optional idempotency key.' },
+     },
+     output: {
+       schema: { type: 'object', additionalProperties: false, properties: {
+         ok: { type: 'boolean', required: true },
+         team_id: { type: 'string', required: true },
+         member_name: { type: 'string', required: true },
+         request_id: { type: 'string' },
+         replayed: { type: 'boolean', required: true },
+         started_count: { type: 'number', required: true },
+         retried: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: { task_id: { type: 'string', required: true }, status: { type: 'string', required: true }, assignee: { type: 'string', required: true }, attempt: { type: 'number', required: true }, attempt_id: { type: 'string' }, started: { type: 'boolean', required: true } } } },
+         skipped: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: { task_id: { type: 'string', required: true }, status: { type: 'string', required: true }, code: { type: 'string', required: true }, message: { type: 'string', required: true } } } },
+       } },
+       render: (_args, value) => [{ type: 'text', text: `Member ${value.member_name}: ${value.retried.length} task(s) reset, ${value.started_count} started, ${value.skipped.length} skipped${value.replayed ? ' [replayed request]' : ''}.` }],
+     },
+     async execute(args, exec) {
+       const captain = requireCaptain(exec)
+       const workspace = workspaceOf(captain)
+       const team = await requireCaptainTeam(ctx, workspace, config, captain)
+       const result = await runtime.retryMember({
+         workspace, teamId: team.id, memberName: args.member_name, captain, ...args.reason === undefined ? {} : { reason: args.reason }, ...args.request_id === undefined ? {} : { requestId: args.request_id }, signal: exec.signal,
+       })
+       return { ok: true, team_id: result.teamId, member_name: result.memberName, ...result.requestId === undefined ? {} : { request_id: result.requestId }, replayed: result.replayed, started_count: result.startedCount, retried: result.retried.map(item => ({ task_id: item.taskId, status: item.status, assignee: item.assignee, attempt: item.attempt, ...item.attemptId === undefined ? {} : { attempt_id: item.attemptId }, started: item.started })), skipped: result.skipped.map(item => ({ task_id: item.taskId, status: item.status, code: item.code, message: item.message })) }
+     },
+   }))
+
+   registerTeamTool(defineTool({
+     name: 'agent_teams_agent_controls',
+     description: 'Read the per-agent control snapshot for your team: each member\'s live status and whether stop/retry is allowed and why not, each task\'s attempt and retry eligibility, and recent direct messages with their delivery state (queued, sending, delivered, read, discarded or invalidated). Read-only. Use it before stop_member/retry_task/retry_member to inspect blockers.',
+     parameters: {
+       message_limit: { type: 'number', description: 'How many recent messages to include (1-500, default 100).' },
+     },
+     output: {
+       schema: { type: 'object', additionalProperties: false, properties: {
+         ok: { type: 'boolean', required: true },
+         team_id: { type: 'string', required: true },
+         team_name: { type: 'string', required: true },
+         phase: { type: 'string', required: true },
+         runtime_status: { type: 'string', required: true },
+         revision: { type: 'number', required: true },
+         epoch: { type: 'number', required: true },
+         halted: { type: 'boolean', required: true },
+         paused: { type: 'boolean', required: true },
+         members: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: { member_name: { type: 'string', required: true }, status: { type: 'string', required: true }, live_status: { type: 'string', required: true }, current_task_id: { type: 'string' }, can_stop: { type: 'boolean', required: true }, stop_blocked_by: { type: 'array', required: true, items: { type: 'string' } }, can_retry: { type: 'boolean', required: true }, retry_blocked_by: { type: 'array', required: true, items: { type: 'string' } } } } },
+         tasks: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: { task_id: { type: 'string', required: true }, subject: { type: 'string', required: true }, status: { type: 'string', required: true }, assignee: { type: 'string' }, attempt: { type: 'number', required: true }, can_retry: { type: 'boolean', required: true }, retry_blocked_by: { type: 'array', required: true, items: { type: 'string' } } } } },
+         total_messages: { type: 'number', required: true },
+         truncated_messages: { type: 'boolean', required: true },
+         messages: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: { message_id: { type: 'string', required: true }, from: { type: 'string', required: true }, to: { type: 'string', required: true }, delivery_state: { type: 'string', required: true }, request_id: { type: 'string' }, task_id: { type: 'string' } } } },
+       } },
+       render: (_args, value) => [{ type: 'text', text: `Team ${value.team_id} is ${value.runtime_status} (${value.phase}); ${value.members.length} member(s), ${value.tasks.length} task(s), ${value.total_messages} message(s)${value.truncated_messages ? ' (showing recent only)' : ''}.` }],
+     },
+     async execute(args, exec) {
+       const captain = requireCaptain(exec)
+       const workspace = workspaceOf(captain)
+       const team = await requireCaptainTeam(ctx, workspace, config, captain)
+       const snapshot = await runtime.agentControls({ workspace, teamId: team.id, ...args.message_limit === undefined ? {} : { messageLimit: args.message_limit } })
+       return {
+         ok: true as const, team_id: snapshot.teamId, team_name: snapshot.teamName, phase: snapshot.phase, runtime_status: snapshot.runtime.status, revision: snapshot.runtime.revision, epoch: snapshot.runtime.epoch, halted: snapshot.runtime.halted, paused: snapshot.runtime.status === 'paused',
+         members: snapshot.members.map(member => ({ member_name: member.memberName, status: member.status, live_status: member.liveStatus, ...member.currentTaskId === undefined ? {} : { current_task_id: member.currentTaskId }, can_stop: member.stop.eligible, stop_blocked_by: member.stop.disabledReasons.map(reason => reason.code), can_retry: member.retry.eligible, retry_blocked_by: member.retry.disabledReasons.map(reason => reason.code) })),
+         tasks: snapshot.tasks.map(task => ({ task_id: task.taskId, subject: task.subject, status: task.status, ...task.assignee === undefined ? {} : { assignee: task.assignee }, attempt: task.attempt, can_retry: task.eligible, retry_blocked_by: task.disabledReasons.map(reason => reason.code) })),
+         total_messages: snapshot.totalMessages, truncated_messages: snapshot.truncatedMessages,
+         messages: snapshot.messages.map(message => ({ message_id: message.id, from: message.from, to: message.to, delivery_state: message.deliveryState, ...message.requestId === undefined ? {} : { request_id: message.requestId }, ...message.taskId === undefined ? {} : { task_id: message.taskId } })),
+       }
+     },
+   }))
+
   // Live-member hydration validates saved filters against registered tools.
   const memberSelections = installMemberSelectionRuntime(ctx, config.stateDir, (workspace, teamId) => (
     scheduler.kickTeam(workspace, teamId)
@@ -2845,7 +3480,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     })
   )
 
-  const sendDirectMessage: AgentTeamsRuntime['sendDirectMessage'] = ({ workspace, teamId, captain, to, content, signal }) => (
+  const sendDirectMessage: AgentTeamsRuntime['sendDirectMessage'] = ({ workspace, teamId, captain, to, content, requestId, signal }) => (
     sendDirectTeamMessage({
       ctx,
       dispatchMember,
@@ -2855,7 +3490,68 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
       to,
       content,
+      ...requestId === undefined ? {} : { requestId },
       signal,
+    })
+  )
+
+  const stopMember: AgentTeamsRuntime['stopMember'] = async ({ workspace: inputWorkspace, teamId, memberName, reason, requestId, captain, signal }) => {
+    const workspace = canonicalTeamWorkspace(inputWorkspace)
+    const result = await stopTeamMember({
+      ctx,
+      stateRoot: stateRootOf(workspace, config),
+      teamId,
+      memberName,
+      ...reason === undefined ? {} : { reason },
+      ...requestId === undefined ? {} : { requestId },
+      ...captain === undefined ? {} : { captain },
+      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+      signal,
+    })
+    // Only the explicitly stopped member is settled; a governor-triggered stop reaches this same guarded control.
+    try { await operations.onMemberSettled(workspace, teamId, memberName, 'cancelled') }
+    catch (error: unknown) { ctx.logger.warn('agent-teams: could not persist budget settlement for ' + memberName + ': ' + String(error)) }
+    return result
+  }
+
+  const retryTask: AgentTeamsRuntime['retryTask'] = ({ workspace, teamId, taskId, reason, requestId, captain, signal }) => (
+    retryTeamTask({
+      ctx,
+      scheduler,
+      stateRoot: stateRootOf(workspace, config),
+      workspace,
+      teamId,
+      taskId,
+      ...reason === undefined ? {} : { reason },
+      ...requestId === undefined ? {} : { requestId },
+      ...captain === undefined ? {} : { captain },
+      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+      signal,
+    })
+  )
+
+  const retryMember: AgentTeamsRuntime['retryMember'] = ({ workspace, teamId, memberName, reason, requestId, captain, signal }) => (
+    retryTeamMember({
+      ctx,
+      scheduler,
+      stateRoot: stateRootOf(workspace, config),
+      workspace,
+      teamId,
+      memberName,
+      ...reason === undefined ? {} : { reason },
+      ...requestId === undefined ? {} : { requestId },
+      ...captain === undefined ? {} : { captain },
+      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+      signal,
+    })
+  )
+
+  const agentControls: AgentTeamsRuntime['agentControls'] = ({ workspace, teamId, messageLimit }) => (
+    buildAgentControlSnapshot({
+      ctx,
+      stateRoot: stateRootOf(workspace, config),
+      teamId,
+      ...messageLimit === undefined ? {} : { messageLimit },
     })
   )
 
@@ -3070,6 +3766,113 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     return { ok: true as const, teamId, teamName: prepared.teamName }
   }
 
+  const stageTeamFromTemplate = async (input: StageTeamFromTemplateInput): Promise<TemplateStageResult> => {
+    const store = {
+      ...config.templateStorePath === undefined ? {} : { path: config.templateStorePath },
+      maxMembers: config.maxMembers,
+    }
+    const template = await getTemplate(input.templateId, store)
+    if (template === undefined) throw new TeamTemplateError('not_found', `template "${input.templateId}" not found`)
+    const captain = input.captain
+    const workspace = workspaceOf(captain)
+    const stateRoot = stateRootOf(workspace, config)
+    const requestedName = input.name !== undefined && input.name.trim() !== '' ? input.name.trim() : template.name
+    const teamId = sanitizeKey(requestedName)
+    if (teamId === '') throw new TeamTemplateError('invalid', 'team name must contain at least one letter or digit')
+    const description = input.description !== undefined && input.description.trim() !== ''
+      ? input.description.trim()
+      : template.definition.goal
+    const created = await withTeamLock(captainLockKey(stateRoot, captain.id), async () => {
+      const current = await findTeamByParticipant(stateRoot, captain.id, await leadIdentityOfAsync(ctx, captain.session))
+      if (current !== undefined) {
+        const leads = await sessionLeadsTeamAsync(ctx, current, captain.id)
+        const relationship = leads ? 'lead' : 'belong to'
+        const guidance = leads
+          ? 'Use agent_teams_status and continue the existing team. End it only when the user explicitly wants a separate new team.'
+          : 'Continue your assigned member work and report to your captain; do not create a separate team.'
+        throw new TeamTemplateError('conflict', `you already ${relationship} team "${current.name}" (id ${current.id}). ${guidance}`)
+      }
+      return withTeamLock(teamLockKey(stateRoot, teamId), async () => {
+        const existing = await readTeam(stateRoot, teamId)
+        if (existing !== undefined) {
+          throw new TeamTemplateError('conflict', `team id "${teamId}" is taken by another captain — pick a different team name`)
+        }
+        return initializeProfileTeam({
+          ctx,
+          config,
+          memberSelections,
+          captain,
+          signal: input.signal,
+          stateRoot,
+          teamName: requestedName,
+          teamId,
+          profileName: `template:${template.id}`,
+          inlinePlan: templateToProfileConfig(template.definition),
+          description,
+          // Templates always land as staged drafts: the user reviews and approves them explicitly.
+          staged: true,
+          keepProfile: true,
+        })
+      })
+    })
+    try {
+      appendTeamEvent(ctx, captain.session, 'agent-teams/team-created', {
+        teamId: created.state.id,
+        captainSessionId: captain.id,
+        name: created.state.name,
+        description,
+        profile: created.state.profile?.name,
+      })
+      for (const member of created.state.members) {
+        appendTeamEvent(ctx, captain.session, 'agent-teams/member-added', {
+          teamId: created.state.id,
+          memberId: member.id,
+          name: member.name,
+          ...member.role === undefined ? {} : { role: member.role },
+        })
+      }
+      for (const task of created.state.tasks) {
+        appendTeamEvent(ctx, captain.session, 'agent-teams/task-created', {
+          teamId: created.state.id,
+          taskId: task.id,
+          subject: task.subject,
+          dependencies: task.dependencies,
+          ...task.assignee === undefined ? {} : { assignee: task.assignee },
+        })
+      }
+    } catch (error: unknown) {
+      ctx.logger.warn(`agent-teams: post-template events failed for "${created.state.id}": ${String(error)}`)
+    }
+    return {
+      teamId: created.state.id,
+      teamName: created.state.name,
+      templateId: template.id,
+      templateVersion: template.version,
+      phase: 'staged',
+      members: created.state.members.length,
+      tasks: created.state.tasks.length,
+    }
+  }
+
+  const snapshotTeamTemplate = async (input: { captain: Agent; teamId: string; name?: string; goal?: string }): Promise<TeamTemplateView> => {
+    let team: TeamState
+    try {
+      team = await findCaptainTeamForTemplate(input.captain, input.teamId)
+    } catch (error: unknown) {
+      throw new TeamTemplateError('not_found', error instanceof Error ? error.message : String(error))
+    }
+    let snapshot: ReturnType<typeof snapshotTeamDefinition>
+    try {
+      snapshot = snapshotTeamDefinition(team, {
+        ...input.name === undefined ? {} : { name: input.name },
+        ...input.goal === undefined ? {} : { goal: input.goal },
+      })
+    } catch (error: unknown) {
+      throw new TeamTemplateError('invalid', error instanceof Error ? error.message : String(error))
+    }
+    return createTemplate(snapshot, { ...templateStoreOptions(), source: 'snapshot' })
+  }
+
   const runtime: AgentTeamsRuntime = {
     isPendingMember: memberSelections.isPendingMember,
     updateStagedPlan,
@@ -3081,12 +3884,46 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     resumeTeam,
     switchModels,
     sendDirectMessage,
+    stopMember,
+    retryTask,
+    retryMember,
+    agentControls,
     compactMember,
     reassignTask: reassignTaskFromUi,
     archiveTeam: archiveTeamFromUi,
+    stageTeamFromTemplate,
+    snapshotTeamTemplate,
+    securitySnapshot: security.snapshot,
+    operationsSnapshot: input => operations.operationsSnapshot(input),
+    checkpointWorktree: input => operations.checkpointWorktree(input),
+    prepareWorktreeIntegration: input => operations.prepareWorktreeIntegration(input),
+    integrateWorktree: input => operations.integrateWorktree(input),
+    cleanupWorktree: input => operations.cleanupWorktree(input),
+    recoverWorktrees: input => operations.recoverWorktrees(input),
   }
+  budgetRuntime = runtime
+  // Timers are unref'd and started only after the complete runtime exists. Dispose stops polling; durable governor state stays in its sidecar.
+  ctx.effect(() => {
+    operations.start()
+    return () => operations.dispose()
+  }, 'agent-teams: operations lifetime')
 
   return runtime
+}
+
+function templateSummary(template: TeamTemplateView) {
+  return {
+    template_id: template.id,
+    name: template.name,
+    builtin: template.builtin,
+    read_only: template.readOnly,
+    version: template.version,
+    goal: template.definition.goal,
+    ...template.definition.description === undefined ? {} : { description: template.definition.description },
+    member_count: template.definition.members.length,
+    task_count: template.definition.tasks.length,
+    ...template.updatedAt === undefined ? {} : { updated_at: template.updatedAt },
+  }
 }
 
 async function initializeProfileTeam(input: {
@@ -3094,7 +3931,7 @@ async function initializeProfileTeam(input: {
   config: ToolsConfig
   memberSelections: ReturnType<typeof installMemberSelectionRuntime>
   captain: Agent
-  exec: ToolRunContext
+  signal?: AbortSignal
   stateRoot: string
   teamName: string
   teamId: string
@@ -3102,6 +3939,8 @@ async function initializeProfileTeam(input: {
   inlinePlan?: import('./profiles.ts').TeamProfileConfig
   description?: string
   staged: boolean
+  /** Keep the resolved profile snapshot on the draft (template staging needs it for an exact re-save). */
+  keepProfile?: boolean
 }): Promise<{ committed: true; state: TeamState }> {
   // Tool gateways can materialize omitted optional strings as blanks (#234).
   // Normalize only the tool-supplied roster; owner profile validation remains
@@ -3128,9 +3967,9 @@ async function initializeProfileTeam(input: {
       defaultProvider: input.config.memberLlmProvider,
       reasoningEffort: template.reasoningEffort,
       fallback: template.fallback ?? profile.fallback ?? input.config.fallback,
-    }, input.exec.signal))
+    }, input.signal))
   }
-  await validateMemberLlmSelections(input.ctx, selections, input.exec.signal)
+  await validateMemberLlmSelections(input.ctx, selections, input.signal)
   const now = Date.now()
   const seedToActual = new Map(profile.tasks.map((template, index) => [template.id, `t${index + 1}`] as const))
   const draft: TeamState = {
@@ -3179,6 +4018,19 @@ async function initializeProfileTeam(input: {
       status: 'pending' as const,
       assignee: template.assignee,
       dependencies: template.dependencies.map((dependency) => seedToActual.get(dependency) ?? dependency),
+      ...template.kind === undefined ? {} : { kind: template.kind },
+      ...template.round === undefined ? {} : { round: template.round },
+      ...template.objective === undefined ? {} : { objective: template.objective },
+      ...template.inScope === undefined ? {} : { inScope: [...template.inScope] },
+      ...template.outOfScope === undefined ? {} : { outOfScope: [...template.outOfScope] },
+      ...template.acceptance === undefined ? {} : { acceptance: [...template.acceptance] },
+      ...template.verify === undefined ? {} : { verify: [...template.verify] },
+      ...template.deliverables === undefined ? {} : { deliverables: [...template.deliverables] },
+      ...template.nonGoals === undefined ? {} : { nonGoals: [...template.nonGoals] },
+      ...template.reviewedTaskId === undefined ? {} : { reviewedTaskId: seedToActual.get(template.reviewedTaskId) ?? template.reviewedTaskId },
+      ...template.sourceTaskId === undefined ? {} : { sourceTaskId: seedToActual.get(template.sourceTaskId) ?? template.sourceTaskId },
+      ...template.sourceFindingIds === undefined ? {} : { sourceFindingIds: [...template.sourceFindingIds] },
+      ...template.coverageOf === undefined ? {} : { coverageOf: [...template.coverageOf] },
       attempt: 0,
       createdAt: now,
       updatedAt: now,
@@ -3187,7 +4039,7 @@ async function initializeProfileTeam(input: {
   }
   // Roster creation is durable planning only. The scheduler starts each
   // member with its first actual task once its dependencies are satisfied.
-  if (input.inlinePlan !== undefined) delete draft.profile
+  if (input.inlinePlan !== undefined && input.keepProfile !== true) delete draft.profile
   await createTeamDir(input.stateRoot, draft)
   return { committed: true, state: draft }
 }

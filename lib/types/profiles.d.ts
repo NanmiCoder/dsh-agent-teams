@@ -8,6 +8,7 @@
  *
  * @module dsh-agent-teams/profiles
  */
+import { type TaskKind } from './types.ts';
 /** Hard cap on named profiles so the usage prompt cannot grow without bound. */
 export declare const MAX_TEAM_PROFILES = 16;
 /** Hard cap on seed tasks per profile. The software-delivery example has 13. */
@@ -40,6 +41,22 @@ export interface TeamProfileTaskConfig {
     description?: string;
     assignee?: string;
     dependencies?: string[];
+    /** Structured quality-gate contract fields (same shape as agent_teams_create_task). */
+    kind?: TaskKind;
+    round?: number;
+    objective?: string;
+    inScope?: string[];
+    outOfScope?: string[];
+    acceptance?: string[];
+    verify?: string[];
+    deliverables?: string[];
+    nonGoals?: string[];
+    /** Local seed-task id this review examines (implementation / repair). */
+    reviewedTaskId?: string;
+    /** Local seed-task id that produced the findings a repair addresses. */
+    sourceTaskId?: string;
+    sourceFindingIds?: string[];
+    coverageOf?: string[];
 }
 /** One named team-profile template from plugin config. */
 export interface TeamProfileConfig {
@@ -76,6 +93,19 @@ export interface NormalizedProfileTask {
     assignee?: string;
     dependencies: string[];
     sourceIndex: number;
+    kind?: TaskKind;
+    round?: number;
+    objective?: string;
+    inScope?: string[];
+    outOfScope?: string[];
+    acceptance?: string[];
+    verify?: string[];
+    deliverables?: string[];
+    nonGoals?: string[];
+    reviewedTaskId?: string;
+    sourceTaskId?: string;
+    sourceFindingIds?: string[];
+    coverageOf?: string[];
 }
 /** A fully validated, topologically ordered team profile. */
 export interface NormalizedTeamProfile {
@@ -121,6 +151,12 @@ export declare function formatProfilesForPrompt(profiles: Record<string, TeamPro
  * `--profile` with no name throw.
  */
 export declare function parseProfileInvocation(rawInput: string): AgentTeamsInvocation;
+/**
+ * Normalize one named profile given its config directly (no config-map size
+ * cap). Used by the persistent template library, which stores arbitrary
+ * profiles outside the plugin config.
+ */
+export declare function normalizeTeamProfileConfig(name: string, config: TeamProfileConfig, maxMembers: number): NormalizedTeamProfile;
 /**
  * Normalize and pre-validate one named profile. Failures throw before any
  * caller should create a directory or spawn members.

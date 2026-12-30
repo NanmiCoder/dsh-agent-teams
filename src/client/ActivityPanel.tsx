@@ -59,6 +59,8 @@ import {
   type ActivityTeam,
 } from './activity-monitor.ts'
 import { RuntimeControls } from './RuntimeControls.tsx'
+import { TeamOperations, useRuntimeOperations } from './RuntimeOperations.tsx'
+import { SaveTeamTemplateButton } from './SaveTeamTemplateButton.tsx'
 import { MemberInspector } from './MemberInspector.tsx'
 import { MemberObservabilityLine } from './MemberObservability.tsx'
 import { CommunicationFeed } from './CommunicationFeed.tsx'
@@ -691,6 +693,9 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
       target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
   }, [inspectedMemberName])
+  // Budget, worktree, and audit snapshots are read-only and only polled for
+  // live, editable teams. Historic and read-only surfaces never call them.
+  const runtimeOperations = useRuntimeOperations(team, !historic && !readOnly)
   const selectedAssignee = team.tasks.find(task => task.id === selectedTaskId)?.assignee
   const [membersMode, setMembersMode] = useState<'all' | 'running' | 'none'>(workspace ? 'all' : 'running')
   const membersOpen = membersMode === 'all'
@@ -1031,6 +1036,9 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                 </div>
               </div>
               <div className={css.heroControls}>
+                {!historic && !readOnly && (
+                  <SaveTeamTemplateButton team={team} t={t} variant="hero" />
+                )}
                 {team.phase === 'running' && !historic && !readOnly && (
                   <RuntimeControls team={team} remote={remote} onRefresh={onRefresh} embedded t={t} />
                 )}
@@ -1135,6 +1143,9 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                 <span data-stat="tasks">{t('team.stats.completed', { completed: completedCount, total: team.tasks.length })}</span>
                 <span data-stat="messages">{t('team.stats.messages', { count: team.messageCount })}</span>
               </span>
+              {!historic && !readOnly && (
+                <SaveTeamTemplateButton team={team} t={t} variant="header" />
+              )}
               {canStop && (
                 <button
                   type="button"
@@ -1153,6 +1164,8 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
             )}
           </>
         )}
+
+        <TeamOperations team={team} controller={runtimeOperations} onRefresh={onRefresh} t={t} />
 
         {team.phase === 'staged' && !historic && !readOnly && modelDirectory !== undefined && onContinuePlanning !== undefined && onDiscarded !== undefined && (
           <StagingPlanEditor
@@ -1204,6 +1217,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
             onNavigate={onNavigate}
             onOpenSidePane={onOpenSidePane}
             onRefresh={onRefresh}
+            operations={runtimeOperations}
             t={t}
           />
         )}

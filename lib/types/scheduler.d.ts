@@ -25,6 +25,13 @@ export interface SchedulerConfig {
     readonly dispatch?: (captain: Agent, teamId: string, memberName: string, text: string, signal: AbortSignal, mode: 'queue' | 'steer', attemptId?: string) => Promise<boolean>;
     /** Running-task cap; 0 keeps legacy unlimited behavior. */
     readonly maxConcurrentTasks?: number;
+    /** Observe genuine host running/idle transitions of a team member (used for budget heartbeats/progress/settlement, never synthesized). */
+    readonly onMemberStatus?: (input: {
+        workspace: string;
+        teamId: string;
+        memberId: string;
+        status: 'running' | 'idle';
+    }) => Promise<void> | void;
 }
 export interface TeamScheduler {
     /** Try to give every genuinely idle/ready member one unit of ready work. */

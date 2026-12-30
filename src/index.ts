@@ -51,6 +51,13 @@ import { workspaceStateRoots } from './workspace-roots.ts'
 import { resolveMaxConcurrentTasks, resolveTaskRetryPolicy } from './reliability.ts'
 
 import { authenticatedWebRoutes, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
+import { registerTemplateRoutes } from './template-routes.ts'
+import { createAgentControlRoutes } from './agent-control-routes.ts'
+import { parseTeamSecurityConfig, type TeamSecurityConfig } from './team-security.ts'
+import { createSecurityRoute, SECURITY_ROUTE_PATH } from './security-routes.ts'
+import { createOperationsRoute, OPERATIONS_ROUTE_PATH } from './runtime-operations-routes.ts'
+import type { RuntimeOperationsConfig, RuntimeWorktreesConfig } from './runtime-operations.ts'
+import type { ResourceGovernorConfig } from './resource-governor.ts'
 
 /** Web-server service key candidates, newest first. */
 const WEB_SERVER_KEYS = ['webServer', 'httpServer'] as const
@@ -67,6 +74,12 @@ export interface Config {
    * `<workspace>/<stateDir>/<teamId>/` (default `.agent-teams`).
    */
   stateDir?: string
+  /**
+   * Override path of the persistent reusable team-template store (default
+   * `<DSH_HOME>/agent-teams/templates.json`). The store is shared across
+   * workspaces; writes are serialized with a lock file and atomic rename.
+   */
+  templateStorePath?: string
   /** `ctx.subagents` provider used to spawn members; must support continuable children and personas (default `spawn`). */
   memberProvider?: string
   /**
@@ -130,6 +143,21 @@ export interface Config {
    * Disable to keep the natural-language trigger as the only entry point.
    */
   slashCommand?: boolean
+  /**
+   * Member action security. `standard` (default) preserves the legacy
+   * model-facing tool-policy filters. `hardened` additionally mediates every
+   * risky member tool call through a real host approval (fail closed when
+   * unavailable), denies composite code tools, and asks the host to confine
+   * spawned member sessions to `memberSandbox`. Native tool policies remain
+   * filters, never an OS sandbox.
+   */
+  security?: TeamSecurityConfig
+  /** Optional resource budgets. Omitted means unlimited; warnings and estimates are still reported. Validated by the runtime governor, not by a shell. */
+  budgets?: ResourceGovernorConfig
+  /** Optional plugin-owned Git worktrees. Members are bound to returned cwd; this is working-directory isolation, not an OS sandbox. */
+  worktrees?: RuntimeWorktreesConfig
+  /** Optional durable operations-governance sidecar settings. */
+  operations?: RuntimeOperationsConfig
 }
 
 // `z.object()` has an implicit `{}` default in Schemastery.  Fallback routes
@@ -150,8 +178,13 @@ const toolPolicyConfig = z.union([
   z.object({ allow: z.array(z.string()).min(1).required(), deny: z.array(z.string()).min(1).required() }),
 ])
 
+const securityModeConfig = z.union([z.const('standard'), z.const('hardened'), z.const(undefined)])
+const securitySandboxConfig = z.union([z.const('read-only'), z.const('workspace-write'), z.const('danger-full-access'), z.const(undefined)])
+
 export const Config: z<Config> = z.object({
   stateDir: z.string().default('.agent-teams'),
+  security: z.object({ mode: securityModeConfig, memberSandbox: securitySandboxConfig }),
+  templateStorePath: z.string(),
   memberProvider: z.string().default('spawn'),
   memberModel: z.string(),
   memberLlmProvider: z.string(),
@@ -198,6 +231,9 @@ export const Config: z<Config> = z.object({
   maxConcurrentTasks: z.natural().default(8),
   promptSectionOrder: z.natural().default(117),
   slashCommand: z.boolean().default(true),
+  budgets: z.any(),
+  worktrees: z.any(),
+  operations: z.any(),
 })
 
 /** The model-facing usage policy: when and how to drive AgentTeams. */
@@ -213,6 +249,9 @@ export function usageSectionText(toolNames: string, profilesText = ''): string {
 8. When full quality mode is requested: requirements → implementation → verification → review → integration. Plan the entire DAG while staged, including implementation before requirements finishes and integration depending on review round 1. Failed review automatically adds repair + next review and rewires pending downstream gates. Do not recreate this loop, omit integration or depend on a failed task. Review acceptance judges the latest implementation. Do not put smoke-test scripts into task instructions.
 9. Halted means the user stopped work (including the captain turn). Resume only on a later explicit user request with a reason, via agent_teams_resume or create_task({resume:true,resumeReason}); creating tasks alone never resumes. Escalated means the review loop hit its limit, not a halt. Deployment requires explicit user confirmation.
 10. Wait for all required tasks to be terminal and members idle/ready, present results, then delete/archive unless the user wants to continue. Never discard unfinished work without authorization.
+11. Per-agent controls: when the user asks to message, stop, or retry one teammate, use agent_teams_agent_controls first to inspect eligible actions and blockers. agent_teams_send_message directs guidance to one member without pausing the rest; send a stable requestId when repeating the same intent so the control is idempotent. agent_teams_stop_member cancels only that member's unfinished tasks, revokes their attempts, interrupts its live turn and leaves other members running; it does not pause the team. Use agent_teams_retry_task for one failed/cancelled task or agent_teams_retry_member for all retryable work of one member; completed/running/pending tasks need other actions. Supply request_id for UI retries of the same intent. Never retry in a paused, halted or staged team without the explicit resume/approval path.
+12. Reusable team templates: inspect saved blueprints with agent_teams_list_templates and agent_teams_get_template. Save one from scratch with agent_teams_save_template (name + goal + members + tasks) or snapshot the team you currently lead with team_id; pass template_id to update an existing custom template, or use agent_teams_delete_template for custom templates. Built-in templates are read-only reference blueprints — duplicate them through the Web API before customizing. agent_teams_create_from_template always produces a STAGED draft with approval=\"required\": never approve it, spawn members or start work yourself; present the draft and end your turn for the user's review. Snapshots keep the goal, roster instructions/routes/tool policy, and bounded task quality contracts only — never team/member IDs, runtime status, messages, artifacts or secrets.
+13. Member security: native tool-policy presets filter which tools members may call; they are not an OS sandbox. Owner-configured security.mode="hardened" mediates risky member tool calls (shell, filesystem write/edit/apply_patch, network and unknown tools) through the host approval service and fails closed when approval or audit is unavailable; composite run_code is denied. Built-in shell/file tools still act on the host under the host's filesystem sandbox; this does not isolate network or processes. Never claim member actions were approved unless the host actually allowed them. Audit metadata is bounded and redacted; never put credentials in messages or tool arguments expecting audit redaction.
 Tools: ${toolNames}${profilesText === '' ? '' : `\n\n${profilesText}`}`
 }
 
@@ -224,8 +263,14 @@ export function apply(ctx: Context, config: Config): void {
     retryMaxDelayMs: config.retryMaxDelayMs,
   })
   const maxConcurrentTasks = resolveMaxConcurrentTasks(config.maxConcurrentTasks)
+  const securityConfig = parseTeamSecurityConfig(config.security)
   const resolved: ToolsConfig = {
     stateDir: config.stateDir ?? '.agent-teams',
+    security: securityConfig,
+    budgets: config.budgets,
+    worktrees: config.worktrees,
+    operations: config.operations,
+    templateStorePath: config.templateStorePath,
     memberProvider: config.memberProvider ?? 'spawn',
     memberModel: config.memberModel,
     memberLlmProvider: config.memberLlmProvider,
@@ -515,10 +560,14 @@ export function apply(ctx: Context, config: Config): void {
 
     const writeControlError = (res: import('node:http').ServerResponse, error: unknown, fallbackMessage: string): void => {
       if (error instanceof RuntimeControlError) {
-        writeJsonError(res, error.status, error.message, error.revision === undefined ? undefined : { revision: error.revision })
+        const extra: Record<string, unknown> = {}
+        if (error.revision !== undefined) extra['revision'] = error.revision
+        if (error.code !== undefined) extra['code'] = error.code
+        if (error.details !== undefined) extra['details'] = error.details
+        writeJsonError(res, error.status, error.message, extra)
         return
       }
-      writeJsonError(res, 500, error instanceof Error ? error.message : fallbackMessage)
+      writeJsonError(res, 500, fallbackMessage, { code: 'internal_error' })
     }
 
     const resolveTeamTarget = async (
@@ -717,34 +766,13 @@ export function apply(ctx: Context, config: Config): void {
       },
     }), 'agent-teams: member-model route')
 
-    ctx.effect(() => webServer.register({
-      kind: 'exact',
-      path: '/plugins/dsh-agent-teams/message',
-      handler: async (req, res) => {
-        const parsed = await readPostControlTarget(req, res)
-        if (parsed === undefined) return
-        const to = typeof parsed.payload['to'] === 'string' ? parsed.payload['to'].trim() : ''
-        const content = typeof parsed.payload['content'] === 'string' ? parsed.payload['content'].trim() : ''
-        if (to === '' || content === '') {
-          writeJsonError(res, 400, 'to and content are required')
-          return
-        }
-        try {
-          const result = await agentTeamsRuntime.sendDirectMessage({
-            workspace: parsed.target.workspace,
-            teamId: parsed.teamId,
-            captain: parsed.target.captain,
-            to,
-            content,
-          })
-          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-          res.end(JSON.stringify(result))
-        } catch (error: unknown) {
-          ctx.logger.warn(`agent-teams: direct message failed for ${parsed.teamId}: ${String(error)}`)
-          writeControlError(res, error, 'failed to send direct message')
-        }
-      },
-    }), 'agent-teams: message route')
+    for (const route of createAgentControlRoutes({
+      runtime: agentTeamsRuntime,
+      resolveTeamTarget,
+      warn: (message) => ctx.logger.warn(message),
+    })) {
+      ctx.effect(() => webServer.register({ kind: 'exact', path: route.path, handler: route.handler }), route.label)
+    }
 
     ctx.effect(() => webServer.register({
       kind: 'exact',
@@ -870,6 +898,27 @@ export function apply(ctx: Context, config: Config): void {
       }
       },
     }), 'agent-teams: artwork route')
+
+    // Team template library API (authenticated): list/create/update/duplicate/
+    // delete/instantiate plus snapshot of the team a live captain leads.
+    ctx.effect(() => registerTemplateRoutes(webServer, agentTeamsRuntime, {
+      getCaptain: sessionId => ctx.agents.get(sessionId as import('@deepseek-ai/dsh-session').SessionId),
+      store: {
+        ...resolved.templateStorePath === undefined ? {} : { path: resolved.templateStorePath },
+        maxMembers: resolved.maxMembers,
+      },
+    }, ctx.logger), 'agent-teams: template routes')
+    // Read-only member security / sandbox capability / redacted audit snapshot.
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: SECURITY_ROUTE_PATH,
+      handler: createSecurityRoute({ runtime: agentTeamsRuntime, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: security route')
+    // Authenticated operations API: budget/worktree read models and explicit
+    // checkpoint, integration, cleanup and recovery actions. No implicit force.
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: OPERATIONS_ROUTE_PATH,
+      handler: createOperationsRoute({ runtime: agentTeamsRuntime, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: operations route')
   }
 
   registerWebSurface()

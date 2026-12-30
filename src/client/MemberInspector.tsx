@@ -1,15 +1,15 @@
 /**
  * Member inspector drawer: active vs initial model, native DSH telemetry
  * (tokens, context pressure, timing, live retries), manual compaction,
- * task reassignment, directional messages, and direct human steering.
+ * task reassignment, directional messages, and idempotent selected-agent
+ * messaging, stop and retry controls with honest delivery state.
  * @module dsh-agent-teams/client/member-inspector
  */
 
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   ACTIVITY_COMPACT_URL,
-  ACTIVITY_MESSAGE_URL,
   ACTIVITY_REASSIGN_URL,
   requestActivityRefresh,
   type ActivityMember,
@@ -25,6 +25,9 @@ import {
 } from './team-running.ts'
 import { memberArtUrl } from './artwork.ts'
 import { MemberControls } from './MemberControls.tsx'
+import { AgentControls, useAgentControls } from './AgentControls.tsx'
+import { MemberOperations, type RuntimeOperationsController } from './RuntimeOperations.tsx'
+import { agentDeliveryLocaleKey } from './agent-controls.ts'
 import {
   memberLatestError,
   memberLiveStatus,
@@ -57,6 +60,7 @@ export function MemberInspector({
   onNavigate,
   onOpenSidePane,
   onRefresh,
+  operations,
   t,
 }: {
   readonly team: ActivityTeam
@@ -67,16 +71,19 @@ export function MemberInspector({
   readonly onNavigate: (parentId: SessionId, childId: SessionId) => void
   readonly onOpenSidePane?: (parentId: SessionId, childId: SessionId) => void
   readonly onRefresh?: () => void
+  /** Shared team-scoped operations poller; omitted in read-only embeds. */
+  readonly operations?: RuntimeOperationsController
   readonly t: AgentTeamsTranslate
 }) {
-  const [steerText, setSteerText] = useState('')
-  const [sending, setSending] = useState(false)
   const [compacting, setCompacting] = useState(false)
   const [reassigningTaskId, setReassigningTaskId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
 
   const editable = !readOnly && !historic && team.phase === 'running' && team.halted !== true
+  // Read-only/historic snapshots never query or mutate live agent controls.
+  const agentControlsActive = readOnly !== true && historic !== true
+  const agentControls = useAgentControls(team, member.name, agentControlsActive, onRefresh)
   const activeRoute = member.provider && member.model
     ? `${member.provider}/${member.model}`
     : (member.model ?? '')
@@ -139,32 +146,6 @@ export function MemberInspector({
       setError(redactSensitiveText(err instanceof Error ? err.message : String(err)))
     } finally {
       setReassigningTaskId(null)
-    }
-  }
-
-  const handleSteer = async (event: FormEvent): Promise<void> => {
-    event.preventDefault()
-    const content = steerText.trim()
-    if (content === '' || sending) return
-    setSending(true)
-    setError('')
-    setFeedback('')
-    try {
-      const result = await postMemberAction(ACTIVITY_MESSAGE_URL, {
-        sessionId: team.captainSessionId,
-        teamId: team.teamId,
-        to: member.name,
-        content,
-      })
-      setSteerText('')
-      setFeedback(result['selectiveWake'] === true
-        ? t('inspector.steerSelective', { name: member.name })
-        : t('inspector.steerSent', { name: member.name }))
-      notifyRefresh()
-    } catch (err: unknown) {
-      setError(redactSensitiveText(err instanceof Error ? err.message : String(err)))
-    } finally {
-      setSending(false)
     }
   }
 
@@ -297,6 +278,19 @@ export function MemberInspector({
       {error !== '' && <div className={css.errorBanner} role="alert" data-inspector-action-error>{error}</div>}
       {feedback !== '' && <div className={css.statusNote} role="status">{feedback}</div>}
 
+      {agentControlsActive && <AgentControls team={team} memberName={member.name} controller={agentControls} t={t} onRefresh={onRefresh} />}
+
+      {operations !== undefined && (
+        <MemberOperations
+          member={member}
+          sessionId={team.captainSessionId}
+          teamId={team.teamId}
+          controller={operations}
+          onRefresh={onRefresh}
+          t={t}
+        />
+      )}
+
       <MemberControls team={team} historic={historic === true} readOnly={readOnly === true} onRefresh={onRefresh} t={t} />
 
       {ownedTasks.length > 0 && (
@@ -336,11 +330,17 @@ export function MemberInspector({
           <div className={css.msgList}>
             {memberMessages.slice().reverse().slice(0, 20).map((msg) => {
               const sent = msg.from === member.name
+              const deliveryState = sent ? agentControls.deliveryFor(msg.id) : undefined
               return (
                 <div key={msg.id} className={css.msgItem} data-dir={sent ? 'sent' : 'received'}>
                   <div className={css.msgMeta}>
                     <span>{sent ? `→ ${msg.to}` : `← ${msg.from}`}</span>
-                    <span>{new Date(msg.ts).toLocaleTimeString()}</span>
+                    <span className={css.msgMetaRight}>
+                      {deliveryState !== undefined && (
+                        <span className={css.msgDelivery} data-msg-delivery={deliveryState}>{t(agentDeliveryLocaleKey(deliveryState))}</span>
+                      )}
+                      <span>{new Date(msg.ts).toLocaleTimeString()}</span>
+                    </span>
                   </div>
                   <div className={css.msgBody}>{msg.content}</div>
                 </div>
@@ -350,20 +350,6 @@ export function MemberInspector({
         )}
       </div>
 
-      {editable && (
-        <form className={css.steerForm} onSubmit={(event) => { void handleSteer(event) }}>
-          <input
-            type="text"
-            value={steerText}
-            disabled={sending}
-            placeholder={t('inspector.steerPlaceholder', { name: member.name })}
-            onChange={(event) => { setSteerText(event.target.value) }}
-          />
-          <button type="submit" className={css.btn} disabled={sending || steerText.trim() === ''}>
-            {sending ? t('inspector.steerSending') : t('inspector.steerSend')}
-          </button>
-        </form>
-      )}
     </section>
   )
 }

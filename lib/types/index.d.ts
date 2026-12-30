@@ -22,6 +22,9 @@ import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import { type TeamProfileConfig } from './profiles.ts';
 import { type MemberToolPolicy } from './tool-policies.ts';
+import { type TeamSecurityConfig } from './team-security.ts';
+import type { RuntimeOperationsConfig, RuntimeWorktreesConfig } from './runtime-operations.ts';
+import type { ResourceGovernorConfig } from './resource-governor.ts';
 export declare const name = "agent-teams";
 export declare const inject: string[];
 /** Plugin configuration. */
@@ -31,6 +34,12 @@ export interface Config {
      * `<workspace>/<stateDir>/<teamId>/` (default `.agent-teams`).
      */
     stateDir?: string;
+    /**
+     * Override path of the persistent reusable team-template store (default
+     * `<DSH_HOME>/agent-teams/templates.json`). The store is shared across
+     * workspaces; writes are serialized with a lock file and atomic rename.
+     */
+    templateStorePath?: string;
     /** `ctx.subagents` provider used to spawn members; must support continuable children and personas (default `spawn`). */
     memberProvider?: string;
     /**
@@ -94,6 +103,21 @@ export interface Config {
      * Disable to keep the natural-language trigger as the only entry point.
      */
     slashCommand?: boolean;
+    /**
+     * Member action security. `standard` (default) preserves the legacy
+     * model-facing tool-policy filters. `hardened` additionally mediates every
+     * risky member tool call through a real host approval (fail closed when
+     * unavailable), denies composite code tools, and asks the host to confine
+     * spawned member sessions to `memberSandbox`. Native tool policies remain
+     * filters, never an OS sandbox.
+     */
+    security?: TeamSecurityConfig;
+    /** Optional resource budgets. Omitted means unlimited; warnings and estimates are still reported. Validated by the runtime governor, not by a shell. */
+    budgets?: ResourceGovernorConfig;
+    /** Optional plugin-owned Git worktrees. Members are bound to returned cwd; this is working-directory isolation, not an OS sandbox. */
+    worktrees?: RuntimeWorktreesConfig;
+    /** Optional durable operations-governance sidecar settings. */
+    operations?: RuntimeOperationsConfig;
 }
 export declare const Config: z<Config>;
 /** The model-facing usage policy: when and how to drive AgentTeams. */

@@ -20,12 +20,13 @@ import { join } from 'node:path'
 import type { MemberToolFilter } from './tool-policies.ts'
 import {
   FINDING_SEVERITIES, REVIEW_VERDICTS, TASK_KINDS, TERMINAL_TASK_STATUSES,
-  type ReviewFinding, type TaskStatus, type TeamMember, type TeamMessage,
+  type ReviewFinding, type TaskStatus, type TeamControlReceipt, type TeamMember, type TeamMessage,
   type TeamProfileSnapshot, type TeamRuntimeControl, type TeamRuntimeControlStatus,
   type TeamRuntimeResumeState, type TeamState, type TeamTask,
 } from './types.ts'
 import { hasValidQualityTaskFields, isReviewPolicy, isValidFindingLine, normalizeBlankOptionalTaskFields } from './quality-gates.ts'
 import { teamLeadMatch, type LeadIdentity } from './lineage.ts'
+import { persistRecoveryCheckpoint } from './recovery-checkpoints.ts'
 
 export {
   amendTaskContract,
@@ -392,6 +393,7 @@ export async function createTeamDir(stateRoot: string, state: TeamState): Promis
   const dir = join(stateRoot, state.id)
   await mkdir(join(dir, 'inbox'), { recursive: true })
   await atomicWriteText(join(dir, 'team.json'), JSON.stringify(state, null, 2))
+  await persistRecoveryCheckpoint(stateRoot, state)
 }
 
 /**
@@ -463,6 +465,13 @@ interface TeamWriteCommit {
  */
 export async function writeTeam(stateRoot: string, state: TeamState, commit?: TeamWriteCommit): Promise<void> {
   await atomicWriteText(join(stateRoot, state.id, 'team.json'), JSON.stringify(state, null, 2), commit)
+  // A canceled guarded write was not installed: never synthesize a checkpoint for it.
+  if (commit?.signal.aborted !== true) {
+    // team.json is authoritative and already committed. A derived-sidecar I/O
+    // failure must not make callers believe the committed state write failed;
+    // the next write or explicit resume reconciles it from team.json.
+    await persistRecoveryCheckpoint(stateRoot, state).catch(() => undefined)
+  }
 }
 
 /** Read the durable set of member session ids retired by remove/delete. */
@@ -894,7 +903,7 @@ export async function replaceFileAtomicOrDirect(
  * degrading to a direct overwrite when the atomic rename cannot proceed
  * (see {@link replaceFileAtomicOrDirect} for the Windows EPERM rationale).
  */
-async function atomicWriteText(file: string, content: string, commit?: TeamWriteCommit): Promise<void> {
+export async function atomicWriteText(file: string, content: string, commit?: TeamWriteCommit): Promise<void> {
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
   try {
     await writeFile(temporary, content, 'utf8')
@@ -1309,6 +1318,9 @@ function isTeamRuntimeResumeState(value: unknown): value is TeamRuntimeResumeSta
     && isFiniteNumber(value['createdAt'])
     && Array.isArray(value['eligibleMemberNames']) && value['eligibleMemberNames'].every(item => typeof item === 'string')
     && Array.isArray(value['startedMemberNames']) && value['startedMemberNames'].every(item => typeof item === 'string')
+    && (value['taskFencingTokens'] === undefined || (isRecord(value['taskFencingTokens']) && Object.entries(value['taskFencingTokens']).every(([taskId, fence]) => taskId !== '' && isRecord(fence)
+      && typeof fence['attemptId'] === 'string' && fence['attemptId'] !== ''
+      && typeof fence['token'] === 'string' && /^[A-Za-z0-9_-]{24,256}$/.test(fence['token']))))
 }
 
 function isTeamRuntimeControl(value: unknown): value is TeamRuntimeControl {
@@ -1333,6 +1345,15 @@ function isTeamRuntimeControl(value: unknown): value is TeamRuntimeControl {
   }
   if (value['resume'] !== undefined && !isTeamRuntimeResumeState(value['resume'])) return false
   return true
+}
+
+function isTeamControlReceipt(value: unknown): value is TeamControlReceipt {
+  if (!isRecord(value)) return false
+  return typeof value['requestId'] === 'string' && value['requestId'] !== '' && value['requestId'].length <= 128
+    && (value['action'] === 'message' || value['action'] === 'stop_member' || value['action'] === 'retry_task' || value['action'] === 'retry_member')
+    && typeof value['fingerprint'] === 'string' && value['fingerprint'] !== ''
+    && isFiniteNumber(value['createdAt'])
+    && typeof value['response'] === 'string' && value['response'].length <= 32_768
 }
 
 /** Validate the full team record before it can participate in authorization. */
@@ -1362,6 +1383,14 @@ function isTeamState(value: unknown, expectedId: string): value is TeamState {
     && (value['runtimeControl'] === undefined || isTeamRuntimeControl(value['runtimeControl']))
     && (value['reviewPolicy'] === undefined || isReviewPolicy(value['reviewPolicy']))
     && (value['escalated'] === undefined || typeof value['escalated'] === 'boolean')
+    && (value['controlReceipts'] === undefined
+      || (Array.isArray(value['controlReceipts']) && value['controlReceipts'].length <= 100 && value['controlReceipts'].every(isTeamControlReceipt)))
+    && (value['lastHostEventCursor'] === undefined || (isRecord(value['lastHostEventCursor'])
+      && value['lastHostEventCursor']['type'] === 'agent/status'
+      && typeof value['lastHostEventCursor']['memberId'] === 'string' && value['lastHostEventCursor']['memberId'] !== ''
+      && typeof value['lastHostEventCursor']['status'] === 'string' && value['lastHostEventCursor']['status'] !== ''
+      && Number.isSafeInteger(value['lastHostEventCursor']['sequence']) && (value['lastHostEventCursor']['sequence'] as number) >= 1
+      && isFiniteNumber(value['lastHostEventCursor']['consumedAt'])))
   if (!validShape) return false
 
   const members = value['members'] as TeamMember[]
@@ -1397,6 +1426,7 @@ function isTeamMessage(value: unknown): value is TeamMessage {
     && (value['deliveredAt'] === undefined || isFiniteNumber(value['deliveredAt']))
     && (value['readAt'] === undefined || isFiniteNumber(value['readAt']))
     && (value['discardedAt'] === undefined || isFiniteNumber(value['discardedAt']))
+    && (value['requestId'] === undefined || typeof value['requestId'] === 'string')
     && (value['taskId'] === undefined || typeof value['taskId'] === 'string')
     && (value['attemptId'] === undefined || typeof value['attemptId'] === 'string')
     && (value['sourceTaskId'] === undefined || typeof value['sourceTaskId'] === 'string')

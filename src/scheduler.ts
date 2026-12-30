@@ -21,6 +21,7 @@ import { deliverToMember, steerCaptainReport } from './members.ts'
 import { nearestLiveLead } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
 import { isCurrentMail, mailboxPrompt } from './mailbox.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 import {
   appendMailbox,
   createMessage,
@@ -57,6 +58,8 @@ export interface SchedulerConfig {
   readonly dispatch?: (captain: Agent, teamId: string, memberName: string, text: string, signal: AbortSignal, mode: 'queue' | 'steer', attemptId?: string) => Promise<boolean>
   /** Running-task cap; 0 keeps legacy unlimited behavior. */
   readonly maxConcurrentTasks?: number
+  /** Observe genuine host running/idle transitions of a team member (used for budget heartbeats/progress/settlement, never synthesized). */
+  readonly onMemberStatus?: (input: { workspace: string; teamId: string; memberId: string; status: 'running' | 'idle' }) => Promise<void> | void
 }
 
 export interface TeamScheduler {
@@ -633,8 +636,19 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     }
   }
 
+  const recordHostEventCursor = (fresh: TeamState, agent: Agent, status: AgentStatus): void => {
+    fresh.lastHostEventCursor = {
+      type: 'agent/status',
+      memberId: agent.id,
+      status,
+      sequence: (fresh.lastHostEventCursor?.sequence ?? 0) + 1,
+      consumedAt: Date.now(),
+    }
+  }
+
   const syncMemberStatus = async (agent: Agent, status: AgentStatus): Promise<void> => {
-    const workspace = agent.session.header.cwd ?? process.cwd()
+    // Isolated members run with their worktree as cwd; their team remains in the primary workspace.
+    const workspace = canonicalTeamWorkspace(agent.session.header.cwd ?? process.cwd())
     const stateRoot = stateRootOf(workspace, config)
     const located = await findTeamByParticipant(stateRoot, agent.id)
     if (located === undefined) {
@@ -662,7 +676,8 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
           task.reassigning = false
           requeued = true
         }
-        if (requeued) await writeTeam(stateRoot, fresh)
+        recordHostEventCursor(fresh, agent, status)
+        await writeTeam(stateRoot, fresh)
       })
       if (requeued) await runtime.kickTeam(workspace, located.id, agent)
       return
@@ -676,6 +691,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       const fresh = await readTeam(stateRoot, located.id)
       const current = fresh?.members.find(candidate => candidate.id === agent.id && candidate.status !== 'removed')
       if (fresh === undefined || current === undefined) return
+      recordHostEventCursor(fresh, agent, status)
       const next = status === 'running' ? 'working' : 'idle'
       // Guidance can wake the member without replacing its parked attempt.
       if (next === 'idle') {
@@ -686,13 +702,14 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       if (next === 'working' && current.lastError !== undefined) {
         delete current.lastError
         current.status = next
-        await writeTeam(stateRoot, fresh)
-        return
-      }
-      if (current.status === next) return
-      current.status = next
+      } else if (current.status !== next) current.status = next
+      // The cursor advances even on an already-observed status edge.
       await writeTeam(stateRoot, fresh)
     })
+    if (status === 'running' || status === 'idle') {
+      try { await config.onMemberStatus?.({ workspace, teamId: located.id, memberId: agent.id, status }) }
+      catch (error: unknown) { ctx.logger.warn('agent-teams: member lifecycle observation failed for ' + member.name + ': ' + String(error)) }
+    }
     if (status === 'idle') {
       // A completed task releases a concurrency slot for any waiting member,
       // not just this one. Each member lane still serializes its own claims.

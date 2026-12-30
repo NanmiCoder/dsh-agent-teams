@@ -306,7 +306,11 @@ export declare function delegationAdvisory(input: DelegationAdvisoryInput): stri
  * @param relaxableAllow - optional allow names the lenient retry may drop;
  *   only untouched built-in role presets supply any (host-specific extras).
  */
-export declare function spawnMember(ctx: Context, config: MemberRuntimeConfig, selections: MemberSelectionRuntime, llmSelection: MemberLlmSelection, captain: Agent, team: TeamState, member: TeamMember, stateDir: string, signal: AbortSignal, initialPrompt?: string, resolvedFilter?: MemberToolFilter, relaxableDeny?: readonly string[], relaxableAllow?: readonly string[]): Promise<void>;
+export declare function spawnMember(ctx: Context, config: MemberRuntimeConfig, selections: MemberSelectionRuntime, llmSelection: MemberLlmSelection, captain: Agent, team: TeamState, member: TeamMember, stateDir: string, signal: AbortSignal, initialPrompt?: string, resolvedFilter?: MemberToolFilter, relaxableDeny?: readonly string[], relaxableAllow?: readonly string[], 
+/** Invoked synchronously after the host assigned the child session id, before setup returns. */
+onSpawned?: (childId: string) => void, 
+/** Optional absolute isolated checkout directory for this member's host session. */
+worktreeCwd?: string): Promise<void>;
 /**
  * Deliver one message to a member as its next FIFO turn. Best effort: a
  * failure (member gone or not continuable) is logged and reported as `false`

@@ -1,10 +1,10 @@
 /**
  * Pure team-control policy for the member inspector.
  *
- * The host exposes only team-scoped pause/resume/halt routes (no member-level
- * cancel or retry endpoint), so the inspector labels these controls as team
- * actions, derives availability from the same host snapshot rules as the
- * existing RuntimeControls, and never invents an endpoint.
+ * These are the team-scoped pause/resume/halt routes. The inspector keeps
+ * them clearly labelled as team actions and derives availability from the
+ * same host snapshot rules as RuntimeControls. Per-member message, stop and
+ * retry live separately in agent-controls.ts / AgentControls.tsx.
  * @module dsh-agent-teams/client/member-controls
  */
 import { type ActivityRuntimeControlStatus, type ActivityTeam } from './activity-monitor.ts';

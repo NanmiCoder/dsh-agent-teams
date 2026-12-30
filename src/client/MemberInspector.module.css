@@ -618,3 +618,311 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Selected-agent controls: scoped to one member, wrapping safely in narrow panes. */
+.agentControls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--at-accent-border);
+  background: var(--at-surface-strong);
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.agentHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.agentTitle {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--dsw-alias-label-primary);
+}
+
+.agentLive,
+.agentWorking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--at-radius-pill);
+  border: 1px solid var(--at-border-subtle);
+  background: var(--at-surface-soft);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.agentWorking {
+  border-color: var(--at-pill-success-border);
+  background: var(--at-pill-success-bg);
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.agentDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.agentMessageForm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agentLabel {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.agentMessageInput {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 58px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--at-border-glass);
+  background: var(--at-surface-soft);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+
+.agentMessageInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.agentMessageInput:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.agentMessageInput:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.agentSendRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.agentSendBtn {
+  flex: 0 1 auto;
+}
+
+.agentSendRow .controlHint {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+
+.agentPendingNote {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--at-pill-warn-bg);
+  border: 1px solid var(--at-pill-warn-border);
+  color: var(--dsw-alias-state-warn-primary);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.agentActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+}
+
+.agentAction {
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.agentAction .btn {
+  width: 100%;
+}
+
+.agentFeedback {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--at-radius-md);
+  border: 1px solid var(--at-pill-success-border);
+  background: var(--at-pill-success-bg);
+  color: var(--dsw-alias-state-success-primary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.agentControls .errorBanner {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agentRefreshError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px 10px;
+  padding: 8px 10px;
+  border-radius: var(--at-radius-md);
+  border: 1px solid var(--at-pill-warn-border);
+  background: var(--at-pill-warn-bg);
+  color: var(--dsw-alias-state-warn-primary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agentRefreshError p {
+  flex: 1 1 170px;
+  margin: 0;
+  min-width: 0;
+}
+
+.agentDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.agentDialog p { margin: 0; }
+
+.agentStopTasks {
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--at-border-subtle);
+  background: var(--at-surface-soft);
+}
+
+.agentTaskListLabel {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.agentTaskList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.agentTaskList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 7px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agentTaskId {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--at-surface-strong);
+  border: 1px solid var(--at-border-subtle);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--at-font-mono);
+  font-size: 10.5px;
+}
+
+.msgMeta { flex-wrap: wrap; }
+
+.msgMetaRight {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px 7px;
+  min-width: 0;
+}
+
+.msgDelivery {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--at-radius-pill);
+  border: 1px solid var(--at-border-subtle);
+  background: var(--at-surface-strong);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.msgDelivery[data-msg-delivery='delivered'],
+.msgDelivery[data-msg-delivery='read'] {
+  border-color: var(--at-pill-success-border);
+  background: var(--at-pill-success-bg);
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.msgDelivery[data-msg-delivery='queued'],
+.msgDelivery[data-msg-delivery='sending'] {
+  border-color: var(--at-pill-warn-border);
+  background: var(--at-pill-warn-bg);
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.msgDelivery[data-msg-delivery='discarded'],
+.msgDelivery[data-msg-delivery='invalidated'] {
+  border-color: var(--at-pill-error-border);
+  background: var(--at-pill-error-bg);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+@media (max-width: 420px) {
+  .agentControls { padding: 10px; }
+  .agentAction { flex-basis: 100%; }
+  .agentSendBtn { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentControls .btn { transition: none; }
+}

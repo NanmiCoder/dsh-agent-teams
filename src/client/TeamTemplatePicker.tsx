@@ -1,6 +1,6 @@
 /** Template picker dialog and its composer-toolbar launcher. */
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AgentTeamsTranslate } from './locales.ts'
 import { fillAgentTeamsComposer } from './composer-draft.ts'
@@ -17,6 +17,7 @@ import {
   type TeamTemplateId,
   type TemplateDraft,
 } from './team-templates.ts'
+import { TemplateLibraryPanel, type TemplateLibraryHandle } from './TemplateLibrary.tsx'
 import { IconCodeOutline16, IconSearchOutline16, IconShieldCheckOutline16, IconTemplatesOutline16 } from './icons.tsx'
 import theme from './ThemeTokens.module.css'
 import css from './TeamTemplatePicker.module.css'
@@ -180,10 +181,18 @@ export interface TeamTemplateDialogProps {
   readonly initialTemplateId?: TeamTemplateId
 }
 
+type TemplateDialogTab = 'quick' | 'library'
+const TEMPLATE_DIALOG_TABS: readonly TemplateDialogTab[] = ['quick', 'library']
+
 export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplateId = 'research' }: TeamTemplateDialogProps) {
   const [selectedId, setSelectedId] = useState<TeamTemplateId>(initialTemplateId)
   const [draft, setDraft] = useState<TemplateDraft>(() => templateDraft(initialTemplateId, t))
   const [notice, setNotice] = useState<string | undefined>(undefined)
+  const [tab, setTab] = useState<TemplateDialogTab>('quick')
+  const [session, setSession] = useState(0)
+  const libraryRef = useRef<TemplateLibraryHandle | null>(null)
+  const tabsRef = useRef<HTMLDivElement | null>(null)
+  const baseId = useId()
   const wasOpen = useRef(false)
 
   useEffect(() => {
@@ -191,6 +200,8 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
       setSelectedId(initialTemplateId)
       setDraft(templateDraft(initialTemplateId, t))
       setNotice(undefined)
+      setTab('quick')
+      setSession((value) => value + 1)
     }
     wasOpen.current = open
   }, [open, initialTemplateId, t])
@@ -212,30 +223,114 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
     }
   }
 
+  /** Routes modal dismissal (X, Escape, overlay and footer Close) through the library's unsaved-change guard. */
+  const handleRequestClose = (): void => {
+    if (tab === 'library') {
+      const library = libraryRef.current
+      if (library !== null) { library.requestClose(); return }
+    }
+    onClose()
+  }
+
+  /** Returns true when focus should follow the newly activated tab; false while a discard prompt is open. */
+  const switchTab = (next: TemplateDialogTab): boolean => {
+    if (next === tab) return true
+    if (next === 'quick' && tab === 'library') {
+      const library = libraryRef.current
+      if (library !== null) {
+        let switched = false
+        library.guardLeave(() => { switched = true; setTab(next) })
+        return switched
+      }
+    }
+    setTab(next)
+    return true
+  }
+
+  const onTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number): void => {
+    let nextIndex: number | undefined
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % TEMPLATE_DIALOG_TABS.length
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TEMPLATE_DIALOG_TABS.length) % TEMPLATE_DIALOG_TABS.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = TEMPLATE_DIALOG_TABS.length - 1
+    if (nextIndex === undefined) return
+    event.preventDefault()
+    const next = TEMPLATE_DIALOG_TABS[nextIndex]
+    if (next === undefined) return
+    if (!switchTab(next)) return
+    requestAnimationFrame(() => {
+      tabsRef.current?.querySelector<HTMLElement>(`[data-template-tab="${next}"]`)?.focus()
+    })
+  }
+
+  const tabLabel = (id: TemplateDialogTab): string => t(id === 'quick' ? 'template.tab.quick' : 'template.tab.library')
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleRequestClose}
       title={t('template.dialogTitle')}
       closeLabel={t('template.cancel')}
       description={t('template.dialogDescription')}
-      className={`${theme.porcelainScope} ${css.modal}`}
+      className={`${theme.porcelainScope} ${css.modal}${tab === 'library' ? ` ${css.modalWide}` : ''}`}
       contentClassName={css.content}
-      footer={(
+      footer={tab === 'quick' ? (
         <div className={css.footer}>
           <button type="button" className={css.secondaryBtn} data-team-template-cancel onClick={onClose}>{t('template.cancel')}</button>
           <button type="button" className={css.primaryBtn} data-team-template-insert disabled={!canInsert} onClick={handleInsert}>{t('template.insert')}</button>
         </div>
+      ) : (
+        <div className={css.footer}>
+          <button type="button" className={css.secondaryBtn} data-team-template-cancel onClick={handleRequestClose}>{t('template.lib.close')}</button>
+        </div>
       )}
     >
-      {notice !== undefined && <p className={css.notice} role="alert" data-template-notice>{notice}</p>}
-      <TeamTemplateForm
-        t={t}
-        selectedId={selectedId}
-        draft={draft}
-        onSelect={handleSelect}
-        onChange={(next) => { setDraft(next); setNotice(undefined) }}
-      />
+      <div className={css.tabs} role="tablist" aria-label={t('template.tabs.label')} ref={tabsRef} data-template-tabs>
+        {TEMPLATE_DIALOG_TABS.map((id, index) => {
+          const selected = tab === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${id}`}
+              aria-selected={selected}
+              aria-controls={`${baseId}-panel-${id}`}
+              tabIndex={selected ? 0 : -1}
+              className={css.tab}
+              data-template-tab={id}
+              onClick={() => { switchTab(id) }}
+              onKeyDown={(event) => { onTabKeyDown(event, index) }}
+            >
+              {tabLabel(id)}
+            </button>
+          )
+        })}
+      </div>
+      {tab === 'quick' && (
+        <div role="tabpanel" id={`${baseId}-panel-quick`} aria-labelledby={`${baseId}-tab-quick`} className={css.tabPanel} data-template-panel="quick">
+          {notice !== undefined && <p className={css.notice} role="alert" data-template-notice>{notice}</p>}
+          <TeamTemplateForm
+            t={t}
+            selectedId={selectedId}
+            draft={draft}
+            onSelect={handleSelect}
+            onChange={(next) => { setDraft(next); setNotice(undefined) }}
+          />
+        </div>
+      )}
+      {tab === 'library' && (
+        <div role="tabpanel" id={`${baseId}-panel-library`} aria-labelledby={`${baseId}-tab-library`} className={css.tabPanel} data-template-panel="library">
+          <TemplateLibraryPanel
+            key={session}
+            ref={libraryRef}
+            t={t}
+            active
+            onInsert={onInsert}
+            onClose={onClose}
+          />
+        </div>
+      )}
     </Modal>
   )
 }

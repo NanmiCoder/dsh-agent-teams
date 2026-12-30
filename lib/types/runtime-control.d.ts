@@ -13,12 +13,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { type MemberSelectionRuntime, type ModelSwitchRequest } from './members.ts';
 import type { TeamScheduler } from './scheduler.ts';
 import { type TeamRuntimeControlStatus, type TeamState } from './types.ts';
-/** HTTP-mappable error raised by runtime-control operations. */
-export declare class RuntimeControlError extends Error {
-    readonly status: 400 | 404 | 409 | 500;
-    readonly revision?: number | undefined;
-    constructor(status: 400 | 404 | 409 | 500, message: string, revision?: number | undefined);
-}
+export { RuntimeControlError } from './control-error.ts';
 /** Compute member names eligible to wake on Resume (open attempt OR ready pending work). */
 export declare function computeResumeEligibleMembers(team: TeamState): string[];
 export interface PauseTeamInput {
@@ -127,19 +122,26 @@ export interface DirectMessageInput {
     readonly attachCaptain?: (team: TeamState) => Promise<Agent | undefined>;
     readonly to: string;
     readonly content: string;
+    /** Optional idempotency key; an exact retry replays the original receipt. */
+    readonly requestId?: string;
     readonly signal?: AbortSignal;
+}
+/** Stable result of one direct-message request (also stored in its receipt). */
+export interface DirectMessageResult {
+    readonly ok: true;
+    readonly messageId: string;
+    readonly delivered: boolean;
+    readonly selectiveWake: boolean;
+    readonly requestId?: string;
+    readonly deliveryState: 'delivered' | 'queued';
+    readonly replayed?: boolean;
 }
 /**
  * Send direct human guidance from the UI to a specific member or the captain.
  * If sent to a member while paused, transitions runtime control to `partial`
  * (selective wake) so that member is admitted without bulk-resuming everyone.
  */
-export declare function sendDirectTeamMessage(input: DirectMessageInput): Promise<{
-    readonly ok: true;
-    readonly messageId: string;
-    readonly delivered: boolean;
-    readonly selectiveWake: boolean;
-}>;
+export declare function sendDirectTeamMessage(input: DirectMessageInput): Promise<DirectMessageResult>;
 export interface CompactMemberInput {
     readonly ctx: Context;
     readonly selections?: MemberSelectionRuntime;

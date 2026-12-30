@@ -2,6 +2,9 @@ name: Fork CI
 
 # Fork-safe CI: builds, tests, and uploads an installable tarball as an artifact.
 # It never publishes to npm and never creates tags, releases, or deployments.
+# v0.3 suites (security, templates, per-agent controls, budgets, worktrees, recovery, operations/controls UI)
+# are part of `pnpm verify` through `pnpm verify:v03`; the coverage gate also auto-discovers them.
+# Timeouts allow for those suites and the coverage rerun on hosted runners.
 on:
   push:
     branches: [main, 'fix/**']
@@ -23,7 +26,7 @@ jobs:
   build-test-package:
     name: Build, verify, and pack fork tarball
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -54,7 +57,7 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Verify the full repository gate
+      - name: Verify the full repository gate (includes pnpm verify:v03 v0.3 suites)
         run: pnpm verify
 
       - name: Verify Harness runtime platform and fixture regressions
@@ -96,7 +99,7 @@ jobs:
   windows-static:
     name: Static checks and package (Windows)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -127,7 +130,7 @@ jobs:
           pnpm typecheck
           node scripts/git-artifacts.mjs
 
-      - name: Build and verify on Windows
+      - name: Build and verify on Windows (includes pnpm verify:v03 v0.3 suites)
         run: |
           set -euo pipefail
           pnpm build

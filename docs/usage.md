@@ -8,13 +8,13 @@
 
 | DSH 能力 | AgentTeams 用法 |
 |---|---|
-| `ctx.tools` 注册表 | 注册原有 14 个业务工具；按会话身份限制模型可见工具 |
+| `ctx.tools` 注册表 | 注册 AgentTeams 业务工具（当前共 23 个，含模板与按成员控制等队长专属工具）；按会话身份限制模型可见工具 |
 | `ctx.subagents.startContinuable()` | 创建成员：durable 可续聊子代理，带成员 persona |
 | `ctx.subagents.followup()` | 唤醒收件成员（消息进入其下一轮次） |
 | 持久化团队成员表 + `ctx.agents` | 前者保存 durable 成员身份，后者提供真实 `running / idle / ready` 活动状态（不依赖易变的子代理目录投影） |
 | `agent/status` | 成员进入 idle 后触发共享任务池自动续领与下一轮唤醒 |
 | `ctx.systemPrompt.section()` | 按初始队长/成员身份提供精简的固定核心策略；模板目录固定保留 |
-| Web server 路由注册 | 活动面板数据路由 `/plugins/dsh-agent-teams/state` + 鲸鱼图片静态服务（`webServer`/`httpServer` 双键兼容，见下） |
+| Web server 路由注册 | 活动面板数据路由 `/plugins/dsh-agent-teams/state`、经认证的模板/成员控制/运维/安全路由 + 鲸鱼图片静态服务（`webServer`/`httpServer` 双键兼容，见下） |
 | 文件系统 | 团队状态持久化在 `<workspace>/.agent-teams/<teamId>/` |
 
 数据链路：工具执行 → 磁盘状态（真相源）→ host 快照路由 → 浮层 1s 轮询渲染；会话日志同时写入 `agent-teams/*` 事件（审计/重放/复盘）。
@@ -61,6 +61,13 @@
 | `agent_teams_status` | 团队全景：kind/round/verdict、coverage matrix、escalated、halt/resume 状态 |
 | `agent_teams_resume` | 显式恢复 halted 团队，必须带非空 reason；不重建已取消任务 |
 | `agent_teams_delete` | 结束团队：打断成员，团队目录**归档保留**（任务与依赖图、邮箱完整留存） |
+| `agent_teams_list_templates` / `agent_teams_get_template` | 队长专属：列出（含内置与自定义）或读取一个可复用团队模板定义 |
+| `agent_teams_save_template` | 队长专属：把现有团队快照为新模板，或直接保存显式定义；指定 `template_id` 可覆盖自定义模板并递增版本；保存本身不创建、批准或启动团队 |
+| `agent_teams_delete_template` | 队长专属：删除自定义模板（内置只读，需先复制）；删除立即生效、无撤销 |
+| `agent_teams_create_from_template` | 队长专属：从模板暂存一个待审团队；只允许 `approval: "required"`，不会自动批准、创建成员或调度 |
+| `agent_teams_agent_controls` | 队长专属：只读的按成员控制快照（成员/任务可操作性与状态），不修改状态 |
+| `agent_teams_stop_member` | 队长专属：只停止指定成员，取消其未完成任务、排空其子代理后代、尝试打断当前回合并投递一条持久通知；其他成员不受影响 |
+| `agent_teams_retry_task` / `agent_teams_retry_member` | 队长专属：把符合条件的失败/已取消任务（或该成员名下全部符合条件的任务）重置为新 attempt；不重跑已完成任务，不降低 attempt 计数 |
 
 `agent_teams_add_member` 默认不需要模型参数：成员沿用队长当前 LLM provider/model 时，会一并快照队长当前思考强度。用户明确要求某个角色使用其他模型时，可以同时传入可选的 `provider` + `model`；只覆盖 `model` 时沿用队长当前 LLM provider。provider 或 model 任一改变时，思考强度自动使用目标模型默认档；用户明确要求某个成员使用特定强度时，可以传入可选的 `reasoning_effort`（目标模型支持的档位 id，或 `"default"` 表示强制使用模型自身默认档）。插件不会为每个成员发起二次选择或弹窗。
 
@@ -127,7 +134,7 @@
 - **有界自动重试。** 仅对成员的终态瞬时失败生效：宿主自己的请求级重试已经耗尽并发出 `agent/error` 后，插件才接管，不在中途重复发请求。可重试代码为 `EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT`、`STREAM_CLOSED`。`AUTH`、`QUOTA`、`CONTEXT_WINDOW_EXCEEDED`、`MAX_TOKENS`、`UNKNOWN` 等永久或需人工处理的失败不自动重试。
 - **同一任务、同一成员、预算持久化。** 一次自动重试把原任务从开放 attempt 释放回 `pending`，清掉旧 `attemptId` 与未完成结果，仍在同一 `assignee` 上，并把 `retryCount` 加一；不会新建任务或成员。第 `n` 次重试（从 1 起）等待 `min(retryMaxDelayMs, retryBaseDelayMs × 2^(n−1))` 毫秒。`retryCount` 是任务累计已用自动重试次数，`retryAfter` 是等待中任务的到期时间戳（毫秒），`retryCode` / `retryReason` 记录最近一次瞬时代码与摘要；这些字段随 `team.json` 持久化，自动派发新 attempt 时保留历史并清除 `retryAfter`。预算不因进程重启、新一轮对话或调度器重新进入而重置；达到上限或遇到永久错误后任务保持 `failed`，按原流程向队长终态汇报一次，不再自动派发。需要人工继续时仍由队长使用 `agent_teams_reassign_task` 显式重试/转派；人工操作不受自动预算限制。
 - **并发上限。** `maxConcurrentTasks` 限制每个团队中状态为 `claimed` 或 `in_progress` 的任务总数，包括冷恢复仍持有的开放 attempt；达到上限时调度器保留 `pending` 任务及原指派，不新建 attempt、不派工，成员保持空闲。任务完成或释放并产生空闲边沿后，调度器会唤醒所有等待成员争用空出的槽位，同一成员仍串行处理，且每个成员最多持有一个开放任务。默认 `8` 为已有团队保留足够并行度；设为 `0` 关闭上限。调低上限不会取消已经运行的任务，只会阻止新的领取，直到活跃数回到上限以下。
-- **重启恢复检查点。** 不引入第二份数据库：`<stateDir>/<teamId>/team.json` 的原子写入就是持久检查点，保存成员身份、任务依赖与状态、已完成结果、`attempt` / `attemptId`、自动重试预算及 `retryAfter`。退避定时器本身只在进程内存中，重启后会根据持久化的 `retryAfter` 重新装定时器（已过期则立即具备派发条件）；进程切换后团队仍按原有运行控制规则先暂停，需显式恢复/准入后调度继续。已 `completed` 的任务与其输出不会在恢复时重跑，成员名额和任务 id 沿用原记录，不会为已完成的成员或任务重新登记；只有未完成的同一任务在同一成员上进入下一个 attempt。
+- **重启恢复检查点。** 不引入第二份数据库：`<stateDir>/<teamId>/team.json` 的原子写入就是权威持久检查点，保存成员身份、任务依赖与状态、已完成结果、`attempt` / `attemptId`、自动重试预算及 `retryAfter`。退避定时器本身只在进程内存中，重启后会根据持久化的 `retryAfter` 重新装定时器（已过期则立即具备派发条件）；进程切换后团队仍按原有运行控制规则先暂停，需显式恢复/准入后调度继续。已 `completed` 的任务与其输出不会在恢复时重跑，成员名额和任务 id 沿用原记录，不会为已完成的成员或任务重新登记；只有未完成的同一任务在同一成员上进入下一个 attempt。v0.3 在此之上增加派生的元数据边车与显式恢复写回围栏（见下文与[恢复契约](./recovery-contract.md)）；`team.json` 仍是唯一权威，恢复不保证恰好一次的工具副作用。
 
 ## 团队模板、成员观测与整队控制（v2）
 
@@ -164,8 +171,85 @@
 | **恢复运行 (N)** | 仅在已暂停、已停止或部分失败后可用；括号中的 N 是可恢复时准备唤醒的成员数，不是任务数。部分恢复失败后按钮变为 **重试恢复 (N)**；同一运行时 epoch 内的失败重试复用同一个幂等 `requestId`，避免重复恢复。 |
 | **停止团队…** | 需要二次确认。确认框列出将受影响的未完成任务数（非 completed / failed / cancelled）和正在工作的成员数。停止沿用现有整队 halt 语义：取消队长当前回合、打断可继续成员、取消未完成任务并冻结后续调度；不会删除团队，已完成结果保留。 |
 
-主机目前不提供按成员取消或重试的接口。需要恢复某个具体任务时，仍由队长用 `agent_teams_reassign_task` 等任务工具显式重试或转派；整队恢复不会重建已完成成员或重跑已完成任务。
+整队控制仍不提供按成员操作；v0.3 的按成员消息、停止与重试见下节。整队恢复不会重建已完成成员或重跑已完成任务；需要重试具体失败/取消任务时，也可使用按成员重试工具，或仍由队长用 `agent_teams_reassign_task` 等任务工具显式转派。
 
+## v0.3：模板库、按成员控制、资源治理、安全与恢复
+
+本节对应当前未发布的 fork 构建 `0.3.0`。这些能力在已验证宿主上仍是实验性功能，契约文档是边界说明；`README` 与 [v0.3 验证证据](./v0.3-verification-evidence.md) 列出了实际跑过与没有跑过的内容。最小配置示例（全部可选，示例费率不是供应商报价）：
+
+```yaml
+templateStorePath: 'D:/agent-teams/templates.json'   # 可选；默认 <DSH_HOME>/agent-teams/templates.json
+security:
+  mode: hardened                         # standard（默认）| hardened
+  memberSandbox: workspace-write         # read-only | workspace-write（默认）| danger-full-access
+budgets:
+  warningRatio: 0.8
+  teamDefaults: { maxTokens: 200000, maxWallTimeMs: 3600000, stallTimeoutMs: 300000, stallGraceMs: 60000 }
+  members:
+    reviewer: { maxTokens: 50000 }
+  modelRates:
+    example-model: { inputUsdPerMillion: 1, outputUsdPerMillion: 2 }
+worktrees:
+  enabled: true
+  members: [coder, tester]               # 省略=全部活动成员；[]=不隔离
+operations:
+  pollIntervalMs: 2000
+```
+
+`templateStorePath` 示例路径仅作演示，应指向工作区之外的共享位置。`operations` 可覆盖 `stateDir`、`budgets`、`worktrees`；顶层 `budgets`/`worktrees` 与 `operations` 中的对应项合并，`operations` 优先。
+
+### 可复用模板库与 AI 保存模板
+
+- 内置只读模板：`builtin-research`（Research Team，队长规划，3 名成员）、`builtin-code-delivery`（Code Delivery Team，种子规划，4 名成员、5 个质量门禁任务）、`builtin-qa-review`（QA Review Team，队长规划，2 名成员）。内置模板不能改写或删除，可复制为自定义模板再编辑。
+- 自定义模板保存在 `templateStorePath`（默认 `$DSH_HOME/agent-teams/templates.json`），跨工作区和重启复用；每库最多 100 个。写入经进程内串行队列、独占 `.lock` 与原子替换；损坏文件会被隔离为 `.corrupt-<timestamp>-<rand>` 后按内置/空库继续，损坏原件保留。
+- 模板只包含可复用定义（目标、阵容、可选的种子任务图），不包含运行时状态。`agent_teams_save_template` 可从现有团队快照，或直接保存显式定义；指定 `template_id` 覆盖自定义模板并递增版本。保存绝不会创建、批准或启动团队。快照会剥离运行数据并做基于模式的尽力脱敏；这不是完整的密钥扫描，直接保存的定义按作者原文存储，别把凭据写进模板。
+- `agent_teams_create_from_template` 只能暂存一个 `awaiting_review` 的团队草案（仅 `approval: "required"`），仍需用户审查与确认；不会自动批准、生成成员或调度任务。
+- 认证 Web 路由基址 `/plugins/dsh-agent-teams/templates`：列出/创建/读取/更新/删除、`/:id/duplicate`、`/:id/instantiate`、`/snapshot`；界面在模板库与保存团队对话框中使用它们。完整字段、校验与错误码见[模板库契约](./template-library-contract.md)，浏览器夹具证据见 [template-studio-verification](./template-studio-verification/browser-report.json)。
+
+### 按成员消息、停止与重试
+
+- 成员检查器可向选中成员直接发消息，并只停止或重试该成员；v2 的整队控制仍保留。界面只在可编辑的实时视图中挂载这些控件，不会在渲染时发 POST，EN/ZH 文案对齐。
+- **停止成员**（`agent_teams_stop_member` / `POST /agent-teams/stop-member`）只作用于该成员：取消其全部未完成任务，排空其子代理后代，尝试打断当前回合并尝试投递一条持久控制通知；其他成员和已完成工作不受影响。返回的中断/通知布尔值只表示宿主调用结果，不是“模型已读到”的证明。若取消已提交而中断或通知失败，会返回 `interrupt_failed` 和已取消任务；任务保持取消并带停止围栏，用同一停止意图重试可继续清理。
+- **重试任务/成员**（`agent_teams_retry_task`、`agent_teams_retry_member`）只接受运行中、未 halted、非 staged 团队中分配给活动非队长成员的 `failed`/`cancelled` 任务，且依赖必须已完成。重置会清空旧输出/裁决/证据并撤销旧 attempt（迟到写回被拒），`attempt` 计数只增不减；依赖暂未满足时保持持久 `pending`，返回的 `started` 仅表示观察到的领取状态。没有可重试任务时返回 `no_retryable_tasks` 且不改状态。
+- 带 `requestId`（`request_id`）的控制调用把首个响应存为该团队 `controlReceipts` 的最新 100 条，跨重启有效：同键、同动作、同语义负载返回原响应并标记重放，不二次修改；同键不同动作/负载返回 409 `idempotency_conflict`，损坏回执返回 500 `receipt_corrupt`。超过 100 条被淘汰后的极晚重放可能再次执行。界面在结果不明确时复用稳定 `requestId`。认证路由以 `/plugins/dsh-agent-teams` 为基址：`/agent-controls`、`/message`、`/stop-member`、`/retry-task`、`/retry-member`；快照只读。详见[按成员控制契约](./agent-controls-contract.md)。
+
+### 资源预算、估算成本与停滞告警
+
+- 资源治理器是纯确定性引擎，运行时按 `operations.pollIntervalMs`（默认 2000 ms，允许 50–3600000）读取会话遥测并持久化到 `<stateRoot>/<teamId>/operations-governance.json`。仅记录正的增量；计数下降按重置处理。
+- `maxTokens` 统计四类互不重叠的 token：未缓存输入、输出、缓存读取、缓存写入。`maxCostUsd` 必须配合显式 `modelRates`，按每条事件自己的模型费率以 BigInt 十进制精确计算；没有配置费率就没有估算，部分类别未定价时给出已定价部分的下界并计入 `unpricedTokens`。插件不查询供应商价格，估算不是账单。
+- 每名成员独立处于正常/接近上限/已耗尽；警告比例为 `warningRatio`（默认 0.8），达到限额即耗尽。墙钟从首次消耗起算；停滞先软警告，再到硬耗尽（`stallTimeoutMs` + `stallGraceMs`，默认宽限 0）。心跳不算进展，只能让警告在宽限期内不升级；有意义的进展可清除软警告，硬耗尽不可逆，需重置成员开启新纪元。
+- 治理器只产生“停止该成员”的提议，由运行时经现有受保护 `stopMember` 取消违规成员，不是立即硬杀。`executedActions` 记录本进程内已尝试的动作，不等于已确认停止；处理失败记录在 `enforcement.actionErrors`，本进程不自动重试，后续进程可重试未终结动作。成员覆盖的数字替换默认值，`null` 关闭该维度，未设置即不限额。字段、动作与语义详见[资源治理契约](./resource-governor-contract.md)。
+
+### Git 工作树隔离与受控集成
+
+- 工作树默认关闭；`worktrees.enabled: true` 后默认覆盖全部活动成员，可用 `members` 限定。只有调度器派发成员时才会按需准备工作树，队长自己的工作目录不变，未选中成员保持原样。
+- **隔离的含义是不同工作目录 + 插件生成的独立本地分支，不是 OS 沙箱或访问控制边界。** 所有工作树共享仓库对象库、引用、hooks 与配置；成员进程仍可写绝对路径或直接运行 Git 绕过。
+- 检查点只由显式操作触发：工作树干净时无操作，有冲突时拒绝，脏工作不会被自动提交。集成先由 `plan_integration` 生成方案，再由用户显式确认 `integrate`；仅以快进或干净合并更新指定的、已存在的本地分支，且目标分支不能在任何工作树中检出。冲突/过期/非法目标不产生部分更新；从不 push、fetch、发 PR、打标签或发布，也不自动解决冲突或 rebase/cherry-pick。
+- 清理是显式操作：活跃成员、脏、未合并、被锁、移动或篡改的工作树默认拒绝。每次调用显式 `force` 只豁免脏/未合并，仍需所有权与锁检查，可能丢弃插件分支上的工作。`recoverWorktrees` 不会自动 force 或丢弃脏工作；中断的创建/清理按持久授权恢复。
+- 记录替换带有限重试（默认最多 24 次，仅对 `EPERM`/`EACCES`/`EBUSY`/`EEXIST` 重命名错误做带上限的抖动退避），失败时保留原完整记录并暴露 `needs_attention`，不会就地截断活动记录；重试耗尽仍可能可见失败，多写入者不是 compare-and-swap。
+- 运行时只在 Windows + Node v24.24.0 + Git 2.54.0 上探测；POSIX 路径/大小写语义、旧 Git（无 `merge-tree --write-tree`）、网络文件系统、真实宿主子进程与长时间真实模型会话未验证。详见[工作树隔离契约](./worktree-isolation-contract.md)与[运行时运维契约](./runtime-operations-contract.md)。
+
+### 标准与加固安全模式
+
+- `security.mode: standard`（默认）继承旧行为：角色工具预设仍是模型可见的名称过滤，不是 OS 沙箱；不做逐调用审批或沙箱请求，只做尽力审计。
+- `security.mode: hardened` 要求宿主注册工具前/后置钩子；注册失败则拒绝启动。经宿主工具管线执行的成员及后代调用按风险分类：读取与协调允许；文件写入、shell、网络及未知工具每次调用都必须取得用户对本次调用的宿主审批；审批拒绝、取消或不可用一律失败关闭。`run_code` 与 `execute_tool` 这类复合工具在请求审批前就统一拒绝。
+- 加固模式在决策前写 `tool_attempt` 审计；审计不可用时拒绝有风险的工具。审批走宿主已有的单次询问接缝，插件不自行调用 `approval.request`；每次批准只对当次调用有效。若宿主沙箱可用，插件会按成员请求一次性沙箱模式事件：`read-only`、`workspace-write`（默认）或 `danger-full-access`。这里的沙箱由宿主提供且仅限文件系统：同一内核/账户权限，不隔离网络、进程、系统调用、设备或凭据；`danger-full-access` 不请求任何文件系统限制；界面显示的是宿主报告的可用性与执行范围，不是完整隔离保证。
+- 审计文件 `<workspace>/<stateDir>/security-audit.jsonl` 只记元数据（不记参数、结果、提示词或命令），尽力脱敏，权限 0600，分段轮转（4 段 × 131072 字节，丢最旧），是有损诊断而不是取证日志或密钥保管库。`GET /plugins/dsh-agent-teams/security` 读取只读快照与限制说明。
+- 证据边界：`scripts/probe-real-host-security.mjs` 挂载解包的真实 DSH `0.4.1-alpha.1` `ToolsService`，但在真实审批接缝处使用进程内桩；没有端到端验证已安装桌面的审批对话框、“永不询问”持久化、真实 OS 隔离器或真实 UI。审批服务抛错或返回非预期结果时，实际执行仍被阻止，但审计可能缺少终态审批结果记录（已知残余缺口）。老宿主若没有所需钩子无法强制执行。详见[安全契约](./security-contract.md)。
+
+### 恢复检查点、显式恢复与围栏
+
+- `team.json` 始终是唯一权威。派生的 `<stateDir>/<teamId>/recovery-checkpoint.json` 是带 SHA-256 校验的紧凑元数据投影（辈分、任务前沿、成员状态、邮箱账本摘要、事件游标），不含提示词、指令、输出、证据、凭据、运行时恢复状态、幂等请求体或围栏令牌。`team.json` 不依赖边车即可读取；损坏/不兼容/不匹配的边车被隔离保留（最多 2 个），团队状态不受影响。
+- 正常写入先原子提交 `team.json`，之后才尽力写边车；显式恢复在锁内核对边车并重建过期/缺失的投影。崩溃可能让边车暂时显示陈旧，下一次成功写入或显式恢复会核对；从不根据边车回滚或重建团队，也没有自动恢复或新的检查点 HTTP 端点。恢复是可读性或元数据完整性辅助，不是分布式事务。
+- 显式恢复会为符合条件的开放成员 attempt 重新武装：保留原 `attempt_id`，分配新纪元和随机 32 字符围栏令牌（只存在于 `team.json` 的运行时控制区）。随后成员的 `agent_teams_update_task` 与 `agent_teams_send_message` 若带围栏源任务，必须同时给出匹配令牌；缺失、伪造或已被取代的令牌被拒绝。恢复提示会提醒：之前的在途副作用可能已经生效，在安全边界先检查再重做；插件无法撤销外部副作用。
+- 同一报告幂等重放（相同内容与当前持有任务/attempt）返回原消息 id 并标记重复，不重复入邮箱或唤醒；相同来源 id 但内容被修改视为新消息。这是至少一次语义与有限去重，不是通用恰好一次。
+- 已知边界：人为构造的畸形状态（同一成员同时有两个 `in_progress` 任务）只会为第一个任务建立围栏，正常调度器不会产生该状态；真实 OS 崩溃/断电/宿主完整对话恢复未做端到端证明，宿主会话句柄、历史与工具效果去重不在本插件保证内。详见[恢复契约](./recovery-contract.md)。
+
+### v0.3 运维界面与验证证据
+
+- 团队面板新增“资源预算、工作树与安全审计”视图：预算/用量与估算成本、工作树列表及检查点/计划集成/确认集成/清理/恢复、安全模式与宿主沙箱报告、审计事件。集成确认框展示目标分支、将更新的引用以及“不推送、不改变主检出”的边界；数据陈旧、禁用和错误状态都有明确提示。
+- 三个浏览器夹具报告（`docs/agent-controls-verification/` 76 项、`docs/template-studio-verification/` 171 项、`docs/operations-verification/` 574 项断言）均在系统 Chrome 无头模式中用构建后的客户端模块、宿主桩和假后端/假 API 运行并截图（含 EN/ZH 与 390px 移动端）；它们不是已安装桌面 DSH、真实模型、真实 Git 集成或宿主审批对话框的端到端测试。另一次独立验证把修复后的 rc.2 归档装入隔离的真实 DSH `0.4.1-alpha.1` profile，在已认证的系统 Chrome 中实际操作随包模板界面（CRUD、刷新持久化、使用草案、保存快照、审批与守卫、390px 布局）；这是 Chrome 对接真实宿主，不是 Electron 像素验收，且没有真实模型回合。AI 保存→列出→读取→创建流程使用真实 harness 工具与模拟 LLM 适配器。配置后的预算停滞、受守卫 Git 集成与加固审批对话框流程未在最终宿主上交互重跑。
+- 本地与独立验证、构建、真实宿主走查及最终包校验和见[验证指南](./verification-guide.md)与 [v0.3 验证证据](./v0.3-verification-evidence.md)。`pnpm verify` 已包含 `pnpm verify:v03`。v0.3.0 作为实验性 fork 构建从用户 fork 的 GitHub Release 以经校验的 `.tgz` 加 `.sha256` 分发；Fork CI 只构建、测试并上传 workflow artifact，不发布到 npm，也不自动创建 GitHub Release。版本未发布到 npm。
 ## 使用协议
 
 插件提示段会指导模型按两阶段协议执行：继续已有团队，按需通过 `agent_teams_status` 确认状态 → 无团队时创建 staged 团队 → 写入可编辑成员占位 → 拆任务并声明依赖 → 等待用户审查 → **Approve & Run** 后原子创建成员并启动调度 → 队长监控/引导 → 汇报后 `agent_teams_delete`。staged 阶段没有子会话、不会领取任务。只有用户明确要求跳过审查时才使用 `approval: automatic`。成员之间可以直接互发消息，无需队长中转。驻留成员在中断或正常结束一轮后若仍持有 `claimed/in_progress` 任务，该 attempt 会停驻；只有显式重试/转派/接管才会撤销它。本进程已经观察过的停驻 attempt 在 Harness 回收其 AgentHandle 后仍保持原 attempt，Captain 轮询 `agent_teams_status` 不会因此重铸。只有冷启动或从未被本进程观察过的开放任务，才会自动恢复一次；恢复投递失败会回到原来的 capability，而不会变成可无限重派的 `pending`。
@@ -233,9 +317,15 @@ profiles:
 - 右上角浮层挂载到 DeepSeek Harness `0.1.0-rc.8` 的 `shell.overlay`；宽屏停靠态让主对话列按面板实际宽度礼让空间，浮动态保持非模态覆盖，窄屏退回安全内边距 overlay 并关闭拖拽/缩放，左侧导航保持不动。
 - `/agent-teams` 在 slash 菜单中的描述和输入 hint 来自 Host `CommandDefinition`；当前官方命令协议没有 locale namespace 字段，因此仍保留稳定的英文元数据。插件不会用 DOM 替换去伪造这一层翻译；待 Host 提供正式接口后再接入。
 - 成员（模型）不总是严格走工具"仪式"（如完成时不调 `agent_teams_update_task`）——面板如实反映磁盘真相，队长以 `agent_teams_status`/文件为准汇总。
+- **v0.3 仍属实验性，且只在部分宿主/平台上验证。** 资源治理运行时、工作树与真实宿主安全探针只在本机 Windows + Node 24 + Git 2.54 上运行；真实宿主探针挂载解包的 DSH `0.4.1-alpha.1` 工具服务并使用进程内审批/沙箱桩，没有端到端覆盖已安装桌面的真实审批对话框、“永不询问”持久化、真实 OS 沙箱隔离器或长时间运行的真实模型会话。工作树不是沙箱；宿主沙箱仅限文件系统。
+- **v0.3 的可靠性与安全保证有明确边界。** 控制回执每队只保留最新 100 条，被淘汰后的极晚重放可能再次执行；损坏回执返回错误。审批服务抛错或返回非预期结果时执行仍被阻止，但审计可能缺少终态审批结果；脱敏是尽力而为，审计有界且丢失旧段。模板快照的模式脱敏不是完整密钥扫描，直接保存的模板不脱敏；审计与恢复边车都不是密钥保管库、签名或访问控制。
+- **恢复不等于恰好一次。** 围栏只保护经显式恢复重新武装的开放 attempt 写回；同一成员有两个 `in_progress` 任务的畸形状态只会为第一个任务加围栏（正常调度器不会产生）。`team.json` 与边车之间崩溃可能使边车暂时陈旧；外部工具副作用永远无法由插件撤销。
+- **界面证据分层，且没有 Electron 像素验收。** 签入的 v0.3 浏览器夹具报告使用构建后的客户端模块对模拟宿主与假 API 运行。独立验证另外在隔离的真实 DSH profile 上用已认证的系统 Chrome 操作随包模板界面，并检查 390px 页面与对话框无水平溢出；该 GUI 走查止于暂存草案，没有真实模型回合。真实宿主安全探针、浏览器夹具与这次 GUI 走查是彼此独立的证据。
 
 ## 验证
 
 - 离线与生命周期：`pnpm build && pnpm typecheck && pnpm verify`。除基础检查外，还包含 8 成员、31 节点多层 DAG（运行中扩展至 38 任务）的故障矩阵：并发接管/移除、50 次迟到写入、4 个开放任务冷重启、7 路认领竞争、40 次终态覆盖、42 条消息突发和最终归档；组合验证 `dsh --profile agent-teams-check --dump-config`
 - 真实 e2e：`dsh plugin --profile headless add <path>` 后 `dsh --profile headless "用 AgentTeams …"`，核对 `.agent-teams/` 状态文件与会话日志事件流
 - GUI：独立实例 + ego-browser（详见 `verification-guide.md`）
+- v0.3 本地套件：`pnpm verify:v03` 运行安全策略、恢复检查点与真实 Cordis ToolRuntime 恢复工具桥、模板库、按成员控制及集成、资源治理器、工作树隔离、运行时运维和三个界面渲染测试；`pnpm verify` 与覆盖率门禁都会执行它们。具体通过数量、耗时与构建/打包校验和由每次发布前实际运行记录在 [v0.3 验证证据](./v0.3-verification-evidence.md)。
+- v0.3 真实宿主安全探针（需显式提供解包的宿主包路径）：`DSH_HOST_PACKAGES=<解包的 DSH node_modules/@deepseek-ai> node scripts/probe-real-host-security.mjs`，用于验证真实工具服务接缝的失败关闭与审计；审批/沙箱服务是进程内桩，不是真实对话框或隔离器。

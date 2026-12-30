@@ -131,6 +131,8 @@ export interface MemberStartSpec {
   label: string
   request: {
     parent: Agent
+    /** Optional absolute working directory for the child (isolated worktree); omitted inherits the parent cwd. */
+    cwd?: string
     prompt: ContentBlock[]
     agentOptions?: AgentOptions
     persona?: string

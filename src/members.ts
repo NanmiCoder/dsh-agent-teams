@@ -20,6 +20,7 @@ import { createUserMessage, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 import {
   agentTeamsSource, availableSubagentProviders, flushAgentSession, isMaintenanceActivation,
   observedSessionFormatVersion, outputLimitTurn, selectSubagentModel, type SessionFormatBearer,
@@ -761,7 +762,7 @@ export function installMemberSelectionRuntime(
     if (separator < 1 || separator === identity.length - 1) return () => undefined
     const teamId = identity.slice(0, separator)
     const memberName = identity.slice(separator + 1)
-    const workspace = child.session.header.cwd ?? process.cwd()
+    const workspace = canonicalTeamWorkspace(child.session.header.cwd ?? process.cwd())
     const stateRoot = join(workspace, stateDir)
     const key = pendingSelectionKey(parentSessionId, descriptor.label)
     // Internal settlement wakeups bypass the public delivery guard. Recheck
@@ -1264,6 +1265,10 @@ export async function spawnMember(
   resolvedFilter?: MemberToolFilter,
   relaxableDeny?: readonly string[],
   relaxableAllow?: readonly string[],
+  /** Invoked synchronously after the host assigned the child session id, before setup returns. */
+  onSpawned?: (childId: string) => void,
+  /** Optional absolute isolated checkout directory for this member's host session. */
+  worktreeCwd?: string,
 ): Promise<void> {
   // Fail loud at the first use: provider registration is a sibling plugin's
   // effect and may settle after this plugin mounts. Capability checks here
@@ -1316,6 +1321,7 @@ export async function spawnMember(
         request: {
           prompt: [{ type: 'text', text: initialPrompt ?? memberWelcome(team, member.name) }],
           parent: captain,
+          ...worktreeCwd === undefined ? {} : { cwd: worktreeCwd },
           persona: memberPersona(team, member, stateDir, config.executionPrompt),
           // Depth deny entries name host tools; resolve them against the
           // running host's registry so a renamed delegation tool cannot abort
@@ -1342,6 +1348,7 @@ export async function spawnMember(
     relaxableAllow,
   )
   member.id = start.childId
+  onSpawned?.(start.childId)
   if (usesManagedActivations(ctx.subagents)) {
     member.runtimeSetup = { persona: memberPersona(team, member, stateDir, config.executionPrompt), toolFilter: acceptedFilter }
   }
@@ -1416,7 +1423,7 @@ export function interruptMember(ctx: Context, captain: Agent, childId: string): 
  */
 export function installRetiredMemberGuard(ctx: Context, stateDir: string): void {
   guardSubagentDelivery(ctx, async (parent, childId) => {
-    const retired = await readRetiredMemberIds(join(parent.session.header.cwd ?? process.cwd(), stateDir))
+    const retired = await readRetiredMemberIds(join(canonicalTeamWorkspace(parent.session.header.cwd ?? process.cwd()), stateDir))
     return retired.has(childId)
   })
 }
@@ -1526,7 +1533,7 @@ function resolveMemberLabel(ctx: Context, stateDir: string, parent: Agent): Memb
       const memberName = identity.slice(separator + 1)
       let team: ReturnType<typeof readTeamSync>
       try {
-        team = readTeamSync(join(ancestor.session.header.cwd ?? process.cwd(), stateDir), teamId)
+        team = readTeamSync(join(canonicalTeamWorkspace(ancestor.session.header.cwd ?? process.cwd()), stateDir), teamId)
       } catch (error: unknown) {
         // Distinguish "team state unreadable" (e.g. a corrupt team.json) from
         // the guarded rejections below: reject with an actionable message

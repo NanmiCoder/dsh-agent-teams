@@ -350,6 +350,19 @@ export interface TeamMessage {
   sourceTaskStatus?: TaskStatus
   /** Cancelled delivery is retained for audit but must not wake the recipient. */
   discardedAt?: number
+  /** Optional idempotency key supplied by the direct-message caller. */
+  requestId?: string
+}
+
+/** Durable idempotency receipt for one per-agent control mutation. */
+export interface TeamControlReceipt {
+  requestId: string
+  action: 'message' | 'stop_member' | 'retry_task' | 'retry_member'
+  /** sha256 of the action and normalized semantic payload. */
+  fingerprint: string
+  createdAt: number
+  /** JSON-serialized response returned by the original operation. */
+  response: string
 }
 
 /** Snapshot of the named profile used to seed a team. */
@@ -374,12 +387,37 @@ export interface TeamProfileSnapshot {
 export type TeamRuntimeControlStatus = 'running' | 'pausing' | 'paused' | 'resuming' | 'partial'
 
 /** Idempotent receipt for an explicit team resume operation. */
+/** Capability issued to one revived in-flight attempt after an explicit resume. */
+export interface TeamTaskFence {
+  /** Attempt id that was preserved across the resume. */
+  attemptId: string
+  /** Opaque random capability. Stored in team.json, never copied into a checkpoint or event. */
+  token: string
+}
+
+/** Last host agent-status event durably consumed by the scheduler (application ingestion ordinal). */
+export interface TeamHostEventCursor {
+  type: 'agent/status'
+  memberId: string
+  status: string
+  sequence: number
+  consumedAt: number
+}
+
+/** Idempotent receipt for an explicit team resume operation. */
 export interface TeamRuntimeResumeState {
   requestId: string
   epoch: number
   createdAt: number
   eligibleMemberNames: string[]
   startedMemberNames: string[]
+  /**
+   * Per-task write fences for preserved open attempts. A revived member must
+   * present the token with update/report calls; old turns from before the
+   * resume cannot write back through the preserved attempt id. Captain-owned
+   * control writes and tasks without a fence remain backward compatible.
+   */
+  taskFencingTokens?: Record<string, TeamTaskFence>
 }
 
 /**
@@ -452,4 +490,8 @@ export interface TeamState {
   reviewPolicy?: ReviewPolicy
   /** Set when an automatic review/repair loop hits its configured ceiling. */
   escalated?: boolean
+  /** Bounded newest-first idempotency receipts for message/stop/retry controls. */
+  controlReceipts?: TeamControlReceipt[]
+  /** Last host status event applied to durable control state; restart never replays an older cursor. */
+  lastHostEventCursor?: TeamHostEventCursor
 }

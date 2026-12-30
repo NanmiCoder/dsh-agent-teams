@@ -5,6 +5,7 @@ import { acknowledgeMailbox, CAPTAIN_KEY, discardMailboxMessages, findTeamByCapt
 import type { TeamMessage, TeamState } from './types.ts'
 import { findOwnSessionEvent, successfulSubagentSettlement } from './harness-compat.ts'
 import { leadIdentityOfAsync, sessionLeadsTeamAsync } from './lineage.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 
 const PREFIX = 'AgentTeams inbox receipt: '
 
@@ -74,7 +75,7 @@ export function installMailboxAdmission(ctx: Context, stateDir: string): void {
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
     if (decision.kind !== 'enter') return decision
-    const root = join(payload.agent.session.header.cwd ?? process.cwd(), stateDir)
+    const root = join(canonicalTeamWorkspace(payload.agent.session.header.cwd ?? process.cwd()), stateDir)
     // The native runtime also wakes a parent when a background activation
     // settles. A successfully delivered Team report already carries that
     // result. Keep abnormal endings and missing reports as fallback signals.

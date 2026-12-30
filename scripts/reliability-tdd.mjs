@@ -15,10 +15,13 @@ import { failMemberOpenAttempt } from '../lib/members.js'
 import { createTeamDir, readMailbox, readTeam, withTeamLock, writeTeam } from '../lib/state.js'
 import { Config } from '../lib/index.js'
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+// Polling helpers stay on real wall time even when a test freezes retry timers.
+// They still time out on a missing dispatch instead of stalling with fake time.
+const nativeSetTimeout = setTimeout
+const sleep = ms => new Promise(resolve => nativeSetTimeout(resolve, ms))
 async function eventually(predicate, label = 'condition') {
-  const deadline = Date.now() + 4000
-  while (Date.now() < deadline) {
+  const deadline = performance.now() + 4000
+  while (performance.now() < deadline) {
     if (await predicate()) return
     await sleep(8)
   }
@@ -124,6 +127,11 @@ test('retry and concurrency defaults are backward compatible and invalid values 
 })
 
 test('transient failure retries the same task with exponential backoff, then stops at the budget', async t => {
+  // Backoff is durable wall-clock state. Freeze Date and timers so real lock/
+  // fsync latency on a loaded Windows runner cannot legitimately consume the
+  // short test backoff before the duplicate-dispatch assertions run. A retry
+  // wake fires only when this test explicitly advances the clock with tick().
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const policy = resolveTaskRetryPolicy({ maxTaskRetries: 2, retryBaseDelayMs: 40, retryMaxDelayMs: 60 })
   const now = Date.now()
   const f = await fixture(t, {
@@ -163,6 +171,10 @@ test('transient failure retries the same task with exponential backoff, then sto
 
   await Promise.all([f.kick('alpha'), f.kick('alpha'), f.kick('alpha')])
   assert.equal(f.dispatches.length, 1, 'a not-yet-due retry is never dispatched twice')
+  t.mock.timers.tick(39)
+  await f.kick('alpha') // serialize behind any wake that fired prematurely
+  assert.equal(f.dispatches.length, 1, 'no retry dispatch before its durable due time')
+  t.mock.timers.tick(1)
   await eventually(() => f.dispatches.length === 2, 'first automatic retry')
   const secondDispatch = f.dispatches[1]
   assert.equal(secondDispatch.name, 'alpha')
@@ -177,7 +189,8 @@ test('transient failure retries the same task with exponential backoff, then sto
   assert.equal(second.retryAfter, undefined, 'starting the retry consumes its timer marker')
   assert.ok(second.attemptId && second.attemptId !== first.attemptId)
   assert.equal(secondDispatch.attemptId, second.attemptId)
-  await sleep(75)
+  t.mock.timers.tick(75)
+  await f.kick('alpha') // drain any retry wake a duplicate timer could have queued
   assert.equal(f.dispatches.length, 2, 'a dispatched retry does not re-fire')
 
   const beforeSecond = Date.now()
@@ -191,7 +204,11 @@ test('transient failure retries the same task with exponential backoff, then sto
   assert.ok(pending2.retryAfter >= beforeSecond + 60 && pending2.retryAfter <= afterSecond + 60, 'second backoff grows and is capped at 60ms')
   assert.equal((await f.mailbox()).length, 0)
   await f.kick('alpha')
-  assert.equal(f.dispatches.length, 2)
+  assert.equal(f.dispatches.length, 2, 'the second retry wait does not dispatch early')
+  t.mock.timers.tick(59)
+  await f.kick('alpha')
+  assert.equal(f.dispatches.length, 2, 'no second retry dispatch before its durable due time')
+  t.mock.timers.tick(1)
   await eventually(() => f.dispatches.length === 3, 'second automatic retry')
   assert.ok(f.dispatches[2].at >= pending2.retryAfter)
   assert.match(f.dispatches[2].text, /Automatic retry 2 \(SERVER\)/)
@@ -211,11 +228,12 @@ test('transient failure retries the same task with exponential backoff, then sto
   assert.equal(terminalMail.length, 1, 'only an exhausted failure reaches the captain terminal inbox')
   assert.equal(terminalMail[0].from, 'alpha')
   assert.ok(terminalMail[0].content.includes('TIMEOUT'))
-  await sleep(80)
+  t.mock.timers.tick(1000) // advance well past both backoffs so a stray timer would fire
   await f.kickTeam()
   assert.equal(f.dispatches.length, 3, 'no retry after exhaustion')
   assert.equal((await f.load()).tasks.length, 1, 'retries reuse the durable task')
   assert.equal((await f.load()).members.length, 1, 'retries reuse the durable member')
+  t.mock.timers.reset()
   assert.deepEqual(f.warnings, [])
 })
 

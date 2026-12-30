@@ -422,10 +422,12 @@ export declare class GitWorktreeEngine {
      * guarded rollback of only the artifacts created for this record.
      */
     provisionWorktree(request: ProvisionWorktreeRequest): Promise<WorktreeRecord>;
+    private provisionWorktreeSerialized;
     private requireReadyRecord;
     private readStatus;
     /** Inspect tracked/untracked/conflicted state of a ready plugin-owned worktree. */
     getStatus(id: string): Promise<WorktreeStatus>;
+    private getStatusSerialized;
     /** Flat lists of changed paths in a ready worktree. */
     listChangedFiles(id: string): Promise<ChangedFiles>;
     /**
@@ -439,6 +441,7 @@ export declare class GitWorktreeEngine {
      * to commit rather than being auto-resolved by git add -A.
      */
     checkpoint(id: string, options?: CheckpointOptions): Promise<CheckpointResult>;
+    private checkpointSerialized;
     private normalizeTarget;
     private mergeTree;
     /**
@@ -450,6 +453,7 @@ export declare class GitWorktreeEngine {
     prepareIntegration(id: string, request: {
         target: string;
     }): Promise<IntegrationPlan>;
+    private prepareIntegrationSerialized;
     /**
      * Apply a clean integration by atomically updating the explicit target
      * branch ref with compare-and-swap. The source worktree must be clean. A
@@ -457,6 +461,7 @@ export declare class GitWorktreeEngine {
      * leave every ref untouched.
      */
     integrate(id: string, request: IntegrationRequest): Promise<IntegrationResult>;
+    private integrateSerialized;
     private planCleanup;
     private executeCleanup;
     private cleanupInternal;
@@ -467,6 +472,7 @@ export declare class GitWorktreeEngine {
      * them. Cleanup refuses any path/branch that is not proven plugin-owned.
      */
     cleanup(id: string, options?: CleanupOptions): Promise<CleanupResult>;
+    private cleanupSerialized;
     /**
      * Reconcile durable records after a crash:
      *  - provisioning records with a clean, complete owned checkout are adopted as ready;
@@ -477,6 +483,7 @@ export declare class GitWorktreeEngine {
      * No uncommitted content of a ready worktree is ever overwritten or removed.
      */
     recover(): Promise<RecoveryReport>;
+    private recoverSerialized;
     private rollbackInterrupted;
 }
 /** Convenience factory mirroring the class constructor. */

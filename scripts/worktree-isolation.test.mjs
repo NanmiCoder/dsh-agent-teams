@@ -1917,4 +1917,111 @@ test('exhausted and nontransient record replacement failures stay bounded, prese
   assertNoTemps()
 })
 
+function makeSerializationProbe(delayMatch = 'worktree add', delayMs = 140) {
+  const dir = makeTemp('serialized-git-')
+  const wrapper = path.join(dir, 'git-probe.cjs')
+  const eventsDir = path.join(dir, 'events')
+  mkdirSync(eventsDir)
+  const source = [
+    "'use strict'",
+    "const fs = require('node:fs')",
+    "const path = require('node:path')",
+    "const cp = require('node:child_process')",
+    'const args = process.argv.slice(2)',
+    'const eventsDir = ' + JSON.stringify(eventsDir),
+    'const id = process.pid + "-" + Math.random().toString(16).slice(2)',
+    'const startedAt = Date.now()',
+    'fs.writeFileSync(path.join(eventsDir, id + ".start.json"), JSON.stringify({ pid: process.pid, args, at: startedAt }))',
+    'const joined = args.join(" ")',
+    'if (joined.includes(' + JSON.stringify(delayMatch) + ')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ' + String(delayMs) + ')',
+    'const result = cp.spawnSync("git", args, { stdio: "inherit", windowsHide: true })',
+    'const exitCode = result.status === null ? 1 : result.status',
+    'fs.writeFileSync(path.join(eventsDir, id + ".end.json"), JSON.stringify({ pid: process.pid, args, at: Date.now(), exitCode }))',
+    'if (result.error) { process.stderr.write(String(result.error.message)); process.exit(127) }',
+    'process.exit(exitCode)',
+    '',
+  ].join('\n')
+  writeFileSync(wrapper, source)
+  const events = () => {
+    const starts = new Map()
+    const ends = new Map()
+    for (const name of readdirSync(eventsDir)) {
+      if (!name.endsWith('.json')) continue
+      const value = JSON.parse(readFileSync(path.join(eventsDir, name), 'utf8'))
+      if (name.endsWith('.start.json')) starts.set(name.slice(0, -'.start.json'.length), value)
+      else if (name.endsWith('.end.json')) ends.set(name.slice(0, -'.end.json'.length), value)
+    }
+    return [...starts.entries()].map(([id, start]) => ({ id, args: start.args, start: start.at, end: ends.get(id)?.at }))
+  }
+  const clear = () => { rmSync(eventsDir, { recursive: true, force: true }); mkdirSync(eventsDir) }
+  return { wrapper, eventsDir, events, clear }
+}
+
+function overlappingIntervals(events) {
+  const pairs = []
+  for (let i = 0; i < events.length; i += 1) {
+    for (let j = i + 1; j < events.length; j += 1) {
+      const a = events[i]
+      const b = events[j]
+      if (a.start < b.end && b.start < a.end) pairs.push([a, b])
+    }
+  }
+  return pairs
+}
+
+test('concurrent worktree provisioning serializes repository metadata operations across engines', async () => {
+  const repo = initRepo('serialized-provision-')
+  const probe = makeSerializationProbe()
+  const alphaEngine = new GitWorktreeEngine({ repositoryRoot: repo.root, gitCommand: process.execPath, gitPrefixArgs: [probe.wrapper] })
+  const betaEngine = new GitWorktreeEngine({ repositoryRoot: repo.root, gitCommand: process.execPath, gitPrefixArgs: [probe.wrapper] })
+  await alphaEngine.initialize()
+  await betaEngine.initialize()
+  probe.clear()
+  const requests = [
+    { engine: alphaEngine, memberId: 'alpha' },
+    { engine: betaEngine, memberId: 'beta' },
+    { engine: alphaEngine, memberId: 'gamma' },
+    { engine: betaEngine, memberId: 'delta' },
+  ]
+  const records = await Promise.all(requests.map(({ engine, memberId }) => engine.provisionWorktree({ memberId, taskId: 'task-' + memberId, name: 'Member ' + memberId })))
+  const events = probe.events()
+  assert.equal(records.length, 4)
+  assert.equal(new Set(records.map((record) => record.path)).size, 4, 'every member still receives its own checkout')
+  assert.ok(events.length > 0, 'the real Git operations should pass through the observing wrapper')
+  assert.ok(events.every((event) => typeof event.end === 'number'), 'every Git invocation should finish')
+  const adds = events.filter((event) => event.args.join(' ').includes('worktree add'))
+  assert.equal(adds.length, 4, 'each member is provisioned by one real git worktree add')
+  assert.deepEqual(overlappingIntervals(events).map(([a, b]) => [a.args.join(' '), b.args.join(' ')]), [], 'Git operations sharing a repository common directory must not overlap while worktree metadata is being mutated')
+  for (const record of records) {
+    const engine = record.memberId === 'alpha' || record.memberId === 'gamma' ? alphaEngine : betaEngine
+    const status = await engine.getStatus(record.id)
+    assert.equal(status.state, 'ready')
+    assert.equal(status.clean, true)
+    assert.equal(status.headCommit, repo.base)
+  }
+})
+
+test('worktree provisioning in independent repositories is not unnecessarily serialized', async () => {
+  const first = initRepo('independent-provision-a-')
+  const second = initRepo('independent-provision-b-')
+  const firstProbe = makeSerializationProbe('worktree add', 180)
+  const secondProbe = makeSerializationProbe('worktree add', 180)
+  const firstEngine = new GitWorktreeEngine({ repositoryRoot: first.root, gitCommand: process.execPath, gitPrefixArgs: [firstProbe.wrapper] })
+  const secondEngine = new GitWorktreeEngine({ repositoryRoot: second.root, gitCommand: process.execPath, gitPrefixArgs: [secondProbe.wrapper] })
+  await firstEngine.initialize()
+  await secondEngine.initialize()
+  firstProbe.clear()
+  secondProbe.clear()
+  const [firstRecord, secondRecord] = await Promise.all([
+    firstEngine.provisionWorktree({ memberId: 'alpha' }),
+    secondEngine.provisionWorktree({ memberId: 'beta' }),
+  ])
+  const adds = [...firstProbe.events(), ...secondProbe.events()].filter((event) => event.args.join(' ').includes('worktree add'))
+  assert.equal(adds.length, 2)
+  assert.ok(adds.every((event) => typeof event.end === 'number'))
+  assert.ok(overlappingIntervals(adds).length >= 1, 'a repository-scoped queue must not become a process-wide Git lock')
+  assert.equal((await firstEngine.getStatus(firstRecord.id)).clean, true)
+  assert.equal((await secondEngine.getStatus(secondRecord.id)).clean, true)
+})
+
 //__MORE__

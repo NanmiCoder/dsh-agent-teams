@@ -746,6 +746,31 @@ interface RegisteredWorktree {
   readonly prunable: boolean
 }
 
+// Git's linked-worktree administration is shared by every engine using the same
+// common directory. Keep this process's engine operations on that directory
+// strictly ordered: concurrent `git worktree add` can inspect another add's
+// half-created administration directory and fail with e.g.
+// "failed to read .git/worktrees/<other>/commondir". This is an in-process
+// queue keyed by the canonical common directory, not a cross-process lock;
+// unrelated repositories do not wait for each other.
+const repositoryGitOperationTails = new Map<string, Promise<void>>()
+
+async function withRepositoryGitLock<T>(gitCommonDir: string, operation: () => Promise<T>): Promise<T> {
+  const key = process.platform === 'win32' ? gitCommonDir.toLowerCase() : gitCommonDir
+  const previous = repositoryGitOperationTails.get(key) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const tail = previous.then(() => gate)
+  repositoryGitOperationTails.set(key, tail)
+  await previous
+  try {
+    return await operation()
+  } finally {
+    release()
+    if (repositoryGitOperationTails.get(key) === tail) repositoryGitOperationTails.delete(key)
+  }
+}
+
 function parseWorktreeList(output: string): RegisteredWorktree[] {
   const entries: RegisteredWorktree[] = []
   let current: { path: string; head: string | null; branch: string | null; detached: boolean; bare: boolean; locked: boolean; prunable: boolean } | null = null
@@ -1173,6 +1198,10 @@ export class GitWorktreeEngine {
    */
   async provisionWorktree(request: ProvisionWorktreeRequest): Promise<WorktreeRecord> {
     const paths = await this.ready()
+    return withRepositoryGitLock(paths.gitCommonDir, () => this.provisionWorktreeSerialized(paths, request))
+  }
+
+  private async provisionWorktreeSerialized(paths: InitializedPaths, request: ProvisionWorktreeRequest): Promise<WorktreeRecord> {
     if (!isRecordObject(request)) throw new WorktreeInputError('request', 'must be an object')
     const memberId = validateMemberId(request.memberId)
     const taskId = validateOptionalText(request.taskId, 'taskId', 512)
@@ -1271,6 +1300,11 @@ export class GitWorktreeEngine {
 
   /** Inspect tracked/untracked/conflicted state of a ready plugin-owned worktree. */
   async getStatus(id: string): Promise<WorktreeStatus> {
+    const paths = await this.ready()
+    return withRepositoryGitLock(paths.gitCommonDir, () => this.getStatusSerialized(id))
+  }
+
+  private async getStatusSerialized(id: string): Promise<WorktreeStatus> {
     const { record } = await this.requireReadyRecord(id)
     const paths = await this.ready()
     this.assertRecordOwnership(record, paths)
@@ -1317,9 +1351,14 @@ export class GitWorktreeEngine {
    * to commit rather than being auto-resolved by git add -A.
    */
   async checkpoint(id: string, options: CheckpointOptions = {}): Promise<CheckpointResult> {
+    const paths = await this.ready()
+    return withRepositoryGitLock(paths.gitCommonDir, () => this.checkpointSerialized(id, options))
+  }
+
+  private async checkpointSerialized(id: string, options: CheckpointOptions): Promise<CheckpointResult> {
     const { record } = await this.requireReadyRecord(id)
     if (!isRecordObject(options)) throw new WorktreeInputError('options', 'must be an object')
-    const status = await this.getStatus(id)
+    const status = await this.getStatusSerialized(id)
     const message = options.message === undefined ? 'AgentTeams checkpoint for ' + record.memberId + ' (' + record.id + ')' : validateCommitMessage(options.message, 'message')
     const authorOverride: { name?: string; email?: string } = {}
     if (options.author !== undefined) {
@@ -1392,12 +1431,17 @@ export class GitWorktreeEngine {
    * A target branch that is checked out is never mutated by this engine.
    */
   async prepareIntegration(id: string, request: { target: string }): Promise<IntegrationPlan> {
+    const paths = await this.ready()
+    return withRepositoryGitLock(paths.gitCommonDir, () => this.prepareIntegrationSerialized(id, request))
+  }
+
+  private async prepareIntegrationSerialized(id: string, request: { target: string }): Promise<IntegrationPlan> {
     const { record } = await this.requireReadyRecord(id)
     const paths = await this.ready()
     this.assertRecordOwnership(record, paths)
     if (!isRecordObject(request)) throw new WorktreeInputError('request', 'must be an object')
     const sourceBranch = record.branch
-    const status = await this.getStatus(id)
+    const status = await this.getStatusSerialized(id)
     const targetInfo = await this.normalizeTarget(request.target, record.branchRef, id)
     const sourceCommit = await this.revParseCommit(paths.repositoryRoot, record.branchRef)
     if (sourceCommit !== status.headCommit) throw new WorktreeStateError('source_moved', 'Source branch tip ' + sourceCommit + ' differs from checked-out HEAD ' + status.headCommit, id)
@@ -1448,14 +1492,19 @@ export class GitWorktreeEngine {
    * leave every ref untouched.
    */
   async integrate(id: string, request: IntegrationRequest): Promise<IntegrationResult> {
+    const paths = await this.ready()
+    return withRepositoryGitLock(paths.gitCommonDir, () => this.integrateSerialized(id, request))
+  }
+
+  private async integrateSerialized(id: string, request: IntegrationRequest): Promise<IntegrationResult> {
     const { record, paths } = await this.requireReadyRecord(id)
     if (!isRecordObject(request)) throw new WorktreeInputError('request', 'must be an object')
     if (request.expectedTargetCommit !== undefined && (typeof request.expectedTargetCommit !== 'string' || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(request.expectedTargetCommit))) throw new WorktreeInputError('expectedTargetCommit', 'must be a full lowercase commit object id')
     let requestedMessage: string | undefined
     if (request.message !== undefined) requestedMessage = validateCommitMessage(request.message, 'message')
-    const initialStatus = await this.getStatus(id)
+    const initialStatus = await this.getStatusSerialized(id)
     if (!initialStatus.clean) throw new WorktreeDirtyError(id, initialStatus, 'integrate')
-    const plan = await this.prepareIntegration(id, { target: request.target })
+    const plan = await this.prepareIntegrationSerialized(id, { target: request.target })
     if (request.expectedTargetCommit !== undefined && request.expectedTargetCommit !== plan.targetCommit) {
       throw new WorktreeIntegrationError('target_changed', 'Target ' + plan.targetBranch + ' moved: expected ' + request.expectedTargetCommit + ', observed ' + plan.targetCommit, { worktreeId: id, target: plan.targetBranch })
     }
@@ -1632,6 +1681,10 @@ export class GitWorktreeEngine {
    */
   async cleanup(id: string, options: CleanupOptions = {}): Promise<CleanupResult> {
     const paths = await this.ready()
+    return withRepositoryGitLock(paths.gitCommonDir, () => this.cleanupSerialized(paths, id, options))
+  }
+
+  private async cleanupSerialized(paths: InitializedPaths, id: string, options: CleanupOptions): Promise<CleanupResult> {
     this.assertRecordIdShape(id)
     if (!isRecordObject(options)) throw new WorktreeInputError('options', 'must be an object')
     if (options.force !== undefined && typeof options.force !== 'boolean') throw new WorktreeInputError('force', 'must be a boolean')
@@ -1659,6 +1712,10 @@ export class GitWorktreeEngine {
    */
   async recover(): Promise<RecoveryReport> {
     const paths = await this.ready()
+    return withRepositoryGitLock(paths.gitCommonDir, () => this.recoverSerialized(paths))
+  }
+
+  private async recoverSerialized(paths: InitializedPaths): Promise<RecoveryReport> {
     const records = await this.readAllRecords()
     const entries: RecoveryEntry[] = []
     for (const initial of records) {

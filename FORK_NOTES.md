@@ -35,7 +35,12 @@ Fresh local release-engineering checks on the bumped version `0.3.2`:
 
 `.github/workflows/fork-ci.yml` runs only in the fork with `permissions: contents: read`, no registry credentials and no release-creation or publish step. On pushes to `main` and `fix/**`, pull requests and manual dispatch it runs Ubuntu build/verify/pack, Windows static checks/package with CRLF-safe settings and strict pnpm pack check, and the desktop-install-policy matrix on Ubuntu and Windows. Fork workflow artifacts are short-lived and not guaranteed byte-identical to a release archive.
 
-This embedded notes snapshot was packed from the final corrected candidate commit with the version bump, product fix, regressions and release documentation together. Hosted results for that exact commit cannot be known while it is being committed; they are recorded after completion in the repository's later evidence history and on the fork release page. Earlier hosted outcomes are retained below so a green run is never confused with proof of absence of a race.
+The embedded notes snapshot was packed from the final corrected candidate commit `56d8faed568d872e52a9b460e2095490de3e2390` with the version bump, product fix, regressions and release documentation together. Its own results cannot be known while it is being packed. **After packing, both hosted Fork CI push runs on that exact commit completed `success`, with all four jobs successful on each run:**
+
+- [main run 52802193277](https://github.com/trung1560x2/dsh-agent-teams/actions/runs/52802193277): Windows static checks/package `163442222604` (full `pnpm verify` and `verify:coverage`), Ubuntu build/verify/pack `163442223055`, desktop install policy Windows `163442223239` and Ubuntu `163442223252`.
+- [fix/dsh-0.4.1-support run 52802192870](https://github.com/trung1560x2/dsh-agent-teams/actions/runs/52802192870): Windows static checks/package `163442222468`, Ubuntu build/verify/pack `163442223213`, desktop install policy Windows `163442223148` and Ubuntu `163442223237`.
+
+The annotated tag `v0.3.2` (tag object `5cd5a27ffc5a9545403695ba6f3bb073aa50be30`) points to that candidate, which is the source of the published [fork v0.3.2 release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2) and its assets. These hosted outcomes are recorded in repository documentation after the tag and release were created; the archive's embedded notes retain the pre-result snapshot and the live release page carries the appended outcome. Earlier hosted outcomes are retained below so a green run is never mistaken for proof that a race cannot occur.
 
 ## Historical supporting evidence: independently exercised rc.2 candidate
 

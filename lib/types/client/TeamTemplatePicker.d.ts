@@ -1,5 +1,6 @@
 /** Template picker dialog and its composer-toolbar launcher. */
 import type { AgentTeamsTranslate } from './locales.ts';
+import { type ComposerDraftActions } from './composer-draft.ts';
 import { type TeamTemplateId, type TemplateDraft } from './team-templates.ts';
 export interface TeamTemplateFormProps {
     readonly t: AgentTeamsTranslate;
@@ -14,12 +15,13 @@ export interface TeamTemplateDialogProps {
     readonly open: boolean;
     readonly onClose: () => void;
     /** Must return true only after the draft reached the composer. Never approves or sends anything. */
-    readonly onInsert: (text: string) => boolean;
+    readonly onInsert: (text: string) => boolean | Promise<boolean>;
     readonly t: AgentTeamsTranslate;
     readonly initialTemplateId?: TeamTemplateId;
 }
 export declare function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplateId }: TeamTemplateDialogProps): import("react").JSX.Element;
 /** Composer toolbar chip: drafts a template into the composer, never sends it. */
-export declare function AgentTeamsTemplateButton({ t }: {
+export declare function AgentTeamsTemplateButton({ t, inputActions }: {
     readonly t: AgentTeamsTranslate;
+    readonly inputActions?: ComposerDraftActions;
 }): import("react").JSX.Element;

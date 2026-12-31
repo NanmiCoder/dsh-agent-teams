@@ -15,9 +15,9 @@
   <a href="https://atomgit.com/NanmiCoder/dsh-agent-teams"><img src="https://atomgit.com/NanmiCoder/dsh-agent-teams/star/new_badge.svg" alt="AtomGit"></a>
 </p>
 
-## Fork 构建：DSH 0.4.1 与 v0.3 团队运维
+## Fork 构建：DSH 0.4.1 与 v0.4 团队运维
 
-这是 `trung1560x2/dsh-agent-teams` 的 fork。当前版本 **0.3.2** 是面向 DSH `0.4.1-alpha.1`（预览版）的最终修正本地构建实验性补丁发布，从 fork 的 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2) 分发，源码标记为 `v0.3.2`。它保留已恢复的全局 **Teams** 侧边栏入口与 **AgentTeams** 输入框按钮、在上游 PR #414 的 0.4 工作区根目录修复之上实现的预览宿主兼容，以及此前的 fork 功能：仅填入草稿的起点模板、成员观测与整队暂停/恢复/停止、角色工具预设、有界重试、并发上限和检查点恢复。v0.3 更新新增：队长也可将团队保存为模板的持久模板库、按成员的消息/停止/重试控制、可选的 token/成本/时间预算与停滞告警、可选的 Git 工作树与受守卫的本地集成、审批与审计安全策略，以及带显式恢复写回围栏的持久元数据恢复检查点。**这不是上游 npm 发布**，此 fork 版本也未发布到 npm；npm 包和插件页的“刷新”按钮指向上游包，不是此构建。fork 变更、验证证据与限制见 [FORK_NOTES.md](./FORK_NOTES.md)，细节见 [v0.3.2 发布说明](./release-notes/v0.3.2.md)。**此发布序列中较早的归档已被取代，请勿安装：** 其不可变标签与资产保持原样。[历史 v0.3.0 说明](./release-notes/v0.3.0.md)早于 Windows 工作区别名丢失更新修复；[历史 v0.3.1 说明](./release-notes/v0.3.1.md)包含该修复，但仍受 Windows 上偶发的并发 Git 工作树创建竞态影响。请安装 **0.3.2**：它在 Node 进程内串行化同一仓库的 Git 管理操作，是本系列最终修正补丁。本 fork 的 **Fork CI** 只构建、验证并上传 workflow artifact，从不发布或部署。托管 Actions 运行独立于本发布记录的本地验证。
+这是 `trung1560x2/dsh-agent-teams` 的 fork。当前源码是面向 DSH `0.4.1-alpha.1`（预览版）的 **0.4.0 发布候选**，**尚未发布或打标签**；上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)。候选版保留全局 **Teams** 侧边栏入口、**AgentTeams** 输入框按钮、预览宿主兼容与既有功能，并新增七个实验性 v0.4 方向：结构化 trace 与离线回放查看器；区分估算与实际回报的持久用量/预算账本；说明真实边界的 OS 沙箱适配器、可发现篡改的审计校验、审批预览、网络策略与仅含元数据的密钥引用/租约；带 DAG/线程的控制中心、暂停后编辑并在恢复时应用的指令、按需派生通知以及回退策略编辑器/API；带证明、审批、本地 PR 草稿和合作进程建议锁的 Git 集成队列；仅对主工作区和已绑定就绪工作树提供显式文件回滚的副作用日志；以及只读团队洞察建议。本次刷新候选修复了富文本输入框的模板草案写入路径：使用模板时通过宿主官方输入动作替换已有草案，并新增打包 Desktop 回归守卫。**这不是 npm 发布**，此 fork 未发布到 npm；npm 包与插件页的“刷新”指向上游包。候选状态、验证与限制见 [FORK_NOTES.md](./FORK_NOTES.md)，功能摘要见 [v0.4.0 发布说明](./release-notes/v0.4.0.md)，实际跑过与未跑过的见 [v0.4 验证证据](./docs/v0.4-verification-evidence.md)。**较早归档请勿安装：** 其不可变标签与资产保持原样。[历史 v0.3.0 说明](./release-notes/v0.3.0.md)早于 Windows 工作区别名丢失更新修复；[历史 v0.3.1 说明](./release-notes/v0.3.1.md)包含该修复，但仍受 Windows 上偶发并发 Git 工作树创建竞态影响；[修正后的 v0.3.2 说明](./release-notes/v0.3.2.md)描述上一个已发布构建。**Fork CI** 只构建、验证并上传 workflow artifact，从不发布或部署；托管结果独立于这里记录的本地验证。
 
 ## 一句话，拉起一支协作团队
 
@@ -26,29 +26,35 @@
 相比 DSH 自带子 Agent，它多了 3 件事：
 
 - **先审后跑**：默认先生成成员阵容和任务依赖图，点 **确认并启动团队** 后才创建子会话并派工。
-- **依赖自动调度与成员直连**：前置任务一完成自动解锁下一步，成员之间可直接互发消息，不用事事绕队长中转。
-- **异构模型与原生实时面板**：按角色分配不同模型，在原生「团队协作」标签页实时看进度、依赖图与历史归档。
+- **依赖自动调度与成员直连**：前置任务完成后自动解锁下一步，成员可直接互发消息，不用事事绕队长。
+- **异构模型与原生实时面板**：按角色分配不同模型，在原生「团队协作」标签页看进度、依赖图与历史归档。
 
 ## 安装此 fork 构建
 
-此 fork 构建以 `.tgz` 及匹配的 `.sha256` 从 fork 的 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2) 或 fork 的 Git 源分发，**不通过 npm 发布**。版本 **0.3.2** 未发布到 npm；请不要使用上游 npm 精确版本或插件页的“刷新”按钮安装此 fork。此 fork 的验证目标为 DSH `0.4.1-alpha.1`（预览版）；验证证据与限制见 [FORK_NOTES.md](./FORK_NOTES.md) 与 [v0.3 验证证据](./docs/v0.3-verification-evidence.md)。
+**v0.4.0 是尚未发布的本地发布候选。** 发布工程为验证生成本地 `.tgz` 与匹配 `.sha256`，目前尚无对应 fork Release 资产。不要期望通过上游 npm 精确版本或插件页“刷新”安装它。上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)，其归档不是 v0.4 代码。目标宿主为 DSH `0.4.1-alpha.1`（预览版）；证据与边界见 [FORK_NOTES.md](./FORK_NOTES.md)、[v0.4 验证证据](./docs/v0.4-verification-evidence.md) 与已发布的 [v0.3 验证证据](./docs/v0.3-verification-evidence.md)。
 
-### 使用 Fork CI 产物或本地构建包
+### 从源码或本地候选包构建
 
-1. 从 [v0.3.2 fork 发布](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2) 下载 `nanmicoder-dsh-agent-teams-0.3.2.tgz` 及其 `.sha256`；或从成功的 [Fork CI 运行](https://github.com/trung1560x2/dsh-agent-teams/actions) 下载 `dsh-agent-teams-fork-<commit-sha>` artifact zip，并解压出 `dsh-agent-teams-fork.tgz` 与其 `.sha256` 文件（workflow artifact 保留 14 天）。修正后的 0.3.2 归档由通过本地构建、类型检查、完整验证门禁与产物戳检查的源码构建；候选提交与带标签修订的托管 Fork CI 结果另行记录在 [FORK_NOTES.md](./FORK_NOTES.md)。workflow artifact 不保证与发布归档逐字节相同。也可以从已打标签的 fork 检出处本地构建：
+1. 在候选修订的 fork 检出运行下列命令后再打包。不要依赖 `pnpm pack` 执行项目 `prepublishOnly` 脚本（`pnpm build && pnpm verify`）：本候选在 Windows 上打包时该钩子并未被调用。候选版通过显式执行 `pnpm build`、`pnpm typecheck`、`pnpm verify` 门禁后再打包并审计。候选提交若有成功的托管 Fork CI 运行，会上传 `dsh-agent-teams-fork-<commit-sha>`，包含 `dsh-agent-teams-fork.tgz` 及 `.sha256`（保留 14 天）；workflow artifact 不保证与本地包逐字节一致。v0.4 候选的托管结果在记录前不作通过声明。
 
    ```sh
    pnpm install --frozen-lockfile
    pnpm build
+   pnpm typecheck
+   pnpm verify
    pnpm pack
    ```
 
-2. 按[产物校验与安装说明](./FORK_NOTES.md#ci-and-release-artifacts) 将发布包或 CI 归档与 `.sha256` 核对，或记下本地生成的 `.tgz` 路径。
-3. 在 DSH Desktop 打开 **插件**，如已安装旧的上游 `dsh-agent-teams` 条目请先移除，再点击 **添加插件** 选择 `.tgz`。不要对 `desktop` profile 使用解压后的 CLI。若入口未显示，请刷新页面或重启应用；既有团队保留在工作区 `.agent-teams` 状态中。
+2. 按 `.sha256` 核对归档，并阅读 [FORK_NOTES.md](./FORK_NOTES.md#ci-and-release-artifacts) 的产物说明。v0.4 候选的本地摘要与目录审计记录在归档之外的 [v0.4 验证证据](./docs/v0.4-verification-evidence.md)。
+3. 仅在候选获得明确发布授权并正式发布后，才在 DSH Desktop 打开 **插件**，如已有旧 `dsh-agent-teams` 条目先移除，再点击 **添加插件** 选择已校验 `.tgz`。不要对 `desktop` profile 使用解压后的 CLI。入口未显示时刷新或重启；既有团队留在工作区 `.agent-teams`。
 
 ### 从 fork 的 Git 源安装
 
-修正后的 v0.3.2 源码发布在 fork 的 `v0.3.2` 标签。如果你的 DSH 版本支持在 **插件 → 添加插件** 中填写 Git 源，可填写 `https://github.com/trung1560x2/dsh-agent-teams`；宿主的 Git 支持与 ref 选择决定实际获得的提交。Git 安装不是经过验证的归档，也不支持 DSH 原生在线更新按钮。如需可复现的 fork 构建，请优先使用 `v0.3.2` Release 附带的已校验 `.tgz`。
+fork 源码地址为 `https://github.com/trung1560x2/dsh-agent-teams`。若 DSH 支持在 **插件 → 添加插件** 中填写 Git 源，宿主的 Git 支持与 ref 选择决定实际提交；默认分支可能领先于上次正式发布。Git 安装不是经校验的归档，也不支持原生在线更新按钮。需要可复现安装时，请优先使用已发布 Release 附带且经校验的 `.tgz`。
+
+### 上游 npm 包（不是此 fork）
+
+上游 NanmiCoder 项目独立发布[上游 npm 包](https://www.npmjs.com/package/@nanmicoder/dsh-agent-teams)。安装它得到上游代码，不包含此 fork 改动。上游宿主要求与安装命令见 [上游 README](https://github.com/NanmiCoder/dsh-agent-teams#readme) 及 Releases。
 
 ### 上游 npm 包（不是此 fork）
 
@@ -79,6 +85,16 @@
 - **标准与加固安全模式。** `security.mode` 默认为 `standard`：保留原有工具策略行为，审计为最佳努力，不请求审批或沙箱。角色预设与模板仍只是工具名称过滤，不是隔离。`hardened` 模式必须成功注册宿主工具前后置钩子，否则拒绝启动。协调类与只读工具无需审批即运行；shell、文件写入、网络与未知工具每次调用都需要**宿主审批服务**重新允许，审批服务不可用则失败关闭（拒绝），并遵循宿主的拒绝/取消决定。组合代码执行工具（`run_code`/`execute_tool`）在审批前就被一律拒绝。若宿主挂载了沙箱服务，插件会为成员会话请求配置的模式（`read-only`、默认 `workspace-write` 或 `danger-full-access`）；界面如实显示宿主报告的可用/不可用/错误与 partial/full，不据此宣称已隔离。审批与工具元数据写入有界、脱敏为最佳努力的 JSONL 审计日志；加固模式下若作出风险决定前的审计写入不可用，风险工具会被拒绝。详见[安全契约](./docs/security-contract.md)。
 - **持久恢复元数据与写回围栏。** `team.json` 仍是权威状态。带校验和的派生边车 `recovery-checkpoint.json` 只保存精简投影：任务/成员前沿、邮箱账本与事件游标，绝不含提示词、输出、发现、证据、产物、凭据或围栏令牌。现有的显式恢复会核对边车，并把每个符合条件的开放成员 attempt 仅重新武装一次，保留 attempt id，同时换发新的运行时 epoch 与围栏令牌；恢复后的成员写回必须携带该令牌，缺失、伪造或已过期的令牌会被拒绝。已完成/已取消任务不受影响；没有自动恢复，也没有新的 HTTP 检查点接口。这是带至少一次恢复钩子的崩溃可恢复元数据，不是分布式事务或恰好一次执行；两个文件之间发生崩溃可能让边车保持陈旧，直到下一次写入或显式恢复，边车也从不用于重建团队状态。完全相同的重复汇报可以去重，但同一组 ids 下改动过的内容会被当作新消息。详见[恢复契约](./docs/recovery-contract.md)。
 
+## 使用 v0.4 功能（发布候选）
+
+所有 v0.4 功能为可选或增量能力，v0.2/v0.3 默认行为保持不变；在本机仍属实验性。精确字段、上限与错误以契约文档为准，[v0.4 验证证据](./docs/v0.4-verification-evidence.md)区分合成/桩宿主检查与真实安装包 Desktop 运行。
+
+- **Trace、用量账本与可观测性视图。** 配置 `observability.traces` / `observability.budgets` 才启用持久元数据 trace 与已提交用量记账；没有 `observability` 块时关闭，旧行为不变。认证 owner 路由 `GET /plugins/dsh-agent-teams/observability`（`view=overview|status|traces|budget`、过滤、游标）与 `/observability/export` 提供脱敏元数据与规范导出。Trace 不记录提示词、消息、输出、工具参数或请求头，也未加密。账本区分字符估算与主机会话报告的已提交实际用量；金额只是显式费率估算，绝不是账单。治理是消费后轮询评估，不是请求前硬拦截。回放只消费导出事件、离线进行，摘要证明包完整性而非签名者真实性。见 [trace 契约](./docs/trace-contract.md)、[用量预算契约](./docs/usage-budget-contract.md)与[可观测性契约](./docs/observability-contract.md)。
+- **沙箱边界、审计校验、审批预览、网络策略与密钥引用。** 加固模式可请求宿主 OS 隔离器；适配器失败关闭，绝不静默退回非隔离执行。本机真实 Windows 适配器报告 `windows-acl`，最多提供部分文件写入/删除隔离；宿主缺少 `koffi`，实际受限执行未验证。进程内钩子不隔离网络、进程或凭据。`GET /plugins/dsh-agent-teams/security` 新增 `hardening`、`network`、`secrets`；`GET .../security/audit/verify` 校验哈希链（仅 `empty`/`legacy`/`intact` 时 `ok:true`；发现篡改仍 HTTP 200 但 `ok:false`）。这是可发现篡改，不是 WORM：同时一致重写全部链段与本地锚点不可发现。审批预览会脱敏且仅作建议，绝不自动批准。网络策略对宿主内联网络分类调用的 URL 提取是启发式，不是防火墙。密钥引用/租约 API 仅存元数据，绝不保存明文值，也没有 HTTP 路由。见[安全契约](./docs/security-contract.md)。
+- **控制中心、回退策略与团队洞察。** owner 专用 `/plugins/dsh-agent-teams/control-center` 路由与 captain 专属 `agent_teams_control_center` 工具提供 DAG 快照、有界线程、仅在暂停/部分状态可提交并在显式恢复时应用的指令修订，以及按需派生通知（无后台推送/轮询）。`/control-center/fallback` 允许所有者读取并以 CAS 修改每成员最多八条 `{provider, model}` 的有序 `fallbackChain`，每条由宿主校验；在线编辑只影响后续回合。有序多跳切换已在进程内用原生模型失败路径与每回合锁存边界验证；真实供应商故障转移与计费未执行。`/plugins/dsh-agent-teams/insights` 从快照、trace 与经验证用量报告生成只读建议；只有显式 `snapshot` 动作才写入最新带校验报告。建议始终需要人工复核，绝不自动施加；费用是显式费率估算而非账单，模板/角色/模型队列相互重叠不可相加。见[控制中心契约](./docs/control-center-contract.md)与[洞察契约](./docs/insights-contract.md)。
+- **运维中心：Git 队列、证明/审批、审计与回滚。** 启用 `worktrees.enabled` 后，`GET|POST /plugins/dsh-agent-teams/integration-queue` 可入队成员工作树候选，在一次性候选中运行配置检查生成证明，并仅在显式审批绑定证明和快进检查通过后集成到当前检出主分支。绝不自动批准；本地 PR 草稿 `networkCreated:false`，不推送、不创建远程 PR。`GET|POST /plugins/dsh-agent-teams/recovery` 每次只读一个范围（主工作区或精确且已绑定就绪的 `worktreeId`）；`POST` 的 `action:"rollback"` 必须提供字面量 `true` 或 `"ROLLBACK_FILE_EFFECTS"` 确认、1–64 个回执 id 与可选 `force`。只为受管 `write`/`edit`/`apply_patch` 的常规文件记录预映像。回滚必须显式触发、绝不自动，只恢复文件字节；不能撤销 shell/网络/MCP/未知工具或非文件副作用，不改写 Git 或任务；个别回执独立处理，拒绝时可能已有部分恢复。运维中心也展示只读 `/insights`。见[集成工作流契约](./docs/integration-workflow-contract.md)、[恢复集成契约](./docs/recovery-integration-contract.md)、[副作用日志契约](./docs/recovery-side-effects-contract.md)与[运行时路由契约](./docs/v04-runtime-integration-routes-contract.md)。
+- **诚实证据边界。** 真实安装 DSH Desktop 走查以 43/43 断言通过，覆盖真实团队流程、主工作区受管 write/edit 回滚与认证路由读取；模型端点由确定性本地回环测试替身替代（`realProviderUsed:false`）。修复模板草案后，真实 Electron/Lexical 输入框探针在叠加编译客户端的全新一次性 profile 中以 11/11 通过；打包 Desktop 回归以 22/22 通过，确认 13 段草案替换了原有 142 字符草案，并在 3 秒内保持预期内容（回环测试替身，未发送）。这两次探测安装的是修复后的编译检出，而非最终重新打包的归档。v0.4 界面面板与绑定工作树回滚未在 Desktop 上视觉或交互走查。其余 API/运行时证据来自合成或 headless mock-host，不是实时 Desktop。Git 锁只协调本机合作进程，不约束任意工具或分布式文件系统。审计可发现篡改但非 WORM；日志预映像未加密；密钥租约仅元数据。未发起付费供应商请求，也未观察实际计费金额。
+
 ## 常用配置
 
 默认开箱即用，如需覆盖可在 profile 的 `cordis.patch.yml` 中配置 `agent-teams`：
@@ -95,10 +111,11 @@
 | `retryBaseDelayMs` / `retryMaxDelayMs` | `1000` / `30000` | 自动重试的指数退避起始值与单次等待上限（毫秒） |
 | `slashCommand` | `true` | 设为 `false` 可关闭 `/agent-teams` 入口，仅保留自然语言触发 |
 | `templateStorePath` | `$DSH_HOME/agent-teams/templates.json` | 可选：跨工作区共享的自定义模板库文件，位于工作区之外 |
-| `security` | `standard`，成员沙箱模式 `workspace-write` | 可选 `{ mode: 'standard' \| 'hardened', memberSandbox: 'read-only' \| 'workspace-write' \| 'danger-full-access' }`；沙箱模式只是向宿主提出的请求，不是插件自行强制执行的边界 |
+| `security` | `standard`，成员沙箱模式 `workspace-write` | 可选 `mode`（`standard` \| `hardened`）、`memberSandbox`（`read-only` \| `workspace-write` \| `danger-full-access`），以及 v0.4 加固/网络/密钥设置和 `requireHostSandbox`（仅 hardened 的 `confined` \| `full`）；沙箱模式是向宿主的请求，不是插件强制边界 |
 | `budgets` | 未设置（不限额） | 可选 `teamDefaults`、按 `members` 覆盖与显式 `modelRates`，用于 token/成本/时间/停滞治理；`warningRatio` 默认 `0.8` |
 | `worktrees` | `{ enabled: false }` | 可选：为选中的 `members` 提供 Git 工作树隔离；只是目录与分支隔离，绝不是 OS 沙箱 |
 | `operations` | 每 `2000` ms 轮询 | 可选的运维覆盖项：`stateDir`、`budgets`、`worktrees`、`pollIntervalMs`（最小 50 ms） |
+| `observability` | 未设置（关闭） | 可选 v0.4 `traces`、`budgets` 持久元数据/用量设置、`projectId`、`pollIntervalMs`、`estimateCharsPerToken`；见可观测性与用量预算契约 |
 
 成员终态瞬时失败会在同一任务、同一成员上按持久化的有界退避自动重试；永久错误或自动重试预算耗尽仍保持 `failed`，等待队长显式转派。`team.json` 是权威检查点：重启保留已完成的任务与成员记录、已消耗的重试预算及待执行的退避截止时间；恢复后的团队仍以暂停状态开始，需要显式恢复/准入。在 v0.3 中，恢复边车与恢复写回围栏围绕该流程增加元数据核对与写回保护；它们不替代 `team.json`，也不让工具副作用变成恰好一次。可重试错误、并发上限与重启语义详见 [docs/usage.md](./docs/usage.md) 及[恢复契约](./docs/recovery-contract.md)。
 
@@ -121,8 +138,10 @@
 
 | 指南 | 内容 |
 | --- | --- |
-| [使用指南](./docs/usage.md) | 架构、23 个工具、状态机、模板库、按成员控制、预算/工作树/安全、恢复、角色预设、可靠性、`toolPolicies`、多角色 `profiles`、Web UI 与质量门禁 |
-| [v0.3 验证证据](./docs/v0.3-verification-evidence.md) | 本地与独立门禁、真实宿主 GUI 与 AI 模板流程、安全探针、浏览器夹具、打包校验和与已知 v0.3 限制 |
+| [使用指南](./docs/usage.md) | 架构、24 个工具、状态机、模板库、按成员控制、预算/工作树/安全、恢复、角色预设、可靠性、`toolPolicies`、多角色 `profiles`、Web UI、质量门禁与 v0.4 运维/控制中心 |
+| [v0.4 验证证据](./docs/v0.4-verification-evidence.md) | 刷新后的候选门禁、248 个 v0.4 测试、修复后的模板草案探针、安装包 Desktop 43/43 团队/回滚证明、mock-host 浏览器报告、归档审计与诚实限制 |
+| [v0.4.0 发布说明](./release-notes/v0.4.0.md) | 候选版双语功能摘要、修复、配置指引、证据与限制 |
+| [v0.3 验证证据](./docs/v0.3-verification-evidence.md) | 本地与独立门禁、真实宿主 GUI 与 AI 模板流程、安全探针、浏览器夹具、打包校验和与历史已知 v0.3 限制 |
 | [维护与发布](./docs/maintenance-workflow.md) | Fork CI、产物、兼容策略与旧宿主处理 |
 | [验证指南](./docs/verification-guide.md) | 离线、组合、真实 e2e 与 GUI 验证 |
 | [插件开发与 Skill](./docs/developing-dsh-plugins.md) | DSH 插件开发指南；上游 Skill 可通过 `npx skills add NanmiCoder/dsh-agent-teams --skill dsh-plugin-development` 安装 |
@@ -131,7 +150,7 @@
 pnpm install && pnpm build && pnpm verify
 ```
 
-`pnpm verify` 已包含 `pnpm verify:v03`，会运行十二个随包提供的 v0.3 套件（安全、恢复、模板、成员控制及其集成、资源治理器、工作树、运行时运维，以及三个界面渲染套件）；`pnpm verify:coverage` 也会自动发现它们。`docs/*-verification/` 下的浏览器截图报告是单独的夹具证据，`pnpm verify` 不会重新生成；最终真实宿主 GUI 走查同样是独立检查，不属于门禁步骤。
+`pnpm verify` 同时包含 `pnpm verify:v03`（十二个随包 v0.3 套件）与 `pnpm verify:v04`（显式列出的 18 个 v0.4 套件、248 个测试：控制中心运行时/界面、回退策略 API/界面、审计/运维/洞察路由、Git 集成队列、运行时可观测性、可观测性/运维中心界面、恢复集成、安全加固、副作用日志、团队洞察、trace 存储、用量账本、Desktop 草案回归测试及 Desktop 夹具/实时守卫）。刷新候选的完整运行以 0 退出（607.1 秒）：963 通过、0 失败，4 个既有的受平台条件限制的 POSIX 权限探针跳过。模板草案探针与打包 Desktop 草案回归是独立的 Electron 运行，不由该门禁重新生成。随后执行 `pnpm verify:git-artifact`；`pnpm verify:release` 与 `pnpm verify:readme` 单独校验元数据。`pnpm verify:coverage` 也会自动发现随包测试。`docs/*-verification/` 下的报告是独立的 headless Chromium mock-host 证据，`pnpm verify` 不会重新生成；安装包 Desktop 运行同样独立于该门禁。
 
 ## 许可证
 

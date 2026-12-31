@@ -6,15 +6,41 @@ import { join } from 'node:path'
 import { readTeamSync } from './state.ts'
 import type { TeamState } from './types.ts'
 import {
-  appendSecurityAudit, auditFilePath, readSecurityAudit,
+  appendSecurityAudit, auditFilePath, readSecurityAudit, verifySecurityAudit,
   MAX_AUDIT_SEGMENTS, MAX_AUDIT_SEGMENT_BYTES, MAX_AUDIT_SNAPSHOT_EVENTS,
-  type AuditEventType, type SecurityAuditEvent, type SecurityRiskClass,
+  type AuditEventType, type AuditVerificationResult, type SecurityAuditEvent, type SecurityRiskClass,
 } from './security-audit.ts'
+import { buildApprovalPreview, formatApprovalPreview } from './security-hardening-preview.ts'
+import {
+  createNetworkEnforcementHook, evaluateNetworkToolCall, NETWORK_POLICY_LIMITATIONS, parseNetworkPolicy,
+  type NetworkEnforcementDecision, type NetworkPolicy, type NetworkPolicyInput,
+} from './security-hardening-network.ts'
+import {
+  assessHostSandbox, describeHostSandbox,
+  type HostSandboxAssessment, type HostSandboxRequirement, type HostSandboxSurface, type SandboxCapabilitySnapshot, type TeamSandboxMode,
+} from './security-hardening-sandbox.ts'
+import {
+  issueSecretLease as issueBrokerLease, listSecretLeases as listBrokerLeases, readSecretStore, registerSecretReference as registerBrokerReference,
+  revokeSecretLease as revokeBrokerLease, secretLeaseStatus, secretStorePath, summarizeSecretStore, useSecretLease as useBrokerLease,
+  type IssueSecretLeaseRequest, type RegisterSecretReferenceRequest, type RevokeSecretLeaseOptions, type SecretLease, type SecretLeasePublicView, type SecretLeaseSummary, type SecretReference, type UseSecretLeaseRequest, type UseSecretLeaseResult,
+} from './security-hardening-secrets.ts'
 
 export type TeamSecurityMode = 'standard' | 'hardened'
-export type TeamSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access'
-export interface TeamSecurityConfig { mode?: TeamSecurityMode; memberSandbox?: TeamSandboxMode }
-export interface ResolvedTeamSecurity { readonly mode: TeamSecurityMode; readonly memberSandbox: TeamSandboxMode }
+export type { TeamSandboxMode, HostSandboxRequirement, SandboxCapabilitySnapshot } from './security-hardening-sandbox.ts'
+export interface TeamSecurityConfig {
+  mode?: TeamSecurityMode
+  memberSandbox?: TeamSandboxMode
+  /** Opt-in fail-closed host confinement requirement. Only valid in hardened mode. */
+  requireHostSandbox?: HostSandboxRequirement
+  /** Opt-in egress allowlist metadata evaluated on network-classified member tool calls. */
+  networkPolicy?: NetworkPolicyInput
+}
+export interface ResolvedTeamSecurity {
+  readonly mode: TeamSecurityMode
+  readonly memberSandbox: TeamSandboxMode
+  readonly requireHostSandbox?: HostSandboxRequirement
+  readonly networkPolicy?: NetworkPolicy
+}
 
 export function parseTeamSecurityConfig(input: TeamSecurityConfig | undefined): ResolvedTeamSecurity {
   const mode = input?.mode ?? 'standard'
@@ -23,7 +49,17 @@ export function parseTeamSecurityConfig(input: TeamSecurityConfig | undefined): 
   if (memberSandbox !== 'read-only' && memberSandbox !== 'workspace-write' && memberSandbox !== 'danger-full-access') {
     throw new Error(`agent-teams: invalid security.memberSandbox ${JSON.stringify(memberSandbox)}; expected "read-only", "workspace-write" or "danger-full-access"`)
   }
-  return { mode, memberSandbox }
+  const requireHostSandbox = input?.requireHostSandbox
+  if (requireHostSandbox !== undefined) {
+    if (requireHostSandbox !== 'confined' && requireHostSandbox !== 'full') throw new Error(`agent-teams: invalid security.requireHostSandbox ${JSON.stringify(requireHostSandbox)}; expected "confined" or "full"`)
+    if (mode !== 'hardened') throw new Error('agent-teams: security.requireHostSandbox is only valid with security.mode "hardened"')
+  }
+  const networkPolicy = input?.networkPolicy === undefined ? undefined : parseNetworkPolicy(input.networkPolicy)
+  return {
+    mode, memberSandbox,
+    ...requireHostSandbox === undefined ? {} : { requireHostSandbox },
+    ...networkPolicy === undefined ? {} : { networkPolicy },
+  }
 }
 
 export const DEFAULT_TEAM_SECURITY: ResolvedTeamSecurity = { mode: 'standard', memberSandbox: 'workspace-write' }
@@ -66,30 +102,40 @@ type SessionLike = { header?: { cwd?: string; parentSession?: string; id?: strin
 type LiveAgentLike = Agent & { session?: SessionLike; id?: string }
 interface MemberBinding { readonly teamId: string; readonly teamName: string; readonly stateRoot: string; readonly memberName: string; readonly memberId: string }
 interface PendingCall { readonly binding: MemberBinding; readonly risk: SecurityRiskClass; readonly approvalRequired: boolean; readonly outcomeLogged?: boolean }
-interface SandboxDescription { runner?: string; enforcement?: 'full' | 'partial' }
-interface SandboxService { describe?: (signal?: AbortSignal) => Promise<SandboxDescription | undefined> }
 interface SandboxPolicyService { resolve?: (input: unknown) => unknown }
 interface FsLike { sandboxMode?: unknown }
 interface ShellLike { sandboxMode?: unknown }
 interface PreDecision { kind: 'allow' | 'deny' | 'cancel' | 'ask' | string; reason?: string; info?: { name?: string; code?: string } }
-interface ToolExecLike { callId?: unknown; name?: unknown; agent?: Agent; signal?: AbortSignal }
+interface ToolExecLike { callId?: unknown; name?: unknown; agent?: Agent; signal?: AbortSignal; arguments?: unknown }
 interface ToolResultLike { isError?: boolean; error?: { info?: { code?: string; name?: string } } }
 type PreHook = (exec: ToolExecLike, next: () => Promise<PreDecision>) => Promise<PreDecision>
 type PostHook = (exec: ToolExecLike, result: ToolResultLike, next: () => Promise<unknown>) => Promise<unknown>
 
-export interface SandboxCapabilitySnapshot {
-  readonly status: 'available' | 'unavailable' | 'error'
-  readonly runner?: string
-  readonly enforcement?: 'full' | 'partial'
-  readonly sandboxServiceMounted: boolean
-  readonly sandboxPolicyServiceMounted: boolean
-  readonly filesystemConfinementAvailable: boolean
-  readonly shellConfinementAvailable: boolean
-  readonly configuredMemberMode: TeamSandboxMode
-  readonly guarantees: string
+export interface HardeningSnapshot {
+  readonly version: 1
+  readonly requireHostSandbox: HostSandboxRequirement | null
+  readonly hostSandbox: HostSandboxAssessment
+  readonly previews: {
+    readonly fileChanges: 'sanitized_unified_diff_within_bounds'
+    readonly shell: 'bounded_redacted_command_with_risk_signals'
+    readonly autoApproval: false
+    readonly note: string
+  }
+  readonly auditIntegrity: AuditVerificationResult
+  readonly auditIntegrityNote: string
+}
+export interface NetworkPolicySnapshot {
+  readonly configured: boolean
+  readonly policy: NetworkPolicy | null
+  readonly enforcement: 'pre-execute-allowlist-for-network-classified-tools'
+  readonly limitations: readonly string[]
+}
+export interface SecretsSnapshot extends SecretLeaseSummary {
+  readonly scope: 'team'
+  readonly status: 'ok' | 'error'
+  readonly store: string
   readonly note: string
 }
-
 export interface SecuritySnapshot {
   readonly ok: true
   readonly mode: TeamSecurityMode
@@ -102,6 +148,9 @@ export interface SecuritySnapshot {
     readonly truncated: boolean
     readonly teamOnly: true
   }
+  readonly hardening: HardeningSnapshot
+  readonly network: NetworkPolicySnapshot
+  readonly secrets: SecretsSnapshot
   readonly limitations: readonly string[]
 }
 
@@ -109,6 +158,13 @@ export interface TeamSecurityRuntime {
   readonly config: ResolvedTeamSecurity
   bindTeam(stateRoot: string, team: TeamState): void
   applyMemberSandbox(agent: Agent | undefined): boolean
+  /** Replace (or clear, with undefined) the egress allowlist used for network-classified member calls. */
+  configureNetworkPolicy(policy: NetworkPolicyInput | undefined): NetworkPolicy | undefined
+  registerSecretReference(teamId: string, request: RegisterSecretReferenceRequest): SecretReference
+  issueSecretLease(teamId: string, request: IssueSecretLeaseRequest): SecretLease
+  useSecretLease(teamId: string, leaseId: string, request: UseSecretLeaseRequest): UseSecretLeaseResult
+  revokeSecretLease(teamId: string, leaseId: string, options?: { agentId?: string; now?: number }): SecretLease
+  listSecretLeases(teamId: string, options?: { now?: number }): { readonly references: readonly { id: string; name: string; provider: string; createdAt: string }[]; readonly leases: readonly SecretLeasePublicView[] }
   snapshot(input: { workspace: string; teamId: string; limit?: number; signal?: AbortSignal }): Promise<SecuritySnapshot>
 }
 
@@ -117,10 +173,30 @@ export function installTeamSecurity(ctx: Context, config: ResolvedTeamSecurity, 
   const bindings = new Map<string, MemberBinding>()
   const pending = new Map<string, PendingCall>()
   const sandboxed = new WeakSet<object>()
+  let activeNetworkPolicy: NetworkPolicy | undefined = config.networkPolicy
+  let boundStateRoot: string | undefined
   const warn = (message: string): void => { try { ctx.logger.warn(message) } catch { /* logging must not break enforcement */ } }
 
   const bindTeam = (stateRoot: string, team: TeamState): void => {
+    boundStateRoot = stateRoot
     for (const member of team.members) bindings.set(member.id, { teamId: team.id, teamName: team.name, stateRoot, memberName: member.name, memberId: member.id })
+  }
+
+  const hostSandboxSurface = (): HostSandboxSurface => ({
+    sandbox: service<unknown>(ctx, 'sandbox'), sandboxPolicy: service<unknown>(ctx, 'sandboxPolicy'),
+    fs: service<{ sandboxMode?: unknown }>(ctx, 'fs'), shell: service<{ sandboxMode?: unknown }>(ctx, 'shell'),
+  })
+
+  const TEAM_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
+  const secretRootFor = (stateRoot: string, teamId: string): string => {
+    if (!TEAM_ID.test(teamId)) throw new Error('agent-teams: invalid teamId for secret lease broker')
+    return join(stateRoot, 'security-secrets', teamId)
+  }
+  const auditBroker = (stateRoot: string, teamId: string, type: AuditEventType, actor: string, tool: string, extra: { code?: string; reason?: string }): boolean => {
+    try {
+      appendSecurityAudit(stateRoot, { type, mode: config.mode, teamId, memberName: actor, sessionId: '', callId: '', tool, ...extra })
+      return true
+    } catch (error: unknown) { warn(`agent-teams: secret broker audit append failed: ${String(error)}`); return false }
   }
 
   const findBinding = (agent: LiveAgentLike | undefined): MemberBinding | undefined => {
@@ -212,11 +288,32 @@ export function installTeamSecurity(ctx: Context, config: ResolvedTeamSecurity, 
       return { kind: 'deny', reason: 'AgentTeams hardened security audit is unavailable; member tool calls are denied until audit persistence recovers.', info: { name: 'AgentTeamsSecurityError', code: 'AGENT_TEAMS_AUDIT_UNAVAILABLE' } }
     }
     if (config.mode === 'hardened') applyMemberSandbox(exec.agent)
+    if (config.requireHostSandbox !== undefined) {
+      // Opt-in fail-closed confinement gate: without positive evidence of every
+      // host enforcement surface, no member call proceeds (not even read-only).
+      const snapshot = await describeHostSandbox(hostSandboxSurface(), { configuredMemberMode: config.memberSandbox, signal: exec.signal })
+      const assessment = assessHostSandbox(snapshot, config.requireHostSandbox)
+      if (!assessment.satisfied) {
+        const reason = `AgentTeams hardened security requires host sandbox enforcement "${config.requireHostSandbox}" for member "${binding.memberName}", but it is unavailable: ${assessment.code}: ${assessment.reason}`
+        record(binding, 'tool_denied', exec, { risk, approvalRequired, code: 'AGENT_TEAMS_SANDBOX_UNAVAILABLE', reason })
+        setPending(key, { binding, risk, approvalRequired, outcomeLogged: true })
+        return { kind: 'deny', reason, info: { name: 'AgentTeamsSandboxError', code: 'AGENT_TEAMS_SANDBOX_UNAVAILABLE' } }
+      }
+    }
     if (approvalRequired && risk === 'code_execution') {
       const reason = `AgentTeams hardened security refuses composite/code-execution tool "${String(exec.name ?? '')}" for member "${binding.memberName}": nested calls cannot be individually mediated.`
       record(binding, 'tool_denied', exec, { risk, approvalRequired: true, code: 'AGENT_TEAMS_COMPOSITE_UNSUPPORTED', reason })
       setPending(key, { binding, risk, approvalRequired, outcomeLogged: true })
       return { kind: 'deny', reason, info: { name: 'AgentTeamsSecurityError', code: 'AGENT_TEAMS_COMPOSITE_UNSUPPORTED' } }
+    }
+    if (activeNetworkPolicy !== undefined && risk === 'network') {
+      const networkDecision: NetworkEnforcementDecision = createNetworkEnforcementHook(activeNetworkPolicy)({ toolName: String(exec.name ?? ''), arguments: exec.arguments })
+      if (!networkDecision.allowed) {
+        const reason = `AgentTeams network policy denied member "${binding.memberName}" tool "${String(exec.name ?? '')}": ${networkDecision.reason}`
+        record(binding, 'tool_denied', exec, { risk, approvalRequired, code: networkDecision.code ?? 'AGENT_TEAMS_NETWORK_DENIED', reason })
+        setPending(key, { binding, risk, approvalRequired, outcomeLogged: true })
+        return { kind: 'deny', reason, info: { name: 'AgentTeamsNetworkPolicyError', code: networkDecision.code ?? 'AGENT_TEAMS_NETWORK_DENIED' } }
+      }
     }
     const decision = await next()
     if (decision.kind !== 'allow') {
@@ -237,7 +334,17 @@ export function installTeamSecurity(ctx: Context, config: ResolvedTeamSecurity, 
       return { kind: 'deny', reason, info: { name: 'AgentTeamsSecurityError', code: 'AGENT_TEAMS_AUDIT_UNAVAILABLE' } }
     }
     setPending(key, { binding, risk, approvalRequired: true })
-    return { kind: 'ask', reason: `AgentTeams hardened security requires your approval for member "${binding.memberName}" to use "${String(exec.name ?? '')}" (${risk} risk).` }
+    const baseReason = `AgentTeams hardened security requires your approval for member "${binding.memberName}" to use "${String(exec.name ?? '')}" (${risk} risk).`
+    let reason = baseReason
+    try {
+      // The host approval card renders this text verbatim: append a bounded,
+      // redacted preview after the unchanged first sentence. The preview only
+      // informs the human; it never approves and never reaches the audit log.
+      const workspaceRoot = (exec.agent as LiveAgentLike | undefined)?.session?.header?.cwd ?? binding.stateRoot
+      const preview = buildApprovalPreview({ toolName: String(exec.name ?? ''), arguments: exec.arguments, workspaceRoot })
+      reason = `${baseReason}\n${formatApprovalPreview(preview)}`
+    } catch (error: unknown) { warn(`agent-teams: approval preview unavailable: ${String(error)}`) }
+    return { kind: 'ask', reason }
   }
 
   const post: PostHook = async (exec, result, next) => {
@@ -271,48 +378,80 @@ export function installTeamSecurity(ctx: Context, config: ResolvedTeamSecurity, 
     if (config.mode === 'hardened') throw new Error('agent-teams: hardened security requires host tools/pre-execute and tools/post-execute hooks; refusing to start without enforcement', { cause: error })
   }
 
-  const probeSandbox = async (signal?: AbortSignal): Promise<SandboxCapabilitySnapshot> => {
-    const sandbox = service<SandboxService>(ctx, 'sandbox')
-    const policy = service<SandboxPolicyService>(ctx, 'sandboxPolicy')
-    const fs = service<FsLike>(ctx, 'fs')
-    const shell = service<ShellLike>(ctx, 'shell')
-    const base = {
-      sandboxServiceMounted: typeof sandbox?.describe === 'function',
-      sandboxPolicyServiceMounted: policy !== undefined,
-      filesystemConfinementAvailable: fs?.sandboxMode !== undefined,
-      shellConfinementAvailable: shell?.sandboxMode !== undefined,
-      configuredMemberMode: config.memberSandbox,
-      guarantees: 'Host sandbox is filesystem-only in the same kernel/world; it does not isolate network, processes, syscalls, devices or credentials.',
-      note: 'Backend description only (no functional OS execution probe); enforcement "partial" is not full isolation.',
-    }
-    if (typeof sandbox?.describe !== 'function') return { status: 'unavailable', ...base }
-    try {
-      const desc = await sandbox.describe(signal)
-      if (desc === undefined) return { status: 'unavailable', ...base }
-      const enforcement = desc.enforcement === 'full' || desc.enforcement === 'partial' ? desc.enforcement : undefined
-      return { status: 'available', ...base, ...typeof desc.runner === 'string' ? { runner: desc.runner } : {}, ...enforcement === undefined ? {} : { enforcement } }
-    } catch { return { status: 'error', ...base } }
+  const requireRoot = (): string => {
+    if (boundStateRoot === undefined) throw new Error('agent-teams: secret lease broker requires a bound team state root; bindTeam has not run yet')
+    return boundStateRoot
   }
 
   return {
     config, bindTeam, applyMemberSandbox,
+    configureNetworkPolicy(policy) {
+      activeNetworkPolicy = policy === undefined ? undefined : parseNetworkPolicy(policy)
+      return activeNetworkPolicy
+    },
+    registerSecretReference(teamId, request) {
+      const root = requireRoot(); const reference = registerBrokerReference(secretRootFor(root, teamId), request)
+      auditBroker(root, teamId, 'secret_reference_registered', reference.name, 'secret-broker', { code: `REFERENCE_${reference.provider.toUpperCase()}`, reason: `registered secret reference name=${reference.name} id=${reference.id}` })
+      return reference
+    },
+    issueSecretLease(teamId, request) {
+      const root = requireRoot(); const directory = secretRootFor(root, teamId); const lease = issueBrokerLease(directory, request)
+      const recorded = auditBroker(root, teamId, 'secret_lease_issued', request.agentId, 'secret-broker', { code: 'LEASE_ISSUED', reason: `issued lease ${lease.leaseId} for secret ${lease.secretId} task=${lease.taskId ?? '(agent-wide)'} maxUses=${lease.maxUses} expiresAt=${lease.expiresAt}` })
+      if (!recorded && config.mode === 'hardened') { try { revokeBrokerLease(directory, lease.leaseId, { ...request.now === undefined ? {} : { now: request.now } }) } catch { /* best-effort revoke */ }; throw new Error('agent-teams: hardened security audit is unavailable; the secret lease was revoked and is not issued') }
+      return lease
+    },
+    useSecretLease(teamId, leaseId, request) {
+      const root = requireRoot(); const directory = secretRootFor(root, teamId); const result = useBrokerLease(directory, leaseId, request)
+      if (result.ok) {
+        const recorded = auditBroker(root, teamId, 'secret_lease_used', request.agentId, 'secret-broker', { code: 'LEASE_REDEEMED', reason: `redeemed lease ${leaseId} remainingUses=${result.remainingUses}` })
+        if (!recorded && config.mode === 'hardened') { try { revokeBrokerLease(directory, leaseId) } catch { /* best-effort revoke */ }; return { ok: false, code: 'LEASE_REVOKED', reason: 'secret lease was revoked because the hardened security audit could not record its use' } }
+      } else auditBroker(root, teamId, 'secret_lease_denied', request.agentId, 'secret-broker', { code: result.code, reason: `denied lease ${leaseId}: ${result.reason}` })
+      return result
+    },
+    revokeSecretLease(teamId, leaseId, options = {}) {
+      const root = requireRoot(); const revoked = revokeBrokerLease(secretRootFor(root, teamId), leaseId, options)
+      auditBroker(root, teamId, 'secret_lease_revoked', options.agentId ?? 'operator', 'secret-broker', { code: 'LEASE_REVOKED', reason: `revoked lease ${leaseId}` })
+      return revoked
+    },
+    listSecretLeases(teamId, options = {}) { return listBrokerLeases(secretRootFor(requireRoot(), teamId), options) },
     async snapshot(input) {
       const stateRoot = join(input.workspace, stateDir)
-      const sandbox = await probeSandbox(input.signal)
+      boundStateRoot = stateRoot
+      const sandbox = await describeHostSandbox(hostSandboxSurface(), { configuredMemberMode: config.memberSandbox, ...input.signal === undefined ? {} : { signal: input.signal } })
+      const assessment = assessHostSandbox(sandbox, config.requireHostSandbox ?? null)
       const audit = readSecurityAudit(stateRoot, { teamId: input.teamId, ...input.limit === undefined ? {} : { limit: input.limit } })
+      const integrity = verifySecurityAudit(stateRoot)
+      let secrets: SecretsSnapshot
+      try {
+        const summary = summarizeSecretStore(secretRootFor(stateRoot, input.teamId))
+        secrets = { ...summary, scope: 'team', status: 'ok', store: '<stateRoot>/security-secrets/<teamId>/security-secrets.json', note: 'Stores secret locator references and lease metadata only; plaintext secret values are never accepted, persisted, audited or returned. Resolving a locator to a value is outside this broker.' }
+      } catch {
+        secrets = { references: 0, leases: 0, active: 0, expired: 0, revoked: 0, exhausted: 0, plaintextValuesStored: false, scope: 'team', status: 'error', store: '<stateRoot>/security-secrets/<teamId>/security-secrets.json', note: 'The team secret lease store could not be read; lease operations fail closed until it is repaired.' }
+      }
       return {
         ok: true, mode: config.mode, hardened: config.mode === 'hardened', sandbox,
         audit: {
           retention: `${MAX_AUDIT_SEGMENTS} segments x ${MAX_AUDIT_SEGMENT_BYTES} bytes (drop-oldest rotation), snapshot max ${MAX_AUDIT_SNAPSHOT_EVENTS} events, ${auditFilePath(stateRoot).replace(stateRoot, '<stateRoot>')}`,
           events: audit.events, stored: audit.stored, truncated: audit.truncated, teamOnly: true,
         },
+        hardening: {
+          version: 1, requireHostSandbox: config.requireHostSandbox ?? null, hostSandbox: assessment,
+          previews: { fileChanges: 'sanitized_unified_diff_within_bounds', shell: 'bounded_redacted_command_with_risk_signals', autoApproval: false, note: 'Approval previews are redacted, bounded plain-text hints derived from parsed arguments. Shell risk signals are heuristics; a preview is not a sandbox and does not guarantee that a flagged or unflagged action is safe.' },
+          auditIntegrity: integrity, auditIntegrityNote: integrity.note,
+        },
+        network: { configured: activeNetworkPolicy !== undefined, policy: activeNetworkPolicy ?? null, enforcement: 'pre-execute-allowlist-for-network-classified-tools', limitations: NETWORK_POLICY_LIMITATIONS },
+        secrets,
         limitations: [
           'Trusted host assumption: the host, its tool registry, and host-written parentSession headers are trusted; deliberate host tampering is out of scope.',
           'Only calls routed through the host tools/pre-execute pipeline are mediated. Direct OS I/O performed by a compromised process, a host plugin bypassing the registry, or tools spawned outside this registry are not intercepted.',
           'In hardened mode composite tools such as run_code are denied rather than partially mediated. Unknown direct tools require approval (fail closed if approval is unavailable).',
-          'Approval identity, persistence of UI decisions and policy/never behavior belong to the host approval service; AgentTeams requests one approval per call and never synthesizes allowed-once.',
-          'Audit stores bounded metadata only, never tool arguments, results or prompts; redaction is defense-in-depth, not an invitation to log secrets.',
+          'Approval identity, persistence of UI decisions and policy/never behavior belong to the host approval service; AgentTeams requests one approval per call and never synthesizes allowed-once. Previews never auto-approve.',
+          'Audit stores bounded metadata only, never tool arguments, results or prompts; redaction is defense-in-depth, not an invitation to log secrets. Approval previews are shown to the reviewer and are not written to the audit log.',
           'Cross-process segment rotation is best-effort; append-only applies to retained segment contents.',
+          'Audit records are SHA-256 hash-chained with a local head anchor; this detects edits within retained segments but is not remote-attested WORM storage, and a local attacker who rewrites segments and anchor consistently can forge history.',
+          'Network policy is an argument-inspection allowlist for network-classified tools only; it performs no DNS resolution or packet filtering and does not sandbox shell-classified commands, whose egress remains governed by approval and the host environment.',
+          'Host sandbox guarantees are filesystem-only process confinement as described by the host provider; Windows ACL enforcement is partial and none of these controls isolate credentials held by the same user.',
+          'Secret lease broker stores locator references and leases only; it does not resolve or inject values, and compromised host memory or a resolver outside this broker is outside its control.',
         ],
       }
     },

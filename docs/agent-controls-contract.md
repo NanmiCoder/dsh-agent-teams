@@ -29,7 +29,7 @@ Non-string optional `reason`/`requestId` returns `400 {code:'invalid_reason' | '
 
 ### Captain-only AI tools
 
-Four new tools are in `TEAM_TOOL_NAMES` (23 total) and never in `MEMBER_TOOL_NAMES` (members keep four tools). They require the active captain session and its current team.
+Four new v0.3 tools are in `TEAM_TOOL_NAMES` (24 total including the captain-only control-center tool) and never in `MEMBER_TOOL_NAMES` (members keep four tools). They require the active captain session and its current team.
 
 - `agent_teams_agent_controls({ message_limit? })` — read-only snapshot with snake_case fields.
 - `agent_teams_stop_member({ member_name, reason?, request_id? })`.

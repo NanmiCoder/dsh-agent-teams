@@ -9,7 +9,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import { type ActivityMember, type ActivityTeam } from './activity-monitor.ts';
 import type { AgentTeamsTranslate } from './locales.ts';
 import { type RuntimeOperationsController } from './RuntimeOperations.tsx';
-export declare function MemberInspector({ team, member, readOnly, historic, onClose, onNavigate, onOpenSidePane, onRefresh, operations, t, }: {
+import type { FetchLike } from './fallback-policy-view.ts';
+export declare function MemberInspector({ team, member, readOnly, historic, onClose, onNavigate, onOpenSidePane, onRefresh, operations, fetchImpl, t, }: {
     readonly team: ActivityTeam;
     readonly member: ActivityMember;
     readonly readOnly?: boolean;
@@ -20,5 +21,7 @@ export declare function MemberInspector({ team, member, readOnly, historic, onCl
     readonly onRefresh?: () => void;
     /** Shared team-scoped operations poller; omitted in read-only embeds. */
     readonly operations?: RuntimeOperationsController;
+    /** Optional authenticated fetch seam for the live fallback policy editor. */
+    readonly fetchImpl?: FetchLike;
     readonly t: AgentTeamsTranslate;
 }): import("react").JSX.Element;

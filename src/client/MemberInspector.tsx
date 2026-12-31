@@ -34,6 +34,8 @@ import {
   memberRuntimeTiming,
   redactSensitiveText,
 } from './member-observability.ts'
+import { FallbackPolicyEditor } from './FallbackPolicyEditor.tsx'
+import type { FetchLike } from './fallback-policy-view.ts'
 import theme from './ThemeTokens.module.css'
 import css from './MemberInspector.module.css'
 
@@ -61,6 +63,7 @@ export function MemberInspector({
   onOpenSidePane,
   onRefresh,
   operations,
+  fetchImpl,
   t,
 }: {
   readonly team: ActivityTeam
@@ -73,6 +76,8 @@ export function MemberInspector({
   readonly onRefresh?: () => void
   /** Shared team-scoped operations poller; omitted in read-only embeds. */
   readonly operations?: RuntimeOperationsController
+  /** Optional authenticated fetch seam for the live fallback policy editor. */
+  readonly fetchImpl?: FetchLike
   readonly t: AgentTeamsTranslate
 }) {
   const [compacting, setCompacting] = useState(false)
@@ -277,6 +282,8 @@ export function MemberInspector({
 
       {error !== '' && <div className={css.errorBanner} role="alert" data-inspector-action-error>{error}</div>}
       {feedback !== '' && <div className={css.statusNote} role="status">{feedback}</div>}
+
+      <FallbackPolicyEditor team={team} member={member} active={agentControlsActive} t={t} {...(fetchImpl === undefined ? {} : { fetchImpl })} />
 
       {agentControlsActive && <AgentControls team={team} memberName={member.name} controller={agentControls} t={t} onRefresh={onRefresh} />}
 

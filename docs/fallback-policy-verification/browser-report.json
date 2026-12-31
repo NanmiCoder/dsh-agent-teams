@@ -1,0 +1,450 @@
+{
+  "status": "passed",
+  "assertions": 89,
+  "passed": 89,
+  "failed": 0,
+  "screenshots": 33,
+  "screenshotFiles": [
+    "desktop-en-loading.png",
+    "desktop-en-initial-error.png",
+    "desktop-en-ready.png",
+    "desktop-en-validation.png",
+    "desktop-en-draft-order.png",
+    "desktop-en-saving.png",
+    "desktop-en-saved.png",
+    "desktop-en-followup-warning.png",
+    "desktop-en-stale.png",
+    "desktop-en-external-change.png",
+    "desktop-en-conflict.png",
+    "desktop-en-invalid-route.png",
+    "desktop-en-clearing-draft.png",
+    "desktop-en-cleared.png",
+    "desktop-en-locked.png",
+    "desktop-en-readonly.png",
+    "desktop-en-max-eight.png",
+    "desktop-en-below-max-draft.png",
+    "desktop-en-dark-ready.png",
+    "desktop-en-dark-validation.png",
+    "desktop-zh-ready.png",
+    "desktop-zh-saved.png",
+    "desktop-zh-conflict.png",
+    "desktop-zh-locked.png",
+    "mobile-en-ready.png",
+    "mobile-en-validation.png",
+    "mobile-en-saved.png",
+    "mobile-en-locked.png",
+    "mobile-en-readonly.png",
+    "mobile-zh-ready.png",
+    "mobile-zh-validation.png",
+    "mobile-zh-saved.png",
+    "mobile-zh-locked.png"
+  ],
+  "pageErrors": [],
+  "generatedAt": "2026-12-31T15:17:51.392Z",
+  "bundleBytes": 455284,
+  "boundary": {
+    "component": "REAL compiled lib/client/FallbackPolicyEditor.js (+ fallback-policy-view.js, control-center-view.js, locales.js, MemberInspector integration verified in unit SSR)",
+    "api": "MOCK synthetic stateful in-memory fixture scripts/fixtures/fallback-policy-browser-mock.js; exact GET/POST shape hand-written from t21 handoff; NOT the backend, NO real provider/host validation",
+    "host": "No installed host/Desktop shell. Local token shim + project ThemeTokens/FallbackPolicy CSS inlined; CSS modules replaced by identity proxies for bundling. Not real Modal or host runtime.",
+    "browser": "Headless cached Playwright Chromium, not Electron Desktop"
+  },
+  "limits": [
+    "All routes, member names, revision tokens and failures are synthetic.",
+    "No real provider credentials or routes are validated; fallback application to live turns is backend-tested, not observable here.",
+    "ZH localization covers client-owned copy; no server-authored notification prose appears in this editor evidence.",
+    "Read-only/historic embedding is verified by unit SSR with the real MemberInspector; this browser harness drives the active component directly and an inactive mount with a counting fixture."
+  ],
+  "checks": [
+    {
+      "name": "loading: section exposes loading status and aria-busy",
+      "status": "passed"
+    },
+    {
+      "name": "loading: localized loading copy shown",
+      "status": "passed"
+    },
+    {
+      "name": "loading: no editable inputs, actions or revision are rendered before the first GET",
+      "status": "passed"
+    },
+    {
+      "name": "loading: refresh is disabled while the initial read is pending",
+      "status": "passed"
+    },
+    {
+      "name": "loading: ready after delayed synthetic GET",
+      "status": "passed"
+    },
+    {
+      "name": "initial error: localized guidance and raw code attributed",
+      "status": "passed",
+      "detail": "Fallback policy is unavailable\n\nFallback route validation is temporarily unavailable. Nothing was saved and your draft is still here. Try again later.\n\ninternal_error\nRetry"
+    },
+    {
+      "name": "initial error: raw synthetic server prose is not displayed",
+      "status": "passed"
+    },
+    {
+      "name": "initial error: no editor or revision is shown",
+      "status": "passed",
+      "detail": "editor count 0"
+    },
+    {
+      "name": "initial error: retry recovers with authoritative server content",
+      "status": "passed"
+    },
+    {
+      "name": "ready: policy, editable, poll and busy attributes",
+      "status": "passed"
+    },
+    {
+      "name": "ready: revision is shown and bound to fetched fp1 token",
+      "status": "passed",
+      "detail": "fp1_0000000000000015"
+    },
+    {
+      "name": "ready: primary, effective and active route facts are distinct and accurate",
+      "status": "passed"
+    },
+    {
+      "name": "ready: ordered saved chain matches server view",
+      "status": "passed"
+    },
+    {
+      "name": "ready: editable rows reflect saved order without dirty state",
+      "status": "passed"
+    },
+    {
+      "name": "ready: pristine form disables save and discard",
+      "status": "passed"
+    },
+    {
+      "name": "ready: route counter reports 2 of 8",
+      "status": "passed"
+    },
+    {
+      "name": "validation: blank provider reports incomplete row 1 and blocks save",
+      "status": "passed",
+      "detail": "Route 1 needs both a provider and a model."
+    },
+    {
+      "name": "validation: dirty indicator and discard become available",
+      "status": "passed"
+    },
+    {
+      "name": "validation: a backup equal to the configured primary is rejected with localized copy",
+      "status": "passed"
+    },
+    {
+      "name": "validation: restoring baseline content clears dirty state and disables save again",
+      "status": "passed"
+    },
+    {
+      "name": "ordering: move down swaps adjacent draft routes only",
+      "status": "passed"
+    },
+    {
+      "name": "ordering: moving first row up or last row down is disabled at boundaries",
+      "status": "passed"
+    },
+    {
+      "name": "discard: restores server order without a POST",
+      "status": "passed"
+    },
+    {
+      "name": "draft: three routes, unique next-row ids, save enabled when valid and dirty",
+      "status": "passed"
+    },
+    {
+      "name": "saving: keyboard submit shows busy state while server state is not optimistically accepted",
+      "status": "passed"
+    },
+    {
+      "name": "saving: inputs and save are disabled and status announces saving policy",
+      "status": "passed"
+    },
+    {
+      "name": "saving: no POST has been observed yet by the delayed fixture",
+      "status": "passed"
+    },
+    {
+      "name": "saved: notice reports server revision and fresh GET read-back",
+      "status": "passed"
+    },
+    {
+      "name": "saved: revision changed and matches server response, not the previous revision",
+      "status": "passed"
+    },
+    {
+      "name": "saved: wire POST is exactly the five contract fields and trimmed ordered draft",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_0000000000000015\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}"
+    },
+    {
+      "name": "saved: fresh GET follows POST before acceptance",
+      "status": "passed"
+    },
+    {
+      "name": "saved: UI adopts trimmed server chain and clears dirty state",
+      "status": "passed"
+    },
+    {
+      "name": "saved: notice is focused for keyboard and screen-reader feedback",
+      "status": "passed"
+    },
+    {
+      "name": "saved: primary, effective route, source and active flags remain untouched",
+      "status": "passed"
+    },
+    {
+      "name": "follow-up warning: POST-confirmed policy is shown with explicit warning, never read-back confirmation",
+      "status": "passed",
+      "detail": "{\"prevRev\":\"fp1_000000000000002t\",\"nextRev\":\"fp1_000000000000002u\",\"serverRev\":\"fp1_000000000000002u\",\"notice\":\"The server accepted the updated fallback policy. Revision fp1_000000000000002u is shown above. The update was accepted, but the follow-up fresh GET failed. The accepted update response is shown; refresh to check for newer server state.\",\"freshCopy\":false,\"warnCopy\":true}"
+    },
+    {
+      "name": "follow-up warning: stale status explains the last confirmed policy and offers retry",
+      "status": "passed"
+    },
+    {
+      "name": "follow-up warning: retry clears stale state",
+      "status": "passed"
+    },
+    {
+      "name": "stale: localized title, explanation and error guidance while prior policy stays visible",
+      "status": "passed",
+      "detail": "{\"stale\":\"Live policy could not be refreshed\\n\\nShowing the last confirmed policy. A background refresh failed; this view may be stale. Fallback route validation is temporarily unavailable. Nothing was saved and your draft is still here. Try again later.\\n\\ninternal_error\\nRetry\",\"rev\":\"fp1_000000000000002u\",\"shownRev\":\"fp1_000000000000002u\",\"saved\":[\"openai / gpt-5.2-mini\",\"anthropic / claude-sonnet-4\",\"google / gem"
+    },
+    {
+      "name": "stale: retry returns to ready",
+      "status": "passed"
+    },
+    {
+      "name": "external change: poll keeps dirty draft bound to its starting revision",
+      "status": "passed",
+      "detail": "{\"draft\":[{\"row\":0,\"provider\":\"openai\",\"model\":\"gpt-5.2-preview\"},{\"row\":1,\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"row\":2,\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}],\"saved\":[\"anthropic / claude-sonnet-4\",\"openai / gpt-5.2\",\"meta / llama-4\"]}"
+    },
+    {
+      "name": "external change: banner names base and current fp1 revisions, saved summary shows latest server chain",
+      "status": "passed",
+      "detail": "{\"notice\":\"fp1_000000000000002u|fp1_00000000000000dz\",\"baseRev\":\"fp1_000000000000002u\",\"externalRev\":\"fp1_00000000000000dz\",\"bannerText\":\"The saved policy changed on the server while you were editing. Your draft is still here and is bound to revision fp1_000000000000002u; the server now reports fp1_00000000000000dz. Saving will be checked and may be refused.\\n\\nLoad latest policy\",\"saved\":[\"anthropic / claude-sonnet-"
+    },
+    {
+      "name": "conflict: save used the draft-bound stale revision, not the latest revision",
+      "status": "passed",
+      "detail": "{\"postBody\":{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002u\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2-preview\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]},\"baseRev\":\"fp1_000000000000002u\",\"externalRev\":\"fp1_00000000000000dz\"}"
+    },
+    {
+      "name": "conflict: localized guidance includes server-reported current revision and excludes raw prose",
+      "status": "passed",
+      "detail": "The fallback policy changed before this save was checked. Your draft was kept and nothing was saved. The server-reported current revision is fp1_00000000000000dz.\n\nCurrent server revision:\nfp1_00000000000000dz\n\nLoad latest policy"
+    },
+    {
+      "name": "conflict: draft remains dirty and server saved chain is unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "conflict: error feedback is focused and offers reload latest",
+      "status": "passed"
+    },
+    {
+      "name": "conflict: reload latest replaces the stale draft with current server chain and clears the error",
+      "status": "passed",
+      "detail": "{\"reloaded\":{\"rows\":[{\"row\":0,\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"row\":1,\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"row\":2,\"provider\":\"meta\",\"model\":\"llama-4\"}],\"errors\":0,\"rev\":\"fp1_00000000000000dz\"},\"externalRev\":\"fp1_00000000000000dz\"}"
+    },
+    {
+      "name": "route rejected: localized invalid-route guidance, raw code attributed, raw host detail hidden",
+      "status": "passed",
+      "detail": "The server could not validate one of these routes. Nothing was saved. Check the provider and model names; a route matching the primary or an earlier route may be refused."
+    },
+    {
+      "name": "route rejected: draft is retained and revision remains the last confirmed one",
+      "status": "passed"
+    },
+    {
+      "name": "validation unavailable: localized non-final guidance retains draft and does not claim success",
+      "status": "passed",
+      "detail": "Fallback route validation is temporarily unavailable. Nothing was saved and your draft is still here. Try again later."
+    },
+    {
+      "name": "revision retry: all three attempts kept the same fetched base revision and ordered draft",
+      "status": "passed"
+    },
+    {
+      "name": "revision retry: accepted response and fresh GET drive the final UI and notice",
+      "status": "passed"
+    },
+    {
+      "name": "clearing: empty draft explains clearing semantics and is still dirty and valid",
+      "status": "passed"
+    },
+    {
+      "name": "clearing: removing rows does not mutate server state before save",
+      "status": "passed"
+    },
+    {
+      "name": "cleared: wire body contains explicit empty fallbackChain with the fetched revision",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002w\",\"fallbackChain\":[]}"
+    },
+    {
+      "name": "cleared: server chain is empty, fresh GET followed the POST, and notice is clearing-specific",
+      "status": "passed",
+      "detail": "{\"notice\":\"The server accepted clearing the fallback chain. Revision fp1_000000000000002x is shown above. The displayed policy was read back with a fresh GET.\",\"getsBefore\":10,\"getsNow\":11,\"chain\":[],\"revision\":\"fp1_000000000000002x\"}"
+    },
+    {
+      "name": "cleared: UI shows None configured, no rows, in sync; primary/effective unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "locked: server editable=false and canonical reason produce localized lock explanation",
+      "status": "passed",
+      "detail": "Editing is locked\n\nThis resident member is not managed by the live fallback runtime, so its policy cannot be edited here."
+    },
+    {
+      "name": "locked: saved chain and effective facts remain visible but no editor inputs or save exist",
+      "status": "passed"
+    },
+    {
+      "name": "read-only/historic: inactive editor renders recorded route only, no controls and zero API calls",
+      "status": "passed"
+    },
+    {
+      "name": "read-only/historic: localized notice and recorded effective route are shown without inventing a saved chain",
+      "status": "passed"
+    },
+    {
+      "name": "max: six adds reach eight editable rows in priority order",
+      "status": "passed"
+    },
+    {
+      "name": "max: add route is disabled at eight and save remains enabled",
+      "status": "passed"
+    },
+    {
+      "name": "max: wire POST carries all eight routes in order and server accepts them",
+      "status": "passed"
+    },
+    {
+      "name": "max: removing row four reduces to seven, restores add and marks draft dirty without changing server",
+      "status": "passed",
+      "detail": "{\"rows\":[{\"row\":0,\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"row\":1,\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"row\":2,\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"},{\"row\":3,\"provider\":\"mistral\",\"model\":\"mistral-large\"},{\"row\":4,\"provider\":\"microsoft\",\"model\":\"phi-4\"},{\"row\":5,\"provider\":\"xai\",\"model\":\"grok-4\"},{\"row\":6,\"provider\":\"cohere\",\"model\":\"command-a\"}],\"dirty\":\"true\",\"addDisabled\":false,\"serverLength\":"
+    },
+    {
+      "name": "polling: periodic GETs advance while mounted and visible",
+      "status": "passed",
+      "detail": "gets 1 -> 3"
+    },
+    {
+      "name": "cleanup: unmount stops periodic GETs",
+      "status": "passed",
+      "detail": "after unmount 3 -> 3"
+    },
+    {
+      "name": "dark: dark theme is active and editor renders normally",
+      "status": "passed"
+    },
+    {
+      "name": "zh: title, subtitle, refresh and summary are localized",
+      "status": "passed",
+      "detail": "路由保障\n回退策略\n刷新策略\n\n为此成员设置最多八条有序备用路由。保存只会修改已存储的策略；不会在这里选择模型、取消进行中的工作或实际测试服务商路由。\n\n已配置的主路由\ndeepseek / deepseek-chat\n当前生效路由\nanthropic / claude-sonnet-4\n回退路由\n回退生效中\n已保存的回退链\nanthropic / claude-sonnet-4\nopenai / gpt-5.2\n策略修订版本\nfp1_0000000000000015\n有序回退链\n已配置 2 /"
+    },
+    {
+      "name": "zh: localized route source, active flag and saved chain heading",
+      "status": "passed"
+    },
+    {
+      "name": "zh: inline validation is localized with the correct row number",
+      "status": "passed",
+      "detail": "第 1 条路由必须同时填写服务商和模型。"
+    },
+    {
+      "name": "zh: saved notice uses localized accepted + fresh GET copy and changed revision",
+      "status": "passed",
+      "detail": "服务器已接受更新后的回退策略，上方显示的修订版本为 fp1_000000000000002t。 当前显示的策略已通过新的 GET 请求重新读取。"
+    },
+    {
+      "name": "zh: reordered, edited chain persists from response",
+      "status": "passed",
+      "detail": "{\"saved\":[\"openai / gpt-5.2\",\"anthropic / claude-sonnet-4-5\"],\"dirty\":\"false\"}"
+    },
+    {
+      "name": "zh: external-change notice is localized and keeps draft",
+      "status": "passed"
+    },
+    {
+      "name": "zh: conflict guidance and reported current revision are localized",
+      "status": "passed",
+      "detail": "保存校验前回退策略已发生变化。草稿已保留，未保存任何更改。 服务器报告的当前修订版本为 fp1_00000000000000dy。\n\n服务器当前修订版本：\nfp1_00000000000000dy\n\n加载最新策略"
+    },
+    {
+      "name": "zh: server lock reason is localized and read-only without editor",
+      "status": "passed",
+      "detail": "编辑已锁定\n\n此常驻成员不受实时回退运行时管理，因此无法在这里编辑其策略。"
+    },
+    {
+      "name": "zh: read-only recorded route and notice are localized with no controls",
+      "status": "passed"
+    },
+    {
+      "name": "mobile EN ready: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":15}"
+    },
+    {
+      "name": "mobile EN validation: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":20}"
+    },
+    {
+      "name": "mobile EN saved: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":20}"
+    },
+    {
+      "name": "mobile EN: edited three-route chain was saved and rendered",
+      "status": "passed"
+    },
+    {
+      "name": "mobile EN locked: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":2}"
+    },
+    {
+      "name": "mobile EN readonly: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":1}"
+    },
+    {
+      "name": "mobile ZH ready: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":15}"
+    },
+    {
+      "name": "mobile ZH: validation copy is translated and row-specific",
+      "status": "passed"
+    },
+    {
+      "name": "mobile ZH validation: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":15}"
+    },
+    {
+      "name": "mobile ZH saved: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":20}"
+    },
+    {
+      "name": "mobile ZH: accepted notice is localized and third route present",
+      "status": "passed"
+    },
+    {
+      "name": "mobile ZH locked: 390px viewport has no horizontal document overflow or out-of-viewport editor controls",
+      "status": "passed",
+      "detail": "{\"metrics\":{\"width\":390,\"scroll\":390},\"bad\":[],\"measured\":2}"
+    },
+    {
+      "name": "mobile ZH: locked explanation is localized",
+      "status": "passed"
+    }
+  ]
+}

@@ -10,6 +10,9 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import { RuntimeObservability, type ObservabilityConfig } from './runtime-observability.ts';
+import { ControlCenter } from './control-center.ts';
+import { type FallbackPolicySnapshot, type MemberFallbackPolicyView } from './fallback-policy.ts';
 import { type DirectMessageResult, type MemberModelChangeInput, type PauseTeamResult, type ResumeTeamResult, type SwitchTeamModelsResult } from './runtime-control.ts';
 import type { ModelSwitchRequest } from './members.ts';
 import { type MemberToolPolicy } from './tool-policies.ts';
@@ -18,7 +21,9 @@ import { type TeamState, type TeamTask } from './types.ts';
 import type { TeamTemplateView } from './team-templates.ts';
 import { type AgentControlSnapshot, type RetryMemberResult, type RetryTaskResult, type StopMemberResult } from './agent-controls.ts';
 import { type SecuritySnapshot, type TeamSecurityConfig } from './team-security.ts';
-import { type BudgetSnapshotInput, type CheckpointWorktreeInput, type CleanupWorktreeInput, type IntegrationPlanInput, type IntegrateWorktreeInput, type OperationsRuntimeSnapshot, type RuntimeOperationsConfig, type RuntimeWorktreesConfig } from './runtime-operations.ts';
+import { type RecoveryRuntime } from './recovery-hooks.ts';
+import { type BudgetSnapshotInput, type CheckpointWorktreeInput, type CleanupWorktreeInput, type IntegrationPlanInput, type IntegrateWorktreeInput, type IntegrationRuntimeSnapshot, type IntegrationItemInput, type IntegrationEnqueueInput, type IntegrationApproveInput, type IntegrationIntegrateInput, type OperationsRuntimeSnapshot, type RuntimeOperationsConfig, type RuntimeWorktreesConfig } from './runtime-operations.ts';
+import type { AgentDiff, IntegrationApproval, IntegrationQueueItem, PullRequestDraft } from './integration-queue.ts';
 import type { ResourceGovernorConfig } from './resource-governor.ts';
 import type { CheckpointResult, CleanupResult, IntegrationPlan, IntegrationResult, RecoveryReport } from './worktree-isolation.ts';
 export { steerCaptainReport } from './members.ts';
@@ -62,6 +67,8 @@ export interface ToolsConfig {
     worktrees?: RuntimeWorktreesConfig;
     /** Operations polling settings; defaults to 2000 ms. */
     operations?: RuntimeOperationsConfig;
+    /** v0.4 runtime observability: correlated traces and durable team/project/day usage budgets. Disabled by default. */
+    observability?: ObservabilityConfig;
 }
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
 export type StagedPlanMutation = {
@@ -217,6 +224,42 @@ export interface AgentTeamsRuntime {
         workspace: string;
         teamId: string;
     }): Promise<RecoveryReport>;
+    /** Team-scoped local review queue: explicit proof, approval and integration only. */
+    integrationSnapshot(input: {
+        workspace: string;
+        teamId: string;
+    }): Promise<IntegrationRuntimeSnapshot>;
+    integrationEnqueue(input: IntegrationEnqueueInput): Promise<IntegrationQueueItem>;
+    integrationGet(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    integrationDiff(input: IntegrationItemInput): Promise<AgentDiff>;
+    integrationDraft(input: IntegrationItemInput): Promise<PullRequestDraft>;
+    integrationRefresh(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    integrationWithdraw(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    integrationPrepareProof(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    integrationApprove(input: IntegrationApproveInput): Promise<IntegrationApproval>;
+    integrationIntegrate(input: IntegrationIntegrateInput): Promise<IntegrationQueueItem>;
+    /** Runtime trace and scoped usage-budget surface used by the authenticated observability routes. */
+    readonly observability: RuntimeObservability;
+    /** File-effect pre-image journal hooks, read-only recovery snapshot and explicit rollback engine. */
+    readonly recovery: RecoveryRuntime;
+    /** Durable threads, instruction revisions and notifications for one team in this workspace. */
+    controlCenter(input: {
+        readonly workspace: string;
+        readonly teamId: string;
+    }): ControlCenter;
+    /** Owner-scoped read of each active member's configured and effective fallback policy. */
+    fallbackPolicies(input: {
+        readonly workspace: string;
+        readonly teamId: string;
+    }): Promise<FallbackPolicySnapshot>;
+    /** Compare-and-swap a complete fallback chain ([] clears legacy and ordered policy), applying it live when resident. */
+    updateMemberFallbackPolicy(input: {
+        readonly workspace: string;
+        readonly teamId: string;
+        readonly memberId: string;
+        readonly revision: string;
+        readonly fallbackChain: readonly unknown[];
+    }): Promise<MemberFallbackPolicyView>;
 }
 export interface StopMemberRuntimeInput {
     workspace: string;

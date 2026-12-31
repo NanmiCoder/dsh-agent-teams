@@ -94,6 +94,23 @@ export interface ResumeTeamInput {
     readonly reason?: string;
     readonly inFlightResumes: Map<string, Promise<ResumeTeamResult>>;
     readonly signal?: AbortSignal;
+    /** Runs under the team lock immediately before the resuming state is persisted. */
+    readonly beforeResumeCommit?: (input: {
+        readonly team: TeamState;
+        readonly epoch: number;
+        readonly revision: number;
+    }) => Promise<void> | void;
+    /** Runs after the initial resuming snapshot is durable; failures are logged, never roll back the resume. */
+    readonly afterResumeCommit?: (input: {
+        readonly team: TeamState;
+        readonly epoch: number;
+        readonly revision: number;
+    }) => Promise<void> | void;
+    /** Reconcile sidecar receipts for a resume whose team commit already landed (for example after a crash before finalization). Must be idempotent and must not wake members. */
+    readonly afterAlreadyRunning?: (input: {
+        readonly epoch: number;
+        readonly revision: number;
+    }) => Promise<void> | void;
 }
 export interface ResumeTeamResult {
     readonly ok: boolean;

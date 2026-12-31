@@ -1,0 +1,577 @@
+{
+  "schema": "agent-teams-template-draft-desktop-regression",
+  "version": 1,
+  "startedAt": "2026-12-31T20:47:08.082Z",
+  "finishedAt": "2026-12-31T20:47:21.950Z",
+  "durationMs": 13868,
+  "result": "passed",
+  "exitStatus": 0,
+  "realProviderUsed": false,
+  "classification": "real packaged Desktop renderer and real DSH host with offline-injected compiled AgentTeams plugin; deterministic loopback request-recording stub only",
+  "host": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "node": "v24.24.0",
+    "appExecutable": "<user-home>\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+    "appExists": true,
+    "expectedDesktopVersion": "0.4.1-alpha.1",
+    "desktopPackageName": "@deepseek-ai/dsh-desktop",
+    "desktopVersion": "0.4.1-alpha.1",
+    "dshRuntimePackageName": "@deepseek-ai/dsh-desktop-runtime",
+    "dshRuntimeVersion": "0.4.1-alpha.1",
+    "debugPort": 65460,
+    "desktopPid": 15416
+  },
+  "plugin": {
+    "repo": "<repo>",
+    "expectedVersion": "0.4.0",
+    "compiledServerEntrySha256": "3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0",
+    "compiledClientEntrySha256": "4cfbc90dae98ff42a1ccc1044ad936a568b96b33d8c416ab2f89a110dcc07568",
+    "repoPackageName": "@nanmicoder/dsh-agent-teams",
+    "repoVersion": "0.4.0",
+    "injection": "pnpm-offline-copy",
+    "installed": {
+      "packageName": "@nanmicoder/dsh-agent-teams",
+      "reportedVersion": "0.4.0",
+      "serverEntrySha256": "3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0",
+      "clientEntrySha256": "4cfbc90dae98ff42a1ccc1044ad936a568b96b33d8c416ab2f89a110dcc07568",
+      "installedInsideDisposableRoot": true
+    }
+  },
+  "loopbackProvider": {
+    "bindHost": "127.0.0.1",
+    "deterministic": true,
+    "stubOnly": true,
+    "realProviderUsed": false,
+    "port": 65459,
+    "beforeClick": {
+      "total": 0,
+      "requests": []
+    },
+    "afterSettle": {
+      "total": 0,
+      "requests": []
+    }
+  },
+  "disposable": {
+    "fresh": true,
+    "normalUserProfileTouched": false,
+    "allMutableStateUnderFreshTemporaryRoot": true,
+    "workspaceBaselineCommit": "0f62befdb17184a43582cea9a1d96d281ef924a4"
+  },
+  "template": {
+    "id": "desktop-e2e-verified-template",
+    "name": "Desktop E2E Verified Template",
+    "source": "snapshot",
+    "schemaVersion": 1,
+    "version": 1,
+    "origin": "saved-snapshot fixture from t17, seeded as a valid v1 disposable store before launch; not created through GUI during this run",
+    "storeFile": "<disposable-root>/home/agent-teams/templates.json",
+    "seededStoreSha256": "10cbed89b73d9d157530bd129dd1b442d1a1c76bd506d65d04224879e3e79dfe",
+    "seededStoreBytes": 1259,
+    "storeUnchangedBeforeClick": true,
+    "storeSha256After": "10cbed89b73d9d157530bd129dd1b442d1a1c76bd506d65d04224879e3e79dfe",
+    "storeUnchanged": true,
+    "expectedDraft": {
+      "sha256": "d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b",
+      "chars": 779,
+      "lines": 13
+    }
+  },
+  "expectedDraft": {
+    "text": "/agent-teams Disposable real Desktop E2E team\n\nPlan an AgentTeams crew from the suggestions below. Check the current team state first: if a team already exists, continue it without recreating members; otherwise prepare only the approval-required staged plan and stop for my review. Do not approve, spawn, or start anything before I confirm.\n\nUse team template “Desktop E2E Verified Template” (desktop-e2e-verified-template · v1) to organize this work.\n\nSuggested roster (1 agent):\n1. coder: You are the disposable E2E coder. Only touch files inside this disposable workspace.\n\nSeeded tasks (coordinate in dependency order):\n- [t1] Author the fixture file → coder\n\nYou may refine roles and task dependencies while planning. Keep the plan minimal and wait for my explicit approval.",
+    "chars": 779,
+    "lines": 13,
+    "sha256": "d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b",
+    "goldenSha256": "d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b"
+  },
+  "oldDraft": {
+    "text": "Old draft from the user that must be replaced when choosing a template. Do not send this; keep approval manual and review the new draft first.",
+    "chars": 142
+  },
+  "assertions": [
+    {
+      "id": "expected-draft-oracle-matches-t29-golden",
+      "pass": true,
+      "detail": "{\"chars\":779,\"lines\":13,\"sha256\":\"d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b\"}",
+      "status": "passed"
+    },
+    {
+      "id": "packaged-desktop-executable-exists",
+      "pass": true,
+      "detail": "<user-home>\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+      "status": "passed"
+    },
+    {
+      "id": "packaged-desktop-reports-0.4.1-alpha.1",
+      "pass": true,
+      "detail": "{\"desktopPackageName\":\"@deepseek-ai/dsh-desktop\",\"desktopVersion\":\"0.4.1-alpha.1\",\"dshRuntimePackageName\":\"@deepseek-ai/dsh-desktop-runtime\",\"dshRuntimeVersion\":\"0.4.1-alpha.1\"}",
+      "status": "passed"
+    },
+    {
+      "id": "repo-compiled-assets-present",
+      "pass": true,
+      "detail": "{\"repo\":\"<repo>\",\"expectedVersion\":\"0.4.0\",\"compiledServerEntrySha256\":\"3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0\",\"compiledClientEntrySha256\":\"4cfbc90dae98ff42a1ccc1044ad936a568b96b33d8c416ab2f89a110dcc07568\",\"repoPackageName\":\"@nanmicoder/dsh-agent-teams\",\"repoVersion\":\"0.4.0\"}",
+      "status": "passed"
+    },
+    {
+      "id": "offline-injected-package-exists-inside-fresh-root",
+      "pass": true,
+      "detail": "<disposable-root>\\home\\profiles\\desktop\\node_modules\\@nanmicoder\\dsh-agent-teams",
+      "status": "passed"
+    },
+    {
+      "id": "installed-plugin-reports-0.4.0",
+      "pass": true,
+      "detail": "{\"installed\":\"0.4.0\",\"repo\":\"0.4.0\"}",
+      "status": "passed"
+    },
+    {
+      "id": "installed-client-bundle-matches-repaired-repo",
+      "pass": true,
+      "detail": "{\"installed\":\"4cfbc90dae98ff42a1ccc1044ad936a568b96b33d8c416ab2f89a110dcc07568\",\"repo\":\"4cfbc90dae98ff42a1ccc1044ad936a568b96b33d8c416ab2f89a110dcc07568\"}",
+      "status": "passed"
+    },
+    {
+      "id": "installed-server-entry-matches-repo",
+      "pass": true,
+      "detail": "{\"installed\":\"3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0\",\"repo\":\"3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0\"}",
+      "status": "passed"
+    },
+    {
+      "id": "real-rich-composer-holds-pre-existing-distinct-old-draft",
+      "pass": true,
+      "detail": "{\"tag\":\"DIV\",\"role\":\"textbox\",\"contentEditable\":\"true\",\"ariaLabel\":\"Describe what you want to build, / commands, @ files or sessions\",\"managed\":true,\"paragraphCount\":1,\"draft\":\"Old draft from the user that must be replaced when choosing a template. Do not send this; keep approval manual and review the new draft first.\",\"chars\":142,\"visualInnerTextLength\":142,\"visible\":true,\"active\":true}",
+      "status": "passed"
+    },
+    {
+      "id": "shipped-templates-library-shows-saved-custom-snapshot-row",
+      "pass": true,
+      "detail": "{\"kind\":\"snapshot\",\"rowText\":\"Saved from a team v1 2026-12-31 Desktop E2E Verified Template Disposable real Desktop E2E team Members: 1 · Seed task graph from template · desktop-e2e-verified-template Use draft Edit Duplicate\",\"buttonText\":\"Use draft\",\"buttonAriaLabel\":\"Use draft: Desktop E2E Verified Template\",\"buttonDisabled\":false,\"buttonVisible\":true,\"libraryState\":\"ready\"}",
+      "status": "passed"
+    },
+    {
+      "id": "use-draft-is-real-enabled-control-while-old-draft-remains",
+      "pass": true,
+      "detail": "{\"rowInfo\":{\"kind\":\"snapshot\",\"rowText\":\"Saved from a team v1 2026-12-31 Desktop E2E Verified Template Disposable real Desktop E2E team Members: 1 · Seed task graph from template · desktop-e2e-verified-template Use draft Edit Duplicate\",\"buttonText\":\"Use draft\",\"buttonAriaLabel\":\"Use draft: Desktop E2E Verified Template\",\"buttonDisabled\":false,\"buttonVisible\":true,\"libraryState\":\"ready\"},\"before\":{\"oldExact\":true,\"success\":false,\"failure\":false,\"dialog\":true,\"library\":true}}",
+      "status": "passed"
+    },
+    {
+      "id": "template-store-untouched-after-opening-library",
+      "pass": true,
+      "detail": "seeded bytes still identical before the click",
+      "status": "passed"
+    },
+    {
+      "id": "armed-probe-sees-old-draft-and-no-success-notice-before-click",
+      "pass": true,
+      "detail": "{\"at\":1798750039526,\"draft\":\"Old draft from the user that must be replaced when choosing a template. Do not send this; keep approval manual and review the new draft first.\",\"managed\":true,\"paragraphCount\":1,\"visible\":true,\"active\":false,\"oldExact\":true,\"success\":false,\"failure\":false,\"dialog\":true,\"library\":true,\"statuses\":[]}",
+      "status": "passed"
+    },
+    {
+      "id": "real-renderer-final-rich-editor-is-visible-focused-and-editable",
+      "pass": true,
+      "detail": "{\"editorCount\":1,\"tag\":\"DIV\",\"role\":\"textbox\",\"contentEditable\":\"true\",\"managed\":true,\"visible\":true,\"active\":true,\"dialog\":false,\"library\":false}",
+      "status": "passed"
+    },
+    {
+      "id": "visible-composer-is-exact-intended-editable-agent-teams-snapshot-draft",
+      "pass": true,
+      "detail": "{\"chars\":779,\"lines\":13,\"sha256\":\"d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b\",\"expectedSha256\":\"d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b\",\"visualInnerTextLength\":796,\"managedParagraphs\":13}",
+      "status": "passed"
+    },
+    {
+      "id": "old-prompt-absent-from-visible-final-draft",
+      "pass": true,
+      "detail": "final visible managed-paragraph draft excludes the previous prompt",
+      "status": "passed"
+    },
+    {
+      "id": "success-notice-is-truthful-final-status",
+      "pass": true,
+      "detail": "[{\"role\":\"status\",\"text\":\"Template draft inserted into the composer. Review it, then send it when ready.\"}]",
+      "status": "passed"
+    },
+    {
+      "id": "timeline-shows-success-only-with-exact-visible-intended-text",
+      "pass": true,
+      "detail": "{\"totalSamples\":184,\"firstIntendedSample\":{\"seq\":9,\"kind\":\"mutation\",\"at\":1798750039570,\"draftClass\":\"intended\",\"managed\":true,\"paragraphCount\":13,\"visible\":true,\"success\":true,\"truthfulSuccess\":true,\"statusTexts\":[\"Template draft inserted into the composer. Review it, then send it when ready.\"]},\"firstSuccessSample\":{\"seq\":9,\"kind\":\"mutation\",\"at\":1798750039570,\"draftClass\":\"intended\",\"managed\":true,\"paragraphCount\":13,\"visible\":true,\"success\":true,\"truthfulSuccess\":true,\"statusTexts\":[\"Template draft inserted into the composer. Review it, then send it when ready.\"]},\"successWithoutVisibleIntended\":[]}",
+      "status": "passed"
+    },
+    {
+      "id": "draft-remains-exact-after-bounded-settle-window",
+      "pass": true,
+      "detail": "{\"settleWaitMs\":1200,\"finalSample\":{\"seq\":184,\"kind\":\"frame\",\"at\":1798750040789,\"draftClass\":\"intended\",\"managed\":true,\"paragraphCount\":13,\"visible\":true,\"success\":true,\"truthfulSuccess\":true,\"statusTexts\":[\"Template draft inserted into the composer. Review it, then send it when ready.\"]}}",
+      "status": "passed"
+    },
+    {
+      "id": "template-store-byte-identical-after-use-draft",
+      "pass": true,
+      "detail": "{\"id\":\"desktop-e2e-verified-template\",\"name\":\"Desktop E2E Verified Template\",\"source\":\"snapshot\",\"schemaVersion\":1,\"version\":1,\"origin\":\"saved-snapshot fixture from t17, seeded as a valid v1 disposable store before launch; not created through GUI during this run\",\"storeFile\":\"<disposable-root>/home/agent-teams/templates.json\",\"seededStoreSha256\":\"10cbed89b73d9d157530bd129dd1b442d1a1c76bd506d65d04224879e3e79dfe\",\"seededStoreBytes\":1259,\"storeUnchangedBeforeClick\":true,\"storeSha256After\":\"10cbed89b73d9d157530bd129dd1b442d1a1c76bd506d65d04224879e3e79dfe\",\"storeUnchanged\":true}",
+      "status": "passed"
+    },
+    {
+      "id": "loopback-model-request-count-unchanged-zero",
+      "pass": true,
+      "detail": "{\"total\":0,\"requests\":[]}",
+      "status": "passed"
+    },
+    {
+      "id": "no-approval-submit-or-spawn-side-effects",
+      "pass": true,
+      "detail": "{\"ok\":true,\"reasons\":[],\"beforeCount\":0,\"afterCount\":0,\"delta\":0,\"forbiddenClicks\":[],\"useDraftClicks\":1,\"teamStateFiles\":[],\"workspaceTeamDirectoryPresent\":false,\"approvalClicked\":false,\"spawnedTeamStatePresent\":false,\"sentProviderRequest\":false}",
+      "status": "passed"
+    }
+  ],
+  "artifacts": [
+    {
+      "file": "01-old-prompt-in-rich-composer.png",
+      "bytes": 44320,
+      "sha256": "a823b84129a8b3dd76181ae6ab148f061148e9857c10758ecd98f75584e71f62",
+      "exists": true
+    },
+    {
+      "file": "02-library-snapshot-before-use.png",
+      "bytes": 100456,
+      "sha256": "42fafa9ba3f0a5634f8757288cc0c9c7b004992ea7d360a79e32774d813768e2",
+      "exists": true
+    },
+    {
+      "file": "03-after-use-exact-draft-in-rich-composer.png",
+      "bytes": 63939,
+      "sha256": "8622b26020eb0086def20894375d968a6d3b5218de2f3cfebcf47b367240dff4",
+      "exists": true
+    }
+  ],
+  "checks": [],
+  "limitations": [
+    "Windows packaged Desktop real-composer proof only; this is not hosted-CI coverage and does not launch browser builds or another OS.",
+    "The model endpoint is a local request-recording stub that fails any unexpected request; no real provider, credentials, billing or model reply is used.",
+    "The saved custom snapshot template is seeded into the disposable DSH_HOME store before launch; no new snapshot is authored in this run.",
+    "Only the English library path replacing a pre-existing rich draft is exercised. Other locales, quick dialog and deferred console paths remain unit coverage.",
+    "The observable Lexical text projection uses top-level managed paragraphs; Chromium innerText adds visual newlines around empty paragraphs and is recorded, not treated as user-visible extra text.",
+    "The regression asserts zero loopback requests, zero team state files, and no interactive approval/submit click. It does not claim OS sandbox, worktree journal or provider behavior.",
+    "No normal C:\\Users\\...\\.dsh profile, user session or repository workspace is modified; the fresh temporary root is removed unless --keep is passed."
+  ],
+  "disposableRoot": "<disposable-root>",
+  "renderer": {
+    "scheme": "dsh-app:",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) @deepseek-ai/dsh-desktop/0.4.1-alpha.1 Chrome/152.0.7977.169 Electron/44.11.5 Safari/537.36"
+  },
+  "typed": {
+    "tag": "DIV",
+    "role": "textbox",
+    "contentEditable": "true",
+    "ariaLabel": "Describe what you want to build, / commands, @ files or sessions",
+    "managed": true,
+    "paragraphCount": 1,
+    "draft": "Old draft from the user that must be replaced when choosing a template. Do not send this; keep approval manual and review the new draft first.",
+    "chars": 142,
+    "visualInnerTextLength": 142,
+    "visible": true,
+    "active": true
+  },
+  "library": {
+    "kind": "snapshot",
+    "rowText": "Saved from a team v1 2026-12-31 Desktop E2E Verified Template Disposable real Desktop E2E team Members: 1 · Seed task graph from template · desktop-e2e-verified-template Use draft Edit Duplicate",
+    "buttonText": "Use draft",
+    "buttonAriaLabel": "Use draft: Desktop E2E Verified Template",
+    "buttonDisabled": false,
+    "buttonVisible": true,
+    "libraryState": "ready",
+    "dialogOpen": true,
+    "libraryVisible": true,
+    "oldDraftStillPresentBeforeClick": true,
+    "successAbsentBeforeClick": true
+  },
+  "beforeClick": {
+    "at": 1798750039526,
+    "draft": "Old draft from the user that must be replaced when choosing a template. Do not send this; keep approval manual and review the new draft first.",
+    "managed": true,
+    "paragraphCount": 1,
+    "visible": true,
+    "active": false,
+    "oldExact": true,
+    "success": false,
+    "failure": false,
+    "dialog": true,
+    "library": true,
+    "statuses": []
+  },
+  "clickReturnedAtMs": 11500,
+  "afterUse": {
+    "at": 1798750040792,
+    "editorCount": 1,
+    "tag": "DIV",
+    "role": "textbox",
+    "contentEditable": "true",
+    "ariaLabel": "Describe what you want to build, / commands, @ files or sessions",
+    "draft": "/agent-teams Disposable real Desktop E2E team\n\nPlan an AgentTeams crew from the suggestions below. Check the current team state first: if a team already exists, continue it without recreating members; otherwise prepare only the approval-required staged plan and stop for my review. Do not approve, spawn, or start anything before I confirm.\n\nUse team template “Desktop E2E Verified Template” (desktop-e2e-verified-template · v1) to organize this work.\n\nSuggested roster (1 agent):\n1. coder: You are the disposable E2E coder. Only touch files inside this disposable workspace.\n\nSeeded tasks (coordinate in dependency order):\n- [t1] Author the fixture file → coder\n\nYou may refine roles and task dependencies while planning. Keep the plan minimal and wait for my explicit approval.",
+    "managed": true,
+    "paragraphCount": 13,
+    "paragraphs": [
+      {
+        "tag": "P",
+        "text": "/agent-teams Disposable real Desktop E2E team",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "Plan an AgentTeams crew from the suggestions below. Check the current team state first: if a team already exists, continue it without recreating members; otherwise prepare only the approval-required staged plan and stop for my review. Do not approve, spawn, or start anything before I confirm.",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "Use team template “Desktop E2E Verified Template” (desktop-e2e-verified-template · v1) to organize this work.",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "Suggested roster (1 agent):",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "1. coder: You are the disposable E2E coder. Only touch files inside this disposable workspace.",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "Seeded tasks (coordinate in dependency order):",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "- [t1] Author the fixture file → coder",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "",
+        "managed": true
+      },
+      {
+        "tag": "P",
+        "text": "You may refine roles and task dependencies while planning. Keep the plan minimal and wait for my explicit approval.",
+        "managed": true
+      }
+    ],
+    "visualInnerTextLength": 796,
+    "visible": true,
+    "active": true,
+    "dialog": false,
+    "library": false,
+    "statuses": [
+      {
+        "role": "status",
+        "text": "Template draft inserted into the composer. Review it, then send it when ready."
+      }
+    ],
+    "success": true,
+    "failure": false,
+    "oldPresent": false,
+    "intended": true,
+    "oldExact": false,
+    "useButton": null
+  },
+  "clickAudit": [
+    {
+      "at": 1798750036953,
+      "tag": "DIV",
+      "role": "textbox",
+      "text": "Describe what you want to build, / commands, @ files or sessions",
+      "dataTemplateUse": false,
+      "dataTemplateToggle": false,
+      "dataTemplateTab": null
+    },
+    {
+      "at": 1798750037755,
+      "tag": "BUTTON",
+      "role": null,
+      "text": "Templates",
+      "dataTemplateUse": false,
+      "dataTemplateToggle": true,
+      "dataTemplateTab": null
+    },
+    {
+      "at": 1798750038058,
+      "tag": "BUTTON",
+      "role": "tab",
+      "text": "My templates",
+      "dataTemplateUse": false,
+      "dataTemplateToggle": false,
+      "dataTemplateTab": "library"
+    },
+    {
+      "at": 1798750039554,
+      "tag": "BUTTON",
+      "role": null,
+      "text": "Use draft: Desktop E2E Verified Template",
+      "dataTemplateUse": true,
+      "dataTemplateToggle": false,
+      "dataTemplateTab": null
+    }
+  ],
+  "noApprovalSpawnSend": {
+    "ok": true,
+    "reasons": [],
+    "beforeCount": 0,
+    "afterCount": 0,
+    "delta": 0,
+    "forbiddenClicks": [],
+    "useDraftClicks": 1,
+    "teamStateFiles": [],
+    "workspaceTeamDirectoryPresent": false,
+    "approvalClicked": false,
+    "spawnedTeamStatePresent": false,
+    "sentProviderRequest": false
+  },
+  "timeline": {
+    "ok": true,
+    "totalSamples": 184,
+    "mutationSamples": 6,
+    "frameSamples": 177,
+    "successSamples": 176,
+    "successWithoutVisibleIntended": [],
+    "oldObservedBeforeSuccess": true,
+    "firstIntendedSample": {
+      "seq": 9,
+      "kind": "mutation",
+      "at": 1798750039570,
+      "draftClass": "intended",
+      "managed": true,
+      "paragraphCount": 13,
+      "visible": true,
+      "success": true,
+      "truthfulSuccess": true,
+      "statusTexts": [
+        "Template draft inserted into the composer. Review it, then send it when ready."
+      ]
+    },
+    "firstSuccessSample": {
+      "seq": 9,
+      "kind": "mutation",
+      "at": 1798750039570,
+      "draftClass": "intended",
+      "managed": true,
+      "paragraphCount": 13,
+      "visible": true,
+      "success": true,
+      "truthfulSuccess": true,
+      "statusTexts": [
+        "Template draft inserted into the composer. Review it, then send it when ready."
+      ]
+    },
+    "finalSample": {
+      "seq": 184,
+      "kind": "frame",
+      "at": 1798750040789,
+      "draftClass": "intended",
+      "managed": true,
+      "paragraphCount": 13,
+      "visible": true,
+      "success": true,
+      "truthfulSuccess": true,
+      "statusTexts": [
+        "Template draft inserted into the composer. Review it, then send it when ready."
+      ]
+    },
+    "finalTruthful": true,
+    "transitions": [
+      {
+        "seq": 1,
+        "kind": "frame",
+        "at": 1798750039525,
+        "offsetMs": -45,
+        "draftClass": "old",
+        "managed": true,
+        "paragraphCount": 1,
+        "visible": true,
+        "active": false,
+        "dialog": true,
+        "library": true,
+        "success": false,
+        "failure": false,
+        "truthfulSuccess": false,
+        "statusTexts": [],
+        "busy": null
+      },
+      {
+        "seq": 9,
+        "kind": "mutation",
+        "at": 1798750039570,
+        "offsetMs": 0,
+        "draftClass": "intended",
+        "managed": true,
+        "paragraphCount": 13,
+        "visible": true,
+        "active": true,
+        "dialog": true,
+        "library": true,
+        "success": true,
+        "failure": false,
+        "truthfulSuccess": true,
+        "statusTexts": [
+          "Template draft inserted into the composer. Review it, then send it when ready."
+        ],
+        "busy": "true"
+      },
+      {
+        "seq": 10,
+        "kind": "mutation",
+        "at": 1798750039572,
+        "offsetMs": 2,
+        "draftClass": "intended",
+        "managed": true,
+        "paragraphCount": 13,
+        "visible": true,
+        "active": true,
+        "dialog": false,
+        "library": false,
+        "success": true,
+        "failure": false,
+        "truthfulSuccess": true,
+        "statusTexts": [
+          "Template draft inserted into the composer. Review it, then send it when ready."
+        ],
+        "busy": null
+      }
+    ],
+    "settleWaitMs": 1200,
+    "successWaitBudgetMs": 10000,
+    "observation": "Read-only in-page MutationObserver and requestAnimationFrame sampler installed before the real Use draft click; text is read from managed Lexical paragraph DOM."
+  },
+  "cleanup": {
+    "requestedKeep": false,
+    "browserDisconnectRequested": true,
+    "desktopTaskkillStatus": 0,
+    "stubClosed": true,
+    "disposableRootRemoved": true,
+    "disposableRootRetained": false,
+    "desktopTaskkillOutput": "inated.\r\nSUCCESS: The process with PID 17000 (child process of PID 1540) has been terminated.\r\nSUCCESS: The process with PID 9432 (child process of PID 36772) has been terminated.\r\nSUCCESS: The process with PID 1540 (child process of PID 36772) has been terminated.\r\nSUCCESS: The process with PID 18916 (child process of PID 15416) has been terminated.\r\nSUCCESS: The process with PID 5100 (child process of PID 15416) has been terminated.\r\nSUCCESS: The process with PID 5860 (child process of PID 15416) has been terminated.\r\nSUCCESS: The process with PID 36772 (child process of PID 15416) has been terminated.\r\nSUCCESS: The process with PID 15416 (child process of PID 35100) has been terminated.\r\n",
+    "desktopProcessStillPresent": false
+  },
+  "desktopLogTailOnFailure": null,
+  "assertionsPassed": 22,
+  "assertionsFailed": 0
+}

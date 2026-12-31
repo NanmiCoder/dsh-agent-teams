@@ -59,6 +59,13 @@ import { createSecurityRoute, SECURITY_ROUTE_PATH } from './security-routes.ts'
 import { createOperationsRoute, OPERATIONS_ROUTE_PATH } from './runtime-operations-routes.ts'
 import type { RuntimeOperationsConfig, RuntimeWorktreesConfig } from './runtime-operations.ts'
 import type { ResourceGovernorConfig } from './resource-governor.ts'
+import type { ObservabilityConfig } from './runtime-observability.ts'
+import { createObservabilityExportRoute, createObservabilityRoute, OBSERVABILITY_EXPORT_ROUTE_PATH, OBSERVABILITY_ROUTE_PATH } from './observability-routes.ts'
+import { createControlCenterRoutes } from './control-center-routes.ts'
+import { createIntegrationRoute, INTEGRATION_ROUTE_PATH } from './integration-routes.ts'
+import { createInsightsRoute, INSIGHTS_ROUTE_PATH } from './insights-routes.ts'
+import { createAuditVerifyRoute, AUDIT_VERIFY_ROUTE_PATH } from './audit-verify-routes.ts'
+import { createRecoveryRoute, RECOVERY_ROUTE_PATH } from './recovery-routes.ts'
 
 /** Web-server service key candidates, newest first. */
 const WEB_SERVER_KEYS = ['webServer', 'httpServer'] as const
@@ -159,6 +166,12 @@ export interface Config {
   worktrees?: RuntimeWorktreesConfig
   /** Optional durable operations-governance sidecar settings. */
   operations?: RuntimeOperationsConfig
+  /**
+   * Optional runtime observability: correlated TraceStore events and scoped
+   * usage budgets (team / project / UTC day). Both are opt-in; omitted keeps
+   * the 0.3 behavior with no trace files and no usage ledger.
+   */
+  observability?: ObservabilityConfig
 }
 
 // `z.object()` has an implicit `{}` default in Schemastery.  Fallback routes
@@ -235,6 +248,7 @@ export const Config: z<Config> = z.object({
   budgets: z.any(),
   worktrees: z.any(),
   operations: z.any(),
+  observability: z.any(),
 })
 
 /** The model-facing usage policy: when and how to drive AgentTeams. */
@@ -271,6 +285,7 @@ export function apply(ctx: Context, config: Config): void {
     budgets: config.budgets,
     worktrees: config.worktrees,
     operations: config.operations,
+    observability: config.observability,
     templateStorePath: config.templateStorePath,
     memberProvider: config.memberProvider ?? 'spawn',
     memberModel: config.memberModel,
@@ -921,6 +936,52 @@ export function apply(ctx: Context, config: Config): void {
       kind: 'exact', path: OPERATIONS_ROUTE_PATH,
       handler: createOperationsRoute({ runtime: agentTeamsRuntime, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
     }), 'agent-teams: operations route')
+    // Authenticated observability API (read-only): correlated trace query and
+    // canonical bundle export plus the durable scoped usage budget report.
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: OBSERVABILITY_ROUTE_PATH,
+      handler: createObservabilityRoute({ observability: agentTeamsRuntime.observability, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: observability route')
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: OBSERVABILITY_EXPORT_ROUTE_PATH,
+      handler: createObservabilityExportRoute({ observability: agentTeamsRuntime.observability, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: observability export route')    // Authenticated owner control center: durable message threads, staged
+    // instruction revisions and the notification feed. Every handler is wrapped
+    // by authenticatedWebRoutes above; no member-only caller may mutate here.
+    for (const route of createControlCenterRoutes({
+      resolveTeamTarget,
+      controlCenter: (target, teamId) => agentTeamsRuntime.controlCenter({ workspace: target.workspace, teamId }),
+      fallbackPolicy: {
+        list: input => agentTeamsRuntime.fallbackPolicies(input),
+        update: input => agentTeamsRuntime.updateMemberFallbackPolicy(input),
+      },
+      warn: message => ctx.logger.warn(message),
+    })) {
+      ctx.effect(() => webServer.register({ kind: 'exact', path: route.path, handler: route.handler }), route.label)
+    }
+    // Authenticated owner integration queue: explicit proof, revision-bound
+    // approval and integration only. No route auto-approves or creates remote PRs.
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: INTEGRATION_ROUTE_PATH,
+      handler: createIntegrationRoute({ runtime: agentTeamsRuntime, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: integration queue route')
+    // Advisory insights: current GET is read-only; POST snapshot explicitly
+    // archives a checksummed report under the dedicated per-team store only.
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: INSIGHTS_ROUTE_PATH,
+      handler: createInsightsRoute({ observability: agentTeamsRuntime.observability, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: insights route')
+    // Explicit authenticated verification of the local security audit hash chain.
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: AUDIT_VERIFY_ROUTE_PATH,
+      handler: createAuditVerifyRoute({ resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: audit verification route')
+    // Authenticated side-effect recovery API: read-only snapshot plus explicit,
+    // confirmed rollback of journaled file pre-images. Never auto-restores.
+    ctx.effect(() => webServer.register({
+      kind: 'exact', path: RECOVERY_ROUTE_PATH,
+      handler: createRecoveryRoute({ recovery: agentTeamsRuntime.recovery, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
+    }), 'agent-teams: recovery route')
   }
 
   registerWebSurface()

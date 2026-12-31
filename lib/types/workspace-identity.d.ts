@@ -14,6 +14,15 @@ export interface WorktreeWorkspaceBinding {
  */
 export declare function canonicalTeamWorkspace(workspace: string): string;
 /**
+ * Read the durable binding belonging to this exact linked checkout. Unlike
+ * canonicalTeamWorkspace this never substitutes a cached or foreign binding:
+ * the recorded path must resolve to the admitted directory itself. Returns
+ * undefined for a primary checkout or when the binding is absent/malformed.
+ */
+export declare function readWorktreeWorkspaceBinding(workspace: string): WorktreeWorkspaceBinding | undefined;
+/** True when the directory is a Git linked checkout (a `.git` file with a gitdir pointer), bound or not. */
+export declare function isLinkedWorktreeCheckout(workspace: string): boolean;
+/**
  * Bind a provisioned worktree directory to the primary team workspace. The
  * in-memory entry supports immediate child startup; the admin-directory file
  * supports cold resume. Throws when durable binding cannot be written.

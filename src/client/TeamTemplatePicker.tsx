@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AgentTeamsTranslate } from './locales.ts'
-import { fillAgentTeamsComposer } from './composer-draft.ts'
+import { fillAgentTeamsComposer, findComposerEditor, registerComposerDraftWriter, type ComposerDraftActions } from './composer-draft.ts'
 import {
   MAX_TEMPLATE_AGENTS,
   TEAM_TEMPLATES,
@@ -176,7 +176,7 @@ export interface TeamTemplateDialogProps {
   readonly open: boolean
   readonly onClose: () => void
   /** Must return true only after the draft reached the composer. Never approves or sends anything. */
-  readonly onInsert: (text: string) => boolean
+  readonly onInsert: (text: string) => boolean | Promise<boolean>
   readonly t: AgentTeamsTranslate
   readonly initialTemplateId?: TeamTemplateId
 }
@@ -194,9 +194,16 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
   const tabsRef = useRef<HTMLDivElement | null>(null)
   const baseId = useId()
   const wasOpen = useRef(false)
+  const [inserting, setInserting] = useState(false)
+  const insertionSeq = useRef(0)
+  const mountedRef = useRef(true)
+
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; insertionSeq.current += 1 } }, [])
 
   useEffect(() => {
     if (open && !wasOpen.current) {
+      insertionSeq.current += 1
+      setInserting(false)
       setSelectedId(initialTemplateId)
       setDraft(templateDraft(initialTemplateId, t))
       setNotice(undefined)
@@ -214,13 +221,22 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
   }
   const canInsert = isValidTemplateDraft(draft)
   const handleInsert = (): void => {
-    if (!canInsert) return
-    if (onInsert(buildTemplateComposerText(draft, t))) {
-      setNotice(undefined)
-      onClose()
-    } else {
+    if (!canInsert || inserting) return
+    const seq = ++insertionSeq.current
+    setNotice(undefined)
+    setInserting(true)
+    // Both the host writer and the console return flow report back asynchronously.
+    // Keep the dialog open and truthful until the composer is actually verified.
+    void Promise.resolve().then(() => onInsert(buildTemplateComposerText(draft, t))).then((filled) => {
+      if (!mountedRef.current || seq !== insertionSeq.current) return
+      setInserting(false)
+      if (filled === true) { setNotice(undefined); onClose() }
+      else setNotice(t('template.insertFailed'))
+    }, () => {
+      if (!mountedRef.current || seq !== insertionSeq.current) return
+      setInserting(false)
       setNotice(t('template.insertFailed'))
-    }
+    })
   }
 
   /** Routes modal dismissal (X, Escape, overlay and footer Close) through the library's unsaved-change guard. */
@@ -276,8 +292,8 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
       contentClassName={css.content}
       footer={tab === 'quick' ? (
         <div className={css.footer}>
-          <button type="button" className={css.secondaryBtn} data-team-template-cancel onClick={onClose}>{t('template.cancel')}</button>
-          <button type="button" className={css.primaryBtn} data-team-template-insert disabled={!canInsert} onClick={handleInsert}>{t('template.insert')}</button>
+          <button type="button" className={css.secondaryBtn} data-team-template-cancel disabled={inserting} onClick={onClose}>{t('template.cancel')}</button>
+          <button type="button" className={css.primaryBtn} data-team-template-insert disabled={!canInsert || inserting} aria-busy={inserting || undefined} onClick={handleInsert}>{t(inserting ? 'template.inserting' : 'template.insert')}</button>
         </div>
       ) : (
         <div className={css.footer}>
@@ -336,13 +352,27 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
 }
 
 /** Composer toolbar chip: drafts a template into the composer, never sends it. */
-export function AgentTeamsTemplateButton({ t }: { readonly t: AgentTeamsTranslate }) {
+export function AgentTeamsTemplateButton({ t, inputActions }: { readonly t: AgentTeamsTranslate; readonly inputActions?: ComposerDraftActions }) {
   const cardRef = useRef<HTMLElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('')
+  const aliveRef = useRef(true)
+  const insertSeq = useRef(0)
+
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; insertSeq.current += 1 } }, [])
+  useEffect(() => {
+    if (inputActions === undefined) return
+    return registerComposerDraftWriter(inputActions, () => {
+      const button = buttonRef.current
+      if (button === null) return undefined
+      return findComposerEditor(button.closest<HTMLElement>('[data-composer-card]'))
+    })
+  }, [inputActions])
   return (
     <>
       <button
+        ref={buttonRef}
         type="button"
         className={css.composerBtn}
         data-agent-teams-template-toggle
@@ -362,8 +392,9 @@ export function AgentTeamsTemplateButton({ t }: { readonly t: AgentTeamsTranslat
         onClose={() => { setOpen(false) }}
         t={t}
         onInsert={(text) => {
-          const filled = fillAgentTeamsComposer(text, cardRef.current)
-          setStatus(filled ? t('template.inserted') : t('template.insertFailed'))
+          const seq = ++insertSeq.current
+          const filled = fillAgentTeamsComposer(text, cardRef.current, { inputActions })
+          if (aliveRef.current && seq === insertSeq.current) setStatus(filled ? t('template.inserted') : t('template.insertFailed'))
           return filled
         }}
       />

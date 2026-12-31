@@ -44,7 +44,7 @@ const {
   TEAM_TEMPLATES, MAX_TEMPLATE_AGENTS, templateDraft, buildTemplateComposerText,
   updateDraftGoal, updateDraftAgent, addDraftAgent, removeDraftAgent, isValidTemplateDraft,
 } = await import('../lib/client/team-templates.js')
-const { fillAgentTeamsComposer, scheduleComposerFill } = await import('../lib/client/composer-draft.js')
+const { fillAgentTeamsComposer, registerComposerDraftWriter, scheduleComposerFill } = await import('../lib/client/composer-draft.js')
 hook.deregister()
 
 const t = (key, values = {}) => en[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]))
@@ -449,43 +449,156 @@ test('composer fill replaces text in the existing editor without sending it and 
   assert.equal(fillAgentTeamsComposer('missing', null, {}), false, 'no editor in a non-DOM runtime')
 })
 
-test('composer fill supports rich contenteditable editors and falls back to an input event', () => {
-  function richEnv(execResult) {
+test('rich composer fill never reports unverified DOM success or uses execCommand/textContent fallbacks', () => {
+  function richEnv() {
     const editor = {
-      tagName: 'DIV', textContent: 'old rich draft', focused: 0, events: [],
+      tagName: 'DIV', innerText: 'old rich draft', focused: 0, events: [],
       focus() { this.focused += 1 },
       dispatchEvent(event) { this.events.push(event); return true },
-      querySelector() { return null },
     }
-    const commands = []
-    const ranges = []
-    const selection = {
-      removed: 0, added: 0,
-      removeAllRanges() { this.removed += 1 },
-      addRange(range) { this.added += 1; this.range = range },
-    }
+    const forbidden = []
     const doc = {
       querySelector() { return editor },
-      getSelection() { return selection },
-      createRange() { return { selectNodeContents(node) { this.node = node } } },
-      execCommand(command, ui, value) { commands.push([command, ui, value]); editor.textContent = value; return execResult },
+      getSelection() { forbidden.push('selection'); return { removeAllRanges() {}, addRange() {} } },
+      createRange() { forbidden.push('range'); return { selectNodeContents() {} } },
+      execCommand(command) { forbidden.push(command); editor.innerText = 'forged'; return true },
     }
-    return { editor, doc, commands, ranges, selection }
+    return { editor, doc, forbidden }
   }
-  const rich = richEnv(true)
-  assert.equal(fillAgentTeamsComposer('rich template draft', null, { document: rich.doc }), true)
-  assert.deepEqual(rich.commands, [['insertText', false, 'rich template draft']])
-  assert.equal(rich.selection.removed, 1)
-  assert.equal(rich.selection.added, 1)
-  assert.equal(rich.selection.range.node, rich.editor)
-  assert.equal(rich.editor.textContent, 'rich template draft')
-  assert.equal(rich.editor.events.length, 0, 'execCommand emits the host editor change itself')
+  const absent = richEnv()
+  assert.equal(fillAgentTeamsComposer('rich template draft', null, { document: absent.doc }), false)
+  assert.equal(absent.editor.innerText, 'old rich draft')
+  assert.deepEqual(absent.forbidden, [], 'no native selection, execCommand or direct DOM overwrite is attempted')
+  assert.equal(absent.editor.focused, 0)
 
-  const fallback = richEnv(false)
-  assert.equal(fillAgentTeamsComposer('fallback rich draft', null, { document: fallback.doc }), true)
-  assert.equal(fallback.editor.textContent, 'fallback rich draft')
-  assert.equal(fallback.editor.events.length, 1)
-  assert.equal(fallback.editor.events[0].type, 'input')
+  const thrown = richEnv()
+  assert.equal(fillAgentTeamsComposer('rich template draft', null, { document: thrown.doc, inputActions: { setDraft() { throw new Error('host rejected') } } }), false)
+  assert.equal(thrown.editor.innerText, 'old rich draft')
+
+  const ignored = richEnv()
+  const calls = []
+  assert.equal(fillAgentTeamsComposer('rich template draft', null, { document: ignored.doc, inputActions: { setDraft(text) { calls.push(text); return true } } }), false, 'a true return without an observable replacement is not success')
+  assert.deepEqual(calls, ['rich template draft'])
+  assert.equal(ignored.editor.innerText, 'old rich draft')
+
+  const partial = richEnv()
+  partial.editor.innerText = 'rich template'
+  assert.equal(fillAgentTeamsComposer('rich template draft', null, { document: partial.doc, inputActions: { setDraft() { return true } } }), false)
+})
+
+test('rich composer fill uses the official setDraft writer and requires the intended editable text', () => {
+  function hostEditor() {
+    const editor = {
+      tagName: 'DIV', innerText: 'old draft that must be replaced', focused: 0,
+      focus() { this.focused += 1 },
+    }
+    const calls = []
+    const actions = {
+      replaced: 0,
+      setDraft(text) {
+        calls.push({ self: this === actions, text })
+        this.replaced += 1
+        this.editor.innerText = text
+      },
+    }
+    actions.editor = editor
+    return { editor, actions, calls }
+  }
+  const host = hostEditor()
+  const draft = ['/agent-teams Improve release checks', '', '1. Reviewer — Independently verify the draft', '', 'Do not send automatically.'].join('\n')
+  assert.equal(fillAgentTeamsComposer(draft, null, { document: { querySelector() { return host.editor } }, inputActions: host.actions }), true)
+  assert.deepEqual(host.calls, [{ self: true, text: draft }], 'the bound host action is called with the complete text')
+  assert.equal(host.editor.innerText, draft)
+  assert.equal(host.editor.focused, 1)
+  assert.equal(host.actions.replaced, 1, 'verification never repeats the write')
+  assert.equal(fillAgentTeamsComposer(draft + '\nExtra', null, { document: { querySelector() { return host.editor } }, inputActions: { setDraft() { host.editor.innerText = draft + '\nExtr' } } }), false, 'line count and trailing characters must match')
+  host.editor.innerText = draft.replace(/\n/g, '\r\n')
+  assert.equal(fillAgentTeamsComposer(draft, null, { document: { querySelector() { return host.editor } }, inputActions: { setDraft() {} } }), true, 'only CRLF representation is normalized')
+  host.editor.innerText = ''
+  assert.equal(fillAgentTeamsComposer(draft, null, { document: { querySelector() { return host.editor } }, inputActions: { setDraft() { host.editor.innerText = '' } } }), false, 'an empty editor is never accepted as the intended draft')
+})
+
+test('rich composer verification reads real Lexical paragraph DOM rather than Chromium innerText spacing artifacts', () => {
+  function visibleProjection(text) {
+    // Chromium adds extra visual newlines around managed empty paragraphs; keep that artifact in the double.
+    return text.length === 0 ? '' : text.replace(/\n/g, '\n\n\n\n\n')
+  }
+  function paragraph(line) {
+    return {
+      nodeType: 1, tagName: 'P', textContent: line,
+      querySelector(selector) {
+        // A real querySelector matches any selector in the comma list; empty paragraphs carry the managed br marker.
+        if (line === '') return selector.includes('br[data-lexical-managed-linebreak]') ? {} : null
+        return selector.includes('[data-lexical-text]') ? {} : null
+      },
+    }
+  }
+  function lexicalEditor(initial) {
+    const editor = {
+      tagName: 'DIV', innerText: visibleProjection(initial), focused: 0,
+      get children() { return this.nodes },
+      focus() { this.focused += 1 },
+    }
+    editor.nodes = initial === '' ? [] : initial.split('\n').map(paragraph)
+    return editor
+  }
+  const draft = ['/agent-teams Improve release checks', '', '1. Reviewer — Independently verify the draft', '', 'Do not send automatically.'].join('\n')
+  // Actual observed native shape from packaged Desktop: 13 managed paragraphs, visual innerText longer than the draft.
+  const editor = lexicalEditor('An existing user prompt.\n\nKeep this separate paragraph.')
+  assert.notEqual(editor.innerText, draft, 'the visual innerText projection is not the intended draft')
+  const writes = []
+  const doc = { querySelector() { return editor } }
+  assert.equal(fillAgentTeamsComposer(draft, null, {
+    document: doc,
+    inputActions: { setDraft(text) { writes.push(text); editor.nodes = text.split('\n').map(paragraph); editor.innerText = visibleProjection(text) } },
+  }), true)
+  assert.deepEqual(writes, [draft])
+  assert.equal(editor.nodes.map(node => node.textContent).join('\n'), draft)
+  assert.equal(editor.focused, 1)
+
+  // Already-equal managed paragraphs are observable success even when the host writer no-ops (it compares clipboard projection).
+  let noopWrites = 0
+  assert.equal(fillAgentTeamsComposer(draft, null, { document: doc, inputActions: { setDraft() { noopWrites += 1 } } }), true)
+  assert.equal(noopWrites, 1)
+  assert.notEqual(editor.innerText, draft)
+
+  // A writer returning without updating managed paragraphs cannot be masked by forged innerText or textContent.
+  editor.innerText = draft
+  editor.textContent = draft
+  assert.equal(fillAgentTeamsComposer('A different draft', null, { document: doc, inputActions: { setDraft() {} } }), false)
+
+  // Truncation, extra blank lines or content outside managed paragraphs never verify.
+  editor.innerText = visibleProjection(draft)
+  editor.nodes = draft.split('\n').slice(0, -1).map(paragraph)
+  assert.equal(fillAgentTeamsComposer(draft, null, { document: doc, inputActions: { setDraft() {} } }), false)
+  editor.nodes = draft.split('\n').map(paragraph)
+  editor.nodes[1].textContent = '   '
+  assert.equal(fillAgentTeamsComposer(draft, null, { document: doc, inputActions: { setDraft() {} } }), false)
+  editor.nodes = [...draft.split('\n').map(paragraph), { nodeType: 3, textContent: 'hidden tail' }]
+  assert.equal(fillAgentTeamsComposer(draft, null, { document: doc, inputActions: { setDraft() {} } }), false)
+  editor.nodes = draft.split('\n').map(paragraph)
+  editor.nodes[0].querySelector = () => null
+  editor.innerText = 'A different draft'
+  assert.equal(fillAgentTeamsComposer('A different draft', null, { document: doc, inputActions: { setDraft() {} } }), true, 'unmanaged DOM still verifies observable text through the normal innerText path')
+  editor.innerText = 'stale unmanaged draft'
+  assert.equal(fillAgentTeamsComposer('A different draft', null, { document: doc, inputActions: { setDraft() {} } }), false, 'unmanaged DOM never gets a success shortcut from stale paragraphs')
+})
+
+test('toolbar writer registration bridges only its own live editor and is removed on unmount', () => {
+  const editor = { tagName: 'DIV', innerText: 'before', focus() {} }
+  const other = { tagName: 'DIV', innerText: 'other session', focus() {} }
+  const calls = []
+  const dispose = registerComposerDraftWriter({ setDraft(text) { calls.push(text); editor.innerText = text } }, () => editor)
+  const doc = { querySelector() { return editor } }
+  assert.equal(fillAgentTeamsComposer('one verified draft', null, { document: doc }), true)
+  assert.deepEqual(calls, ['one verified draft'])
+  // An unbound editor is never written through a registered writer for a different DOM node.
+  assert.equal(fillAgentTeamsComposer('wrong target', null, { document: { querySelector() { return other } } }), false)
+  assert.equal(other.innerText, 'other session')
+  assert.equal(fillAgentTeamsComposer('with explicit seam', null, { document: doc, inputActions: { setDraft(text) { editor.innerText = text } } }), true)
+  dispose()
+  assert.equal(fillAgentTeamsComposer('after unmount', null, { document: doc }), false, 'unmounted slots leave no writer behind')
+  assert.equal(calls.length, 1)
 })
 
 test('scheduled composer fill retries across frames after returning to the conversation and stops when done', () => {
@@ -550,4 +663,53 @@ test('scheduled composer fill retries across frames after returning to the conve
   const cancelSync = scheduleComposerFill('sync draft', null, { document: { querySelector() { return syncEditor } } })
   assert.equal(syncEditor.value, 'sync draft', 'hosts without requestAnimationFrame still fill once')
   cancelSync()
+})
+
+test('scheduled composer fill reports verified success, bounded failure and cancellation truthfully', () => {
+  const editor = { tagName: 'TEXTAREA', value: 'old', events: [], focus() {}, dispatchEvent() { return true }, setSelectionRange() {} }
+  const frames = []
+  const outcomes = []
+  let mounted = false
+  const cancel = scheduleComposerFill('confirmed async draft', null, {
+    document: { querySelector() { return mounted ? editor : null } }, requestFrame(callback) { frames.push(callback); return frames.length }, cancelFrame() {}, attempts: 4,
+    onResult(filled) { outcomes.push(filled) },
+  })
+  assert.deepEqual(outcomes, [], 'nothing is claimed while the composer is absent')
+  assert.equal(editor.value, 'old')
+  mounted = true
+  frames.shift()()
+  assert.equal(editor.value, 'confirmed async draft')
+  assert.deepEqual(outcomes, [true])
+  cancel()
+  assert.deepEqual(outcomes, [true], 'a completed fill cannot report again')
+
+  let attempts = 0
+  const timeoutFrames = []
+  const timeoutOutcomes = []
+  scheduleComposerFill('never mounted', null, {
+    document: { querySelector() { attempts += 1; return null } }, requestFrame(callback) { timeoutFrames.push(callback); return timeoutFrames.length }, cancelFrame() {}, attempts: 2,
+    onResult(filled) { timeoutOutcomes.push(filled) },
+  })
+  assert.deepEqual(timeoutOutcomes, [])
+  timeoutFrames.shift()()
+  assert.deepEqual(timeoutOutcomes, [false], 'exhaustion must tell the dialog the draft was not confirmed')
+  assert.equal(attempts, 2)
+
+  const cancelledOutcomes = []
+  const cancelledFrames = []
+  const stop = scheduleComposerFill('cancelled', null, {
+    document: { querySelector() { return null } }, requestFrame(callback) { cancelledFrames.push(callback); return 77 }, cancelFrame() {}, attempts: 3,
+    onResult(filled) { cancelledOutcomes.push(filled) },
+  })
+  stop()
+  cancelledFrames.shift()()
+  assert.deepEqual(cancelledOutcomes, [], 'cancellation settles the caller without a successful outcome')
+
+  const rich = { tagName: 'DIV', innerText: 'old rich', focus() {} }
+  const syncOutcomes = []
+  const syncDispose = registerComposerDraftWriter({ setDraft(text) { rich.innerText = text } }, () => rich)
+  const silent = { tagName: 'DIV', innerText: 'old rich', focus() {} }
+  scheduleComposerFill('unverified sync attempt', null, { document: { querySelector() { return silent } }, onResult(filled) { syncOutcomes.push(filled) } })
+  assert.deepEqual(syncOutcomes, [false], 'no animation frame host reports verification failure, not false success')
+  syncDispose()
 })

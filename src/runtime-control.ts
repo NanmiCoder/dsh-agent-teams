@@ -514,6 +514,12 @@ export interface ResumeTeamInput {
   readonly reason?: string
   readonly inFlightResumes: Map<string, Promise<ResumeTeamResult>>
   readonly signal?: AbortSignal
+  /** Runs under the team lock immediately before the resuming state is persisted. */
+  readonly beforeResumeCommit?: (input: { readonly team: TeamState; readonly epoch: number; readonly revision: number }) => Promise<void> | void
+  /** Runs after the initial resuming snapshot is durable; failures are logged, never roll back the resume. */
+  readonly afterResumeCommit?: (input: { readonly team: TeamState; readonly epoch: number; readonly revision: number }) => Promise<void> | void
+  /** Reconcile sidecar receipts for a resume whose team commit already landed (for example after a crash before finalization). Must be idempotent and must not wake members. */
+  readonly afterAlreadyRunning?: (input: { readonly epoch: number; readonly revision: number }) => Promise<void> | void
 }
 
 export interface ResumeTeamResult {
@@ -536,8 +542,14 @@ function memberResumePrompt(team: TeamState, member: TeamMember, task: TeamTask)
     : ''
   const fence = team.runtimeControl?.resume?.taskFencingTokens?.[task.id]
   const fenceText = fence !== undefined && fence.attemptId === task.attemptId ? ` and fencing_token=${fence.token}` : ''
+  const taskInstruction = task.description !== undefined && task.description.trim() !== ''
+    ? `\nLatest task instruction for ${task.id} (the authoritative work order for this attempt):\n${task.description.trim()}\n`
+    : ''
+  const memberInstruction = member.executionPrompt !== undefined && member.executionPrompt.trim() !== ''
+    ? `\nLatest member instruction for ${member.name} (follow it for this and future work):\n${member.executionPrompt.trim()}\n`
+    : ''
   return `[AgentTeams resumed] The user explicitly resumed team "${team.name}".${routeNote}
-Continue your open task ${task.id} — ${task.subject} (attempt ${task.attempt ?? 1}, attempt_id ${task.attemptId ?? ''}) from your saved conversation history.
+Continue your open task ${task.id} — ${task.subject} (attempt ${task.attempt ?? 1}, attempt_id ${task.attemptId ?? ''}) from your saved conversation history.${taskInstruction}${memberInstruction}
 Do not repeat steps already completed in your conversation history. Work at a safe boundary: an earlier in-flight tool effect may have been applied even though its result was not recorded; inspect before repeating it.
 When finished, update ${task.id} with attempt_id=${task.attemptId ?? ''}${fenceText} via agent_teams_update_task and report to captain via agent_teams_send_message${fenceText}.
 Superseded turns from before this resume cannot update or report against it; do not reuse an old fencing token.`
@@ -673,6 +685,9 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
         taskFencingTokens[task.id] = { attemptId: task.attemptId, token: newFenceToken() }
       }
     }
+    if (input.beforeResumeCommit !== undefined) {
+      await input.beforeResumeCommit({ team: fresh, epoch: nextEpoch, revision: nextRevision })
+    }
     fresh.runtimeControl = {
       status: 'resuming',
       revision: nextRevision,
@@ -689,6 +704,13 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
       },
     }
     await writeTeam(stateRoot, fresh)
+    // The instruction revisions became part of the durable team snapshot above.
+    // A failure in this observer must not roll back or re-run that commit; the
+    // next explicit resume reconciles a still-pending finalization receipt.
+    if (input.afterResumeCommit !== undefined) {
+      try { await input.afterResumeCommit({ team: fresh, epoch: nextEpoch, revision: nextRevision }) }
+      catch (error: unknown) { ctx.logger.warn(`agent-teams: after-resume commit observer failed: ${String(error)}`) }
+    }
     return {
       kind: 'resuming' as const,
       team: structuredClone(fresh),
@@ -701,6 +723,13 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
   })
 
   if (prepared.kind === 'already_running') {
+    // The team commit may have landed while the sidecar finalization did not.
+    // Reconciling here is idempotent and never wakes a member: only receipts
+    // whose applied epoch is already committed can be finalized.
+    if (input.afterAlreadyRunning !== undefined) {
+      try { await input.afterAlreadyRunning({ epoch: prepared.epoch, revision: prepared.revision }) }
+      catch (error: unknown) { ctx.logger.warn(`agent-teams: already-running resume reconciliation failed: ${String(error)}`) }
+    }
     return {
       ok: true,
       teamId,

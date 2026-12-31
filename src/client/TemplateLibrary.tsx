@@ -20,7 +20,7 @@ import css from './TemplateLibrary.module.css'
 export interface TemplateLibraryPanelProps {
   readonly t: AgentTeamsTranslate
   readonly active: boolean
-  readonly onInsert: (text: string) => boolean
+  readonly onInsert: (text: string) => boolean | Promise<boolean>
   readonly onClose: () => void
 }
 
@@ -67,6 +67,7 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
   const [editor, setEditor] = useState<EditorState | undefined>(undefined)
   const [issues, setIssues] = useState<TemplateValidationIssue[]>([])
   const [pending, setPending] = useState<Pending | undefined>(undefined)
+  const [inserting, setInserting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [discard, setDiscard] = useState<DiscardPrompt | undefined>(undefined)
   const [focusTick, setFocusTick] = useState(0)
@@ -168,7 +169,7 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
   const visible = useMemo(() => templates.filter((item) => storedTemplateMatches(item, query)), [templates, query])
   const builtinViews = visible.filter((item) => item.builtin)
   const customViews = visible.filter((item) => !item.builtin)
-  const busy = pending !== undefined
+  const busy = pending !== undefined || inserting
 
   function applyDraft(next: StudioDraft): void {
     setEditor((prev) => (prev === undefined ? prev : { ...prev, draft: next }))
@@ -222,9 +223,16 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
     })
   }
 
-  function insertView(view: StoredTemplateView): void {
-    if (onInsert(buildLibraryComposerText(view, t))) { onClose(); return }
-    setNotice({ tone: 'error', text: t('template.insertFailed') })
+  async function insertView(view: StoredTemplateView): Promise<void> {
+    if (inserting || pending !== undefined) return
+    setNotice(undefined)
+    setInserting(true)
+    let filled = false
+    try { filled = await onInsert(buildLibraryComposerText(view, tRef.current)) } catch { filled = false }
+    if (!mountedRef.current) return
+    setInserting(false)
+    if (filled === true) { onClose(); return }
+    setNotice({ tone: 'error', text: tRef.current('template.insertFailed') })
   }
 
   function goBack(): void {
@@ -445,7 +453,7 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
           <p className={css.cardMeta}>{meta}</p>
         </div>
         <div className={css.cardActions}>
-          <button type="button" className={`${css.cardBtn} ${css.cardPrimary}`} data-template-use disabled={busy} aria-label={`${t('template.lib.useDraft')}: ${view.name}`} onClick={() => guard(() => insertView(view))}>{t('template.lib.useDraft')}</button>
+          <button type="button" className={`${css.cardBtn} ${css.cardPrimary}`} data-template-use disabled={busy} aria-busy={inserting || undefined} aria-label={`${t(inserting ? 'template.inserting' : 'template.lib.useDraft')}: ${view.name}`} onClick={() => guard(() => { void insertView(view) })}>{t(inserting ? 'template.inserting' : 'template.lib.useDraft')}</button>
           {!view.readOnly && !view.builtin && (
             <button type="button" className={css.cardBtn} data-template-edit disabled={busy} aria-label={`${t('template.lib.edit')}: ${view.name}`} onClick={() => openEdit(view)}>{t('template.lib.edit')}</button>
           )}

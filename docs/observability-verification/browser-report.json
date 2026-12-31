@@ -1,0 +1,653 @@
+{
+  "status": "passed",
+  "generatedAt": "2026-12-31T14:04:21.238Z",
+  "task": "t11",
+  "passed_assertions": 85,
+  "total_assertions": 85,
+  "failed_assertions": 0,
+  "checks": [
+    {
+      "name": "loading state is announced before the first response",
+      "status": "passed",
+      "detail": "Loading observability data…"
+    },
+    {
+      "name": "loading status is shown while waiting for the first response",
+      "status": "passed",
+      "detail": "OBSERVABILITY Runtime observability Redacted request traces and rate-card usage estimates. Read-only view; budgets are not edited here. Loading observability data… Refresh Loading "
+    },
+    {
+      "name": "refresh is disabled and aria-busy while loading",
+      "status": "passed"
+    },
+    {
+      "name": "initial live mount fetches overview and traces exactly once each",
+      "status": "passed",
+      "detail": "overview /plugins/dsh-agent-teams/observability?sessionId=session-demo-0001&teamId=team-demo&view=overview | traces /plugins/dsh-agent-teams/observability?sessionId=session-demo-0001&teamId=team-demo&view=traces"
+    },
+    {
+      "name": "API transport is same-origin GET with accept JSON and no-store cache",
+      "status": "passed"
+    },
+    {
+      "name": "API requests carry sessionId/teamId and the requested view",
+      "status": "passed"
+    },
+    {
+      "name": "updated status and enabled refresh appear after load",
+      "status": "passed"
+    },
+    {
+      "name": "status and warning-level budget render from the overview",
+      "status": "passed"
+    },
+    {
+      "name": "estimated cost preserves exact decimal without claiming a bill",
+      "status": "passed",
+      "detail": "$1.2345"
+    },
+    {
+      "name": "token total is grouped (170,000) and unpriced tokens are visible",
+      "status": "passed",
+      "detail": "{\"tokens\":\"Total tokens\\n\\n170,000\\n\\nInput 100,000 · output 40,000 · cache read 25,000 · cache write 5,000\",\"requests\":\"Requests\\n\\n18\\n\\nActual 15 · estimated 3\",\"priced\":\"Priced tokens\\n\\n166,750\\n\\nEstimated with configured rates\",\"unpriced\":\"Unpriced tokens\\n\\n3,250\\n\\nNo configured rate; excluded from cost\"}"
+    },
+    {
+      "name": "request count (18) and priced tokens (166,750) are shown",
+      "status": "passed"
+    },
+    {
+      "name": "incomplete cost reasons are listed instead of hidden",
+      "status": "passed",
+      "detail": "Why the estimate is incomplete\nIncludes unpriced tokens Some tokens belong to models without configured rates, so the estimate is lower."
+    },
+    {
+      "name": "three active scopes render with ok/warning/exhausted states",
+      "status": "passed",
+      "detail": "team:warning,project:exhausted,day:ok"
+    },
+    {
+      "name": "team token and cost meters expose bounded ARIA values (85%, 62%) with warning level on tokens",
+      "status": "passed",
+      "detail": "[{\"now\":\"85\",\"min\":\"0\",\"max\":\"100\",\"level\":\"warning\",\"width\":\"85%\",\"label\":\"Team team-demo token usage 85%\"},{\"now\":\"62\",\"min\":\"0\",\"max\":\"100\",\"level\":\"ok\",\"width\":\"61.7%\",\"label\":\"Team team-demo estimated cost usage 62%\"}]"
+    },
+    {
+      "name": "exhausted project usage clamps the meter at 100% while the card shows over-budget percentage",
+      "status": "passed",
+      "detail": "[{\"now\":\"100\",\"level\":\"exhausted\",\"width\":\"100%\",\"has113\":true}]"
+    },
+    {
+      "name": "budget action history shows downgrade_model/warning and pause/exhausted with suggested model",
+      "status": "passed",
+      "detail": "downgrade_model:warning,pause:exhausted"
+    },
+    {
+      "name": "daily usage table has active and previous days; model table marks an unpriced model unavailable",
+      "status": "passed",
+      "detail": "deepseek-chat\t15\t140,000\t0\t$1.2345 || deepseek-reasoner\t3\t30,000\t0\t—"
+    },
+    {
+      "name": "recent requests are newest-first, capped at 12, and distinguish estimated sources",
+      "status": "passed",
+      "detail": "actual,actual,actual,actual,estimate,actual,actual,actual,actual,estimate,actual,actual"
+    },
+    {
+      "name": "runtime status lists a redacted budget poll diagnostic",
+      "status": "passed",
+      "detail": "diagnostic code and redacted credential markers"
+    },
+    {
+      "name": "status shows current and other-root evaluations, notice, and polling meta",
+      "status": "passed",
+      "detail": "both evaluation roots, downgrade notice, and last-poll/interval metadata"
+    },
+    {
+      "name": "trace timeline renders the first four records in order for kinds model/tool/retry/approval",
+      "status": "passed",
+      "detail": "101,102,103,104"
+    },
+    {
+      "name": "trace kind/status attributes match contract data",
+      "status": "passed",
+      "detail": "101:model:ok,102:tool:error,103:retry:pending,104:approval:cancelled"
+    },
+    {
+      "name": "redaction removes every synthetic secret from rendered status and trace text",
+      "status": "passed",
+      "detail": "checked 4 synthetic secret markers"
+    },
+    {
+      "name": "redaction leaves [redacted] markers inside collapsed trace metadata",
+      "status": "passed",
+      "detail": "DOM textContent of collapsed trace details"
+    },
+    {
+      "name": "trace count tag and load-more affordance reflect page one",
+      "status": "passed"
+    },
+    {
+      "name": "clean trace diagnostics are shown after the timeline",
+      "status": "passed"
+    },
+    {
+      "name": "no raw locale keys or unresolved placeholders are visible in EN",
+      "status": "passed"
+    },
+    {
+      "name": "all six trace text-filter labels resolve to localized copy, not raw keys",
+      "status": "passed",
+      "detail": "Member ID | Task ID | Attempt ID | Request ID | Span ID | Parent span ID | From | To"
+    },
+    {
+      "name": "filter text field labels include Member ID, Task ID and Span ID in EN",
+      "status": "passed"
+    },
+    {
+      "name": "details summary is keyboard focusable",
+      "status": "passed"
+    },
+    {
+      "name": "Enter expands event details showing correlation IDs and redacted metadata",
+      "status": "passed",
+      "detail": "#102 Tool call Error 2026-12-31 11:59:01 UTC 310ms Member mem-bob Task t5 Tool shell Details & correlation Member mem-bob Task t5 Attempt attempt-b1 Request req-102 Span span-102 Parent span span-101 Team team-demo Seq 102 Metadata Phase ve"
+    },
+    {
+      "name": "expanded metadata preserves unknown keys verbatim alongside labeled keys",
+      "status": "passed",
+      "detail": "phase,errorCode,detail"
+    },
+    {
+      "name": "Space toggles the Model kind checkbox",
+      "status": "passed"
+    },
+    {
+      "name": "Enter on Apply refetches traces only with canonical kinds=model (label bug regression)",
+      "status": "passed",
+      "detail": "/plugins/dsh-agent-teams/observability?sessionId=session-demo-0001&teamId=team-demo&view=traces&kinds=model"
+    },
+    {
+      "name": "filtered result shows only the matching model event and no stale load-more control",
+      "status": "passed"
+    },
+    {
+      "name": "Member ID filter sends memberId=mem-bob and renders only that member trace chain",
+      "status": "passed",
+      "detail": "/plugins/dsh-agent-teams/observability?sessionId=session-demo-0001&teamId=team-demo&view=traces&memberId=mem-bob"
+    },
+    {
+      "name": "inverted range is rejected client-side with no extra API call",
+      "status": "passed"
+    },
+    {
+      "name": "range error is an accessible alert wired to the invalid field",
+      "status": "passed",
+      "detail": "{\"role\":\"alert\",\"id\":\":r1:-filter-error\",\"describedBy\":\":r1:-filter-error\",\"invalid\":\"true\",\"text\":\"The start time must be on or before the end time.\"}"
+    },
+    {
+      "name": "Reset clears the invalid fields/error and refetches unfiltered traces",
+      "status": "passed"
+    },
+    {
+      "name": "empty filtered result explains the mismatch instead of showing unfiltered records",
+      "status": "passed"
+    },
+    {
+      "name": "combined filter sends canonical kinds/statuses values",
+      "status": "passed",
+      "detail": "/plugins/dsh-agent-teams/observability?sessionId=session-demo-0001&teamId=team-demo&view=traces&kinds=model&statuses=error"
+    },
+    {
+      "name": "load-more failure keeps the existing four events and localizes the error",
+      "status": "passed",
+      "detail": "Could not load more: Timed out waiting for the data file. Try again."
+    },
+    {
+      "name": "retrying load-more sends cursor=cursor-demo-2 and appends seq 105-107 ascending",
+      "status": "passed",
+      "detail": "101,102,103,104,105,106,107"
+    },
+    {
+      "name": "paginated status trace budget action is shown as status/skipped",
+      "status": "passed"
+    },
+    {
+      "name": "load-more error clears and button disappears when hasMore becomes false",
+      "status": "passed"
+    },
+    {
+      "name": "Refresh after pagination refetches page one without cursor but keeps all 7 loaded events ascending",
+      "status": "passed",
+      "detail": "101,102,103,104,105,106,107"
+    },
+    {
+      "name": "merged feed does not resurrect load-more after a page-one refresh",
+      "status": "passed"
+    },
+    {
+      "name": "trace export downloads the server-named JSON file with the synthetic 7-event body",
+      "status": "passed",
+      "detail": "agent-teams-traces-demo.json bytes=3291"
+    },
+    {
+      "name": "trace export exposes localized success notice with filename and event count",
+      "status": "passed",
+      "detail": "Exported agent-teams-traces-demo.json (7 events)"
+    },
+    {
+      "name": "trace export failure is an accessible localized alert carrying the error code attribute",
+      "status": "passed",
+      "detail": "Export failed: Timed out waiting for the data file. Try again."
+    },
+    {
+      "name": "budget export failure is shown independently and the button recovers",
+      "status": "passed",
+      "detail": "Export failed: Timed out waiting for the budget ledger. Try again."
+    },
+    {
+      "name": "retrying budget export downloads the server-named report matching the mocked payload",
+      "status": "passed",
+      "detail": "agent-teams-budget-demo.json bytes=18595"
+    },
+    {
+      "name": "hard overview failure shows an accessible localized lock-timeout guidance and code",
+      "status": "passed",
+      "detail": "Could not load observability data Timed out waiting for the data file. Try again. Error code: lock_timeout Retry"
+    },
+    {
+      "name": "Retry after a hard overview error recovers status and budget data",
+      "status": "passed"
+    },
+    {
+      "name": "stale overview is a polite status notice stating last successful data is retained",
+      "status": "passed",
+      "detail": "Refresh failed; showing the last successful data. Timed out waiting for the data file. Try again. Error code: lock_timeout Retry"
+    },
+    {
+      "name": "stale overview keeps prior status, budget and cost cards visible",
+      "status": "passed"
+    },
+    {
+      "name": "stale trace refresh is a polite status notice distinct from a hard error and retains the four events",
+      "status": "passed",
+      "detail": "Trace refresh failed; showing the last successfully fetched events. Internal server error. Try again later. Retry"
+    },
+    {
+      "name": "refresh control returns to enabled after both stale failures settle",
+      "status": "passed"
+    },
+    {
+      "name": "Retry on both stale notices refetches and clears stale state while preserving data",
+      "status": "passed"
+    },
+    {
+      "name": "transport failure maps to the localized network error code while retaining data",
+      "status": "passed",
+      "detail": "Refresh failed; showing the last successful data. Could not reach the server. Check your connection and try again. Error code: network Retry"
+    },
+    {
+      "name": "overview can succeed while trace loading alone shows a hard error with no fabricated events",
+      "status": "passed"
+    },
+    {
+      "name": "Retry inside the trace section recovers the timeline independently",
+      "status": "passed"
+    },
+    {
+      "name": "unavailable rate card renders \"Unavailable (no applicable rates)\", never $0",
+      "status": "passed"
+    },
+    {
+      "name": "unavailable estimate explains missing explicit rates and unpriced tokens",
+      "status": "passed",
+      "detail": "no_explicit_rates,unpriced_tokens"
+    },
+    {
+      "name": "unavailable budget shows em dash for unpriced table rows instead of fabricating costs",
+      "status": "passed",
+      "detail": "Estimated cost\n\nUnavailable (no applicable rates)\n\nEstimate · not billed\nAmount is a lower bound\nNo configured rate; excluded from cost"
+    },
+    {
+      "name": "disabled budget explains itself and removes budget cards/export control",
+      "status": "passed"
+    },
+    {
+      "name": "disabled tracing disables trace export and shows explicit unavailable info",
+      "status": "passed"
+    },
+    {
+      "name": "corrupt/oversize/out-of-order trace diagnostics use the warning presentation",
+      "status": "passed",
+      "detail": "Scanned 3 segments, 245 lines · corrupt 2 · oversize 1 · out-of-order 4"
+    },
+    {
+      "name": "live polling refreshes overview and traces on the configured cadence",
+      "status": "passed",
+      "detail": "{\"overview\":2,\"traces\":2}"
+    },
+    {
+      "name": "window focus triggers an immediate refresh of both feeds",
+      "status": "passed",
+      "detail": "{\"before\":{\"overview\":3,\"traces\":3},\"after\":{\"overview\":4,\"traces\":4}}"
+    },
+    {
+      "name": "no polling requests are issued while the document is hidden",
+      "status": "passed",
+      "detail": "{\"override\":true,\"callsAtStart\":8,\"callsAfterThreeIntervals\":8}"
+    },
+    {
+      "name": "returning to visible triggers an immediate refresh of both feeds",
+      "status": "passed",
+      "detail": "{\"afterPeriodicTick\":{\"overview\":2,\"traces\":2},\"focus\":{\"before\":{\"overview\":3,\"traces\":3},\"after\":{\"overview\":4,\"traces\":4}},\"hidden\":{\"override\":true,\"callsAtStart\":8,\"callsAfterThreeIntervals\":8},\"visibleAgain\":10}"
+    },
+    {
+      "name": "unmount clears timers and listeners so no further requests arrive",
+      "status": "passed",
+      "detail": "{\"callsAtUnmount\":10,\"callsAfterThreeIntervals\":10}"
+    },
+    {
+      "name": "inactive live scope renders nothing and issues no requests or timers",
+      "status": "passed",
+      "detail": "{\"calls\":0,\"nodes\":0}"
+    },
+    {
+      "name": "ZH carries localized title, refresh and budget/export controls",
+      "status": "passed"
+    },
+    {
+      "name": "ZH renders grouped counts, health, action kinds and scoped budgets",
+      "status": "passed"
+    },
+    {
+      "name": "ZH locale leaves no raw keys/unresolved placeholders and redacts secrets",
+      "status": "passed"
+    },
+    {
+      "name": "ZH localizes trace kind/status/details labels while keeping opaque IDs verbatim",
+      "status": "passed",
+      "detail": "#102 工具调用 失败 2026-12-31 11:59:01 UTC 310ms 成员 mem-bob 任务 t5 工具 shell 详情与关联信息 成员 mem-bob 任务 t5 尝试 attempt-b1 请求 req-102 Span span-102 父 Span span-101 团队 team-demo 序号 102 元数据 阶段 verify 错误代码 E_TOOL_TIMEO"
+    },
+    {
+      "name": "dark host-theme shim flows through tokens (dark page/title/card colors differ from light)",
+      "status": "passed",
+      "detail": "{\"bodyBg\":\"rgb(7, 13, 24)\",\"title\":\"rgb(231, 239, 252)\",\"cardBg\":\"color(srgb 0.0713726 0.110902 0.178039)\"}"
+    },
+    {
+      "name": "390px EN: no document or panel horizontal overflow; panel fills 378px inside shell",
+      "status": "passed",
+      "detail": "{\"doc\":{\"clientWidth\":390,\"scrollWidth\":390,\"bodyScrollWidth\":390},\"panel\":{\"left\":6,\"right\":384,\"width\":378}}"
+    },
+    {
+      "name": "390px EN: every visible descendant stays inside viewport; only table cells scroll inside tableWrap",
+      "status": "passed",
+      "detail": "{\"offenders\":[],\"wraps\":[{\"clientWidth\":354,\"scrollWidth\":391,\"within\":true},{\"clientWidth\":354,\"scrollWidth\":373,\"within\":true}]}"
+    },
+    {
+      "name": "390px EN responsive layout collapses to two cards columns, single-column scopes/lists, single-column filter grids",
+      "status": "passed",
+      "detail": "{\"cards\":\"174.5px 174.5px\",\"scope\":\"356px\",\"list\":\"356px\",\"text\":\"334px\",\"time\":\"334px\"}"
+    },
+    {
+      "name": "390px EN with details expanded: still zero overflowing descendants and intact table wrappers",
+      "status": "passed",
+      "detail": "[]"
+    },
+    {
+      "name": "390px ZH: no overflow, two card columns and localized title remain visible",
+      "status": "passed"
+    },
+    {
+      "name": "360px EN guard: still no horizontal overflow",
+      "status": "passed",
+      "detail": "{\"doc\":{\"clientWidth\":360,\"scrollWidth\":360,\"bodyScrollWidth\":360},\"panel\":{\"left\":6,\"right\":354,\"width\":348},\"offenders\":[]}"
+    }
+  ],
+  "pageErrors": [],
+  "screenshots": [
+    "desktop-en-loading.png",
+    "desktop-en-overview.png",
+    "desktop-en-top.png",
+    "desktop-en-budget.png",
+    "desktop-en-traces.png",
+    "desktop-en-trace-details.png",
+    "desktop-en-filter-model.png",
+    "desktop-en-filter-error.png",
+    "desktop-en-filtered-empty.png",
+    "desktop-en-load-more-error.png",
+    "desktop-en-export-errors.png",
+    "desktop-en-hard-error.png",
+    "desktop-en-stale.png",
+    "desktop-en-trace-stale.png",
+    "desktop-en-cost-unavailable-top.png",
+    "desktop-en-cost-unavailable.png",
+    "desktop-en-disabled-top.png",
+    "desktop-en-budget-disabled.png",
+    "desktop-en-tracing-disabled.png",
+    "desktop-en-diagnostics-warn.png",
+    "desktop-zh-overview.png",
+    "desktop-zh-top.png",
+    "desktop-zh-budget.png",
+    "desktop-zh-trace-details.png",
+    "desktop-en-dark-overview.png",
+    "mobile-390-en-top.png",
+    "mobile-390-en-overview.png",
+    "mobile-390-en-budget.png",
+    "mobile-390-en-traces-filters.png",
+    "mobile-390-en-trace-details.png",
+    "mobile-390-en-budget-meters.png",
+    "mobile-390-zh-top.png",
+    "mobile-390-zh-overview.png",
+    "mobile-390-zh-budget.png"
+  ],
+  "redaction": {
+    "fixture": "synthetic fixture embeds dummy secrets only",
+    "checked_markers": [
+      "sk-proj-DEMOONLY1234567890abcdef",
+      "demo-secret-value-0001",
+      "demo-budget-poll-secret-0002",
+      "demo-poll-secret-0003"
+    ],
+    "observed": "No synthetic secret marker appeared in rendered status, budget or trace text; redaction markers shown."
+  },
+  "polling": {
+    "afterPeriodicTick": {
+      "overview": 2,
+      "traces": 2
+    },
+    "focus": {
+      "before": {
+        "overview": 3,
+        "traces": 3
+      },
+      "after": {
+        "overview": 4,
+        "traces": 4
+      }
+    },
+    "hidden": {
+      "override": true,
+      "callsAtStart": 8,
+      "callsAfterThreeIntervals": 8
+    },
+    "visibleAgain": 10,
+    "unmounted": {
+      "callsAtUnmount": 10,
+      "callsAfterThreeIntervals": 10
+    },
+    "inactive": {
+      "calls": 0,
+      "nodes": 0
+    }
+  },
+  "mobile_measurements": {
+    "enCollapsed": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "panel": {
+        "left": 6,
+        "right": 384,
+        "width": 378
+      },
+      "horizontalDocumentOverflow": false,
+      "panelWithinViewport": true,
+      "overflowingDescendants": [],
+      "overflowingDescendantCount": 0,
+      "cardsColumns": "174.5px 174.5px",
+      "scopeColumns": "356px",
+      "cardListColumns": "356px",
+      "textGridColumns": "334px",
+      "timeGridColumns": "334px",
+      "tableWraps": [
+        {
+          "clientWidth": 354,
+          "scrollWidth": 391,
+          "within": true
+        },
+        {
+          "clientWidth": 354,
+          "scrollWidth": 373,
+          "within": true
+        }
+      ],
+      "traceRows": 4
+    },
+    "enExpanded": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "panel": {
+        "left": 6,
+        "right": 384,
+        "width": 378
+      },
+      "horizontalDocumentOverflow": false,
+      "panelWithinViewport": true,
+      "overflowingDescendants": [],
+      "overflowingDescendantCount": 0,
+      "cardsColumns": "174.5px 174.5px",
+      "scopeColumns": "356px",
+      "cardListColumns": "356px",
+      "textGridColumns": "334px",
+      "timeGridColumns": "334px",
+      "tableWraps": [
+        {
+          "clientWidth": 354,
+          "scrollWidth": 391,
+          "within": true
+        },
+        {
+          "clientWidth": 354,
+          "scrollWidth": 373,
+          "within": true
+        }
+      ],
+      "traceRows": 4
+    },
+    "zhCollapsed": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "panel": {
+        "left": 6,
+        "right": 384,
+        "width": 378
+      },
+      "horizontalDocumentOverflow": false,
+      "panelWithinViewport": true,
+      "overflowingDescendants": [],
+      "overflowingDescendantCount": 0,
+      "cardsColumns": "174.5px 174.5px",
+      "scopeColumns": "356px",
+      "cardListColumns": "356px",
+      "textGridColumns": "334px",
+      "timeGridColumns": "334px",
+      "tableWraps": [
+        {
+          "clientWidth": 354,
+          "scrollWidth": 354,
+          "within": true
+        },
+        {
+          "clientWidth": 354,
+          "scrollWidth": 354,
+          "within": true
+        }
+      ],
+      "traceRows": 4
+    },
+    "en360": {
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "document": {
+        "clientWidth": 360,
+        "scrollWidth": 360,
+        "bodyScrollWidth": 360
+      },
+      "panel": {
+        "left": 6,
+        "right": 354,
+        "width": 348
+      },
+      "horizontalDocumentOverflow": false,
+      "panelWithinViewport": true,
+      "overflowingDescendants": [],
+      "overflowingDescendantCount": 0,
+      "cardsColumns": "159.5px 159.5px",
+      "scopeColumns": "326px",
+      "cardListColumns": "326px",
+      "textGridColumns": "304px",
+      "timeGridColumns": "304px",
+      "tableWraps": [
+        {
+          "clientWidth": 324,
+          "scrollWidth": 391,
+          "within": true
+        },
+        {
+          "clientWidth": 324,
+          "scrollWidth": 373,
+          "within": true
+        }
+      ],
+      "traceRows": 4
+    }
+  },
+  "harness": {
+    "browser": "Playwright cached Chromium build 1228 (headless)",
+    "executable": "C:\\Users\\Trung\\AppData\\Local\\ms-playwright\\chromium-1228\\chrome-win64\\chrome.exe",
+    "viewport_desktop": "1360x960",
+    "viewport_mobile": [
+      "390x844",
+      "360x800"
+    ],
+    "entry": "lib/client/Observability.js (compiled by tsc) bundled with its imported lib/client modules and React 18 into the evidence page by rolldown",
+    "stylesheets": "src/client/Observability.module.css raw identity class names + src/client/ThemeTokens.module.css porcelain tokens; CSS-module class map proxy maps css.name -> name",
+    "boundary": "MOCK API: in-memory synthetic fixture and mock fetch responses, not the integrated backend or real Desktop host. MOCK HOST: static evidence page with a host-token shim, not the installed Desktop plugin UI. Not real Desktop evidence."
+  },
+  "limitations_observed": [
+    "The component was exercised from its compiled lib/client module in a headless Chromium evidence page, not inside DeepSeek Harness Desktop or against the live backend HTTP server.",
+    "Host theme variables and the surrounding page are a local shim derived from project tokens; screenshots are not pixel comparisons against the production Desktop shell.",
+    "Document visibility was simulated with a configurable document.hidden override and visibilitychange event; polling cadence, focus, hidden pause, visible resume and unmount cleanup were verified in that browser session.",
+    "Mobile screenshots use headless Chromium at 390x844 and 360x800; no touch-device, screen-reader, or real mobile OS verification was performed.",
+    "Downloaded export bodies are synthetic fixture payloads saved through real browser blob downloads; exports were not compared against live backend data."
+  ]
+}

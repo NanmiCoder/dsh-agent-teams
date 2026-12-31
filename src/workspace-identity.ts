@@ -62,6 +62,31 @@ export function canonicalTeamWorkspace(workspace: string): string {
 }
 
 /**
+ * Read the durable binding belonging to this exact linked checkout. Unlike
+ * canonicalTeamWorkspace this never substitutes a cached or foreign binding:
+ * the recorded path must resolve to the admitted directory itself. Returns
+ * undefined for a primary checkout or when the binding is absent/malformed.
+ */
+export function readWorktreeWorkspaceBinding(workspace: string): WorktreeWorkspaceBinding | undefined {
+  const absolute = canonicalExisting(workspace)
+  const admin = linkedGitDir(absolute)
+  if (admin === undefined) return undefined
+  try {
+    const parsed = JSON.parse(readFileSync(join(admin, bindingFile), 'utf8')) as Partial<WorktreeWorkspaceBinding>
+    if (parsed.version !== 1 || typeof parsed.path !== 'string' || !isAbsolute(parsed.path) || typeof parsed.primaryWorkspace !== 'string' || !isAbsolute(parsed.primaryWorkspace)) return undefined
+    if (typeof parsed.teamId !== 'string' || parsed.teamId.trim() === '' || typeof parsed.memberName !== 'string' || parsed.memberName.trim() === '' || typeof parsed.worktreeId !== 'string' || parsed.worktreeId.trim() === '') return undefined
+    if (parsed.memberId !== undefined && (typeof parsed.memberId !== 'string' || parsed.memberId.trim() === '')) return undefined
+    if (canonicalExisting(parsed.path) !== absolute) return undefined
+    return Object.freeze({ version: 1, path: absolute, primaryWorkspace: canonicalExisting(parsed.primaryWorkspace), teamId: parsed.teamId, memberName: parsed.memberName, worktreeId: parsed.worktreeId, ...parsed.memberId === undefined ? {} : { memberId: parsed.memberId } })
+  } catch { return undefined }
+}
+
+/** True when the directory is a Git linked checkout (a `.git` file with a gitdir pointer), bound or not. */
+export function isLinkedWorktreeCheckout(workspace: string): boolean {
+  return linkedGitDir(canonicalExisting(workspace)) !== undefined
+}
+
+/**
  * Bind a provisioned worktree directory to the primary team workspace. The
  * in-memory entry supports immediate child startup; the admin-directory file
  * supports cold resume. Throws when durable binding cannot be written.

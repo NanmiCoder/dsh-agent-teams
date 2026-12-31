@@ -3,13 +3,47 @@ import type { TeamMember, TeamState } from './types.ts';
 import { type ResourceGovernorConfig, type GovernanceSnapshot, type GovernanceTickResult, type MemberOutcome, type BudgetActionProposal } from './resource-governor.ts';
 import { type GitWorktreeEngineConfig, type WorktreeRecord, type WorktreeStatus, type RecoveryReport, type CheckpointResult, type IntegrationPlan, type IntegrationResult, type CleanupResult } from './worktree-isolation.ts';
 import { type WorktreeWorkspaceBinding } from './workspace-identity.ts';
+import { IntegrationQueue, type IntegrationQueueItem, type EnqueueIntegrationRequest, type ApproveIntegrationRequest, type IntegrationApproval, type AgentDiff, type PullRequestDraft, type IntegrationFaultHooks, type IntegrationCheckDefinition } from './integration-queue.ts';
+import type { RepositoryLockOptions } from './worktree-isolation.ts';
 export declare const OPERATIONS_SIDECAR_VERSION: 1;
 export declare const OPERATIONS_GOVERNANCE_FILE = "operations-governance.json";
 /** Plugin worktree settings. `enabled` defaults to false; an omitted `members` means all active members. */
+/** Local review queue policy nested under worktrees.integration. Approval is always explicit. */
+export interface RuntimeIntegrationConfig {
+    readonly targetBranch?: string;
+    readonly checks?: readonly IntegrationCheckDefinition[];
+    readonly queueLock?: RepositoryLockOptions;
+    readonly maxCheckOutputChars?: number;
+    readonly faultHooks?: IntegrationFaultHooks;
+}
 export interface RuntimeWorktreesConfig extends Omit<GitWorktreeEngineConfig, 'repositoryRoot'> {
     readonly enabled?: boolean;
     /** Member display names selected for automatic provisioning. Omit to select every member when enabled; [] selects none. */
     readonly members?: readonly string[];
+    /** Ordered approval queue settings. Defaults to targetBranch main and no checks. */
+    readonly integration?: RuntimeIntegrationConfig;
+}
+export interface IntegrationRuntimeSnapshot {
+    readonly enabled: boolean;
+    readonly generatedAtMs: number;
+    readonly items: readonly IntegrationQueueItem[];
+}
+export interface IntegrationItemInput extends OperationsWorkspaceInput {
+    readonly itemId: string;
+}
+export interface IntegrationEnqueueInput extends OperationsWorkspaceInput, EnqueueIntegrationRequest {
+}
+export type IntegrationApproveInput = OperationsWorkspaceInput & Omit<ApproveIntegrationRequest, 'approver'> & {
+    readonly itemId: string;
+    readonly approver: string;
+};
+export interface IntegrationIntegrateInput extends IntegrationItemInput {
+    readonly approvalId: string;
+}
+export interface IntegrationQueueView {
+    readonly enabled: true;
+    readonly queue: IntegrationQueue;
+    readonly team: TeamState;
 }
 export interface RuntimeOperationsConfig {
     /** Plugin team-state directory name, relative to the primary workspace. */
@@ -30,6 +64,14 @@ export interface MemberTokenTotals {
     readonly cacheReadTokens: number;
     readonly cacheWriteTokens: number;
 }
+export interface RuntimeWorktreeCheckpointEvent {
+    readonly teamId: string;
+    readonly workspace: string;
+    readonly worktreeId: string;
+    readonly memberId: string;
+    readonly commit: string;
+    readonly committed: boolean;
+}
 export interface RuntimeOperationsDeps {
     /** Read live host token projections for one child session. Must not synthesize usage. */
     readonly readTokenTotals: (memberId: string) => Promise<MemberTokenTotals | undefined>;
@@ -37,6 +79,8 @@ export interface RuntimeOperationsDeps {
     readonly stopMember?: (action: BudgetActionProposal, teamId: string, memberName: string, workspace: string) => Promise<void>;
     readonly warn?: (message: string) => void;
     readonly now?: () => number;
+    /** Observe a successful worktree checkpoint; observers must never change or block its returned result. */
+    readonly onWorktreeCheckpoint?: (event: RuntimeWorktreeCheckpointEvent) => void | Promise<void>;
 }
 export interface RuntimeEnforcementView {
     readonly intervalMs: number;
@@ -163,6 +207,23 @@ export declare class RuntimeOperations {
     } | undefined>;
     /** Persist the host-allocated child session id in the durable workspace binding. */
     bindChildMember(workspaceInput: string, binding: WorktreeWorkspaceBinding, memberId: string): WorktreeWorkspaceBinding;
+    private integrationFor;
+    /** Only worktrees whose stable owner key belongs to this team are addressable through its routes. */
+    private teamOwnsIntegrationOwner;
+    private requireIntegrationItem;
+    /** Team-scoped read-only queue inventory. Disabled worktrees report inert state without creating a queue. */
+    integrationSnapshot(input: OperationsWorkspaceInput): Promise<IntegrationRuntimeSnapshot>;
+    integrationGet(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    integrationDiff(input: IntegrationItemInput): Promise<AgentDiff>;
+    integrationDraft(input: IntegrationItemInput): Promise<PullRequestDraft>;
+    integrationEnqueue(input: IntegrationEnqueueInput): Promise<IntegrationQueueItem>;
+    integrationRefresh(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    integrationWithdraw(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    /** Rebase the item onto the target on a throwaway worktree and run configured checks. Never mutates the primary checkout. */
+    integrationPrepareProof(input: IntegrationItemInput): Promise<IntegrationQueueItem>;
+    /** Explicit owner approval; the route supplies attribution, never the request body. */
+    integrationApprove(input: IntegrationApproveInput): Promise<IntegrationApproval>;
+    integrationIntegrate(input: IntegrationIntegrateInput): Promise<IntegrationQueueItem>;
     /** Read-only worktree inventory plus live statuses; never cleans or integrates. */
     worktreeSnapshot(input: WorktreeSnapshotInput): Promise<WorktreeRuntimeSnapshot>;
     /** Combined GUI/API snapshot for budgets, worktrees and recovery diagnostics. */

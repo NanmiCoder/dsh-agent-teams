@@ -52,6 +52,32 @@ export interface WorktreeAuditEvent {
     readonly taskId?: string;
     readonly details: Readonly<Record<string, unknown>>;
 }
+export interface RepositoryLockOwnerOptions {
+    readonly purpose?: string;
+    readonly memberId?: string;
+    readonly taskId?: string;
+}
+/** Policy for the shared repository mutation lock (one atomic lock file). */
+export interface RepositoryLockOptions {
+    /** Maximum time a contender waits before failing closed. Default 15000. */
+    readonly acquireTimeoutMs?: number;
+    /** Age since the last heartbeat at which a lock may be recovered. Default 30000. */
+    readonly staleAfterMs?: number;
+    /** Heartbeat period; must be shorter than staleAfterMs. Default min(5000, staleAfterMs / 3). */
+    readonly heartbeatMs?: number;
+    readonly pollMinMs?: number;
+    readonly pollMaxMs?: number;
+    /** Informational owner metadata; the opaque fencing token is generated per acquisition. */
+    readonly owner?: RepositoryLockOwnerOptions;
+}
+interface NormalizedRepositoryLockOptions {
+    readonly acquireTimeoutMs: number;
+    readonly staleAfterMs: number;
+    readonly heartbeatMs: number;
+    readonly pollMinMs: number;
+    readonly pollMaxMs: number;
+    readonly owner?: RepositoryLockOwnerOptions;
+}
 export interface GitWorktreeEngineConfig {
     /** Absolute path of the user's checkout (a subdirectory is canonicalized to its top level). */
     readonly repositoryRoot: string;
@@ -75,6 +101,8 @@ export interface GitWorktreeEngineConfig {
     readonly now?: () => number;
     /** Bounded retry policy for transient sharing errors while replacing a record. */
     readonly recordReplace?: RecordReplacePolicy;
+    /** Cross-process repository mutation lock policy. Default lock file: <stateDir>/repository.lock. */
+    readonly repositoryLock?: RepositoryLockOptions;
 }
 interface NormalizedRecordReplacePolicy {
     readonly maxAttempts: number;
@@ -97,6 +125,7 @@ interface NormalizedWorktreeConfig {
     onAudit?: (event: WorktreeAuditEvent) => void | Promise<void>;
     now: () => number;
     recordReplace: NormalizedRecordReplacePolicy;
+    repositoryLock: NormalizedRepositoryLockOptions;
 }
 export interface WorktreeCheckpoint {
     readonly commit: string;
@@ -347,6 +376,16 @@ export declare class WorktreeIntegrationError extends WorktreeError {
         cause?: unknown;
     });
 }
+/** The cross-process repository lock could not be acquired, was lost, or could not be released. */
+export declare class RepositoryLockError extends WorktreeError {
+    readonly lockFile?: string;
+    readonly owner?: RepositoryLockOwner;
+    constructor(code: string, message: string, fields?: {
+        lockFile?: string;
+        owner?: RepositoryLockOwner;
+        cause?: unknown;
+    });
+}
 /**
  * Replace a record file using its existing same-directory temp file. Only
  * sharing/code collisions on the atomic rename are retried; malformed paths,
@@ -359,6 +398,35 @@ export declare function replaceFileWithRetry(source: string, destination: string
 export declare function validateWorktreeConfig(config: GitWorktreeEngineConfig): void;
 /** Derive the safe ASCII branch slug for a member id. The raw id is kept only in JSON metadata. */
 export declare function worktreeMemberSlug(memberId: string): string;
+export interface RepositoryLockOwner {
+    readonly token: string;
+    readonly pid: number;
+    readonly hostname: string;
+    readonly createdAt: string;
+    readonly purpose?: string;
+    readonly memberId?: string;
+    readonly taskId?: string;
+}
+export interface RepositoryLockHandle {
+    readonly lockFile: string;
+    readonly token: string;
+    readonly owner: RepositoryLockOwner;
+    readonly acquiredAtMs: number;
+    readonly waitedMs: number;
+    /** Remove the lock only if this handle still owns it; otherwise throws REPOSITORY_LOCK_LOST. */
+    release(): Promise<void>;
+}
+/**
+ * Acquire a repository mutation lock using an atomic exclusive-create lock
+ * file. The file holds an opaque fencing token and owner metadata. A live
+ * owner renews the file mtime as a heartbeat; a contender only recovers a lock
+ * whose heartbeat is older than staleAfterMs, by atomically renaming the
+ * observed stale file and re-checking that it stayed stale. This is reliable
+ * for cooperating processes on one local machine/filesystem; it is not a
+ * distributed lease (no fencing at the storage layer, no clock-skew
+ * tolerance across hosts, and NFS/SMB semantics are not claimed).
+ */
+export declare function acquireRepositoryLock(lockFile: string, options?: RepositoryLockOptions): Promise<RepositoryLockHandle>;
 export declare class GitWorktreeEngine {
     /** Normalized, immutable configuration after validation. */
     readonly config: NormalizedWorktreeConfig;
@@ -379,6 +447,14 @@ export declare class GitWorktreeEngine {
         stateDir: string;
         poolRoot: string;
     }>;
+    private runLocked;
+    /**
+     * Run a trusted repository-scoped mutation while holding the same exclusive
+     * lock file used by every engine Git mutation. Do not call locking engine
+     * methods from `operation` (the lock is not reentrant); use the result only
+     * for work that must be atomic with respect to other cooperating engines.
+     */
+    withRepositoryLock<T>(purpose: string, operation: () => Promise<T>): Promise<T>;
     private git;
     private gitText;
     private revParseCommit;

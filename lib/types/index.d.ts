@@ -25,6 +25,7 @@ import { type MemberToolPolicy } from './tool-policies.ts';
 import { type TeamSecurityConfig } from './team-security.ts';
 import type { RuntimeOperationsConfig, RuntimeWorktreesConfig } from './runtime-operations.ts';
 import type { ResourceGovernorConfig } from './resource-governor.ts';
+import type { ObservabilityConfig } from './runtime-observability.ts';
 export declare const name = "agent-teams";
 export declare const inject: string[];
 /** Plugin configuration. */
@@ -118,6 +119,12 @@ export interface Config {
     worktrees?: RuntimeWorktreesConfig;
     /** Optional durable operations-governance sidecar settings. */
     operations?: RuntimeOperationsConfig;
+    /**
+     * Optional runtime observability: correlated TraceStore events and scoped
+     * usage budgets (team / project / UTC day). Both are opt-in; omitted keeps
+     * the 0.3 behavior with no trace files and no usage ledger.
+     */
+    observability?: ObservabilityConfig;
 }
 export declare const Config: z<Config>;
 /** The model-facing usage policy: when and how to drive AgentTeams. */

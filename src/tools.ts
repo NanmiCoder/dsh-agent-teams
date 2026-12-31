@@ -18,7 +18,13 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { join } from 'node:path'
-import { appendTeamEvent, captainSessionOf } from './events.ts'
+import { existsSync, readdirSync } from 'node:fs'
+import { appendTeamEvent as appendHostTeamEvent, captainSessionOf } from './events.ts'
+import { setTeamEventTap } from './events.ts'
+import { RuntimeObservability, type ObservabilityActionOutcome, type ObservabilityConfig } from './runtime-observability.ts'
+import { ControlCenter } from './control-center.ts'
+import { MemberFallbackPolicyService, type FallbackPolicySnapshot, type MemberFallbackPolicyView } from './fallback-policy.ts'
+import { workspaceStateRoots } from './workspace-roots.ts'
 import {
   amendTaskContract,
   acknowledgeMailbox,
@@ -105,6 +111,8 @@ import {
   spawnMember,
   steerCaptainReport,
   validateMemberLlmSelections,
+  normalizeMemberFallbackChain,
+  type MemberFallbackHooks,
   type MemberRuntimeConfig,
 } from './members.ts'
 import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamMessage, type TeamState, type TeamTask } from './types.ts'
@@ -137,6 +145,7 @@ import {
 import { forkLineageNote, leadIdentityOf, leadIdentityOfAsync, nearestLiveLead, sessionLeadsTeam, sessionLeadsTeamAsync } from './lineage.ts'
 import { installTeamSecurity, parseTeamSecurityConfig, type SecuritySnapshot, type TeamSecurityConfig, type TeamSecurityRuntime } from './team-security.ts'
 import { readSessionTelemetry } from './telemetry.ts'
+import { installRecoveryRuntime, type RecoveryRuntime } from './recovery-hooks.ts'
 import { canonicalTeamWorkspace } from './workspace-identity.ts'
 import {
   createRuntimeOperations,
@@ -145,11 +154,17 @@ import {
   type CleanupWorktreeInput,
   type IntegrationPlanInput,
   type IntegrateWorktreeInput,
+  type IntegrationRuntimeSnapshot,
+  type IntegrationItemInput,
+  type IntegrationEnqueueInput,
+  type IntegrationApproveInput,
+  type IntegrationIntegrateInput,
   type OperationsRuntimeSnapshot,
   type RuntimeOperationsConfig,
   type RuntimeWorktreesConfig,
   type WorktreeTargetInput,
 } from './runtime-operations.ts'
+import type { AgentDiff, IntegrationApproval, IntegrationQueueItem, PullRequestDraft } from './integration-queue.ts'
 import type { ResourceGovernorConfig } from './resource-governor.ts'
 import type { CheckpointResult, CleanupResult, IntegrationPlan, IntegrationResult, RecoveryReport } from './worktree-isolation.ts'
 
@@ -195,6 +210,8 @@ export interface ToolsConfig {
   worktrees?: RuntimeWorktreesConfig
   /** Operations polling settings; defaults to 2000 ms. */
   operations?: RuntimeOperationsConfig
+  /** v0.4 runtime observability: correlated traces and durable team/project/day usage budgets. Disabled by default. */
+  observability?: ObservabilityConfig
 }
 
 /** Browser/UI mutations allowed while a plan is waiting for approval. */
@@ -260,6 +277,27 @@ export interface AgentTeamsRuntime {
   integrateWorktree(input: IntegrateWorktreeInput): Promise<IntegrationResult>
   cleanupWorktree(input: CleanupWorktreeInput): Promise<CleanupResult>
   recoverWorktrees(input: { workspace: string; teamId: string }): Promise<RecoveryReport>
+  /** Team-scoped local review queue: explicit proof, approval and integration only. */
+  integrationSnapshot(input: { workspace: string; teamId: string }): Promise<IntegrationRuntimeSnapshot>
+  integrationEnqueue(input: IntegrationEnqueueInput): Promise<IntegrationQueueItem>
+  integrationGet(input: IntegrationItemInput): Promise<IntegrationQueueItem>
+  integrationDiff(input: IntegrationItemInput): Promise<AgentDiff>
+  integrationDraft(input: IntegrationItemInput): Promise<PullRequestDraft>
+  integrationRefresh(input: IntegrationItemInput): Promise<IntegrationQueueItem>
+  integrationWithdraw(input: IntegrationItemInput): Promise<IntegrationQueueItem>
+  integrationPrepareProof(input: IntegrationItemInput): Promise<IntegrationQueueItem>
+  integrationApprove(input: IntegrationApproveInput): Promise<IntegrationApproval>
+  integrationIntegrate(input: IntegrationIntegrateInput): Promise<IntegrationQueueItem>
+  /** Runtime trace and scoped usage-budget surface used by the authenticated observability routes. */
+  readonly observability: RuntimeObservability
+  /** File-effect pre-image journal hooks, read-only recovery snapshot and explicit rollback engine. */
+  readonly recovery: RecoveryRuntime
+  /** Durable threads, instruction revisions and notifications for one team in this workspace. */
+  controlCenter(input: { readonly workspace: string; readonly teamId: string }): ControlCenter
+  /** Owner-scoped read of each active member's configured and effective fallback policy. */
+  fallbackPolicies(input: { readonly workspace: string; readonly teamId: string }): Promise<FallbackPolicySnapshot>
+  /** Compare-and-swap a complete fallback chain ([] clears legacy and ordered policy), applying it live when resident. */
+  updateMemberFallbackPolicy(input: { readonly workspace: string; readonly teamId: string; readonly memberId: string; readonly revision: string; readonly fallbackChain: readonly unknown[] }): Promise<MemberFallbackPolicyView>
 }
 
 export interface StopMemberRuntimeInput {
@@ -783,6 +821,97 @@ async function stopTeamMemberActivations(
   await drainMemberChildren(ctx.subagents, captain, memberIds)
 }
 
+type LooseListener = (...args: any[]) => unknown
+
+/**
+ * Subscribe the runtime observability surface to the plugin's root context.
+ * Every listener is defensive: observability must never disturb the host's
+ * model, tool or approval pipelines, and waterfalls always delegate to next().
+ */
+function installObservabilityHooks(ctx: Context, observability: RuntimeObservability): void {
+  const on = (ctx as unknown as { on?: (name: string, listener: LooseListener) => unknown }).on
+  if (typeof on !== 'function') return
+  const listen = (name: string, listener: LooseListener): void => {
+    try {
+      on.call(ctx, name, listener)
+    } catch (error: unknown) {
+      ctx.logger.warn(`agent-teams: could not subscribe to ${name} for observability: ${String(error)}`)
+    }
+  }
+  listen('session/event', (session: unknown, event: unknown): void => {
+    try {
+      const id = (session as { readonly id?: unknown } | undefined)?.id
+      if (typeof id === 'string' && id.length > 0 && event !== null && typeof event === 'object') {
+        observability.handleSessionEvent(id, event as { readonly type?: unknown; readonly data?: unknown })
+      }
+    } catch (error: unknown) {
+      ctx.logger.debug('agent-teams observability: session event hook failed: ' + String(error))
+    }
+  })
+  listen('agent/status', (payload: unknown): void => {
+    try {
+      const record = payload as { readonly agent?: { readonly id?: unknown }; readonly status?: unknown } | undefined
+      if (typeof record?.agent?.id === 'string' && typeof record.status === 'string') {
+        observability.noteAgentStatus(record.agent.id, record.status)
+      }
+    } catch (error: unknown) {
+      ctx.logger.debug('agent-teams observability: agent status hook failed: ' + String(error))
+    }
+  })
+  const requestListener = (phase: 'request-error' | 'request-finish', payload: unknown, next: unknown): unknown => {
+    try {
+      if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+        const record = payload as Record<string, unknown>
+        const agent = record['agent'] as { readonly id?: unknown } | undefined
+        const id = typeof agent?.id === 'string' ? agent.id : typeof record['sessionId'] === 'string' ? record['sessionId'] : undefined
+        if (id !== undefined && id !== '') observability.noteRequestError(id, record, phase)
+      }
+    } catch (error: unknown) {
+      ctx.logger.debug('agent-teams observability: request hook failed: ' + String(error))
+    }
+    return typeof next === 'function' ? (next as () => unknown)() : undefined
+  }
+  // Request hooks are waterfalls on supported hosts: observe, then delegate.
+  listen('agent/request-error', (...args: any[]): unknown => requestListener('request-error', args[0], args[1]))
+  listen('agent/request-finish', (...args: any[]): unknown => requestListener('request-finish', args[0], args[1]))
+}
+
+/**
+ * Durable budget stop when no live captain agent is attached to the workspace:
+ * persist the stop boundary first (same shape as haltTeamWork), then cancel any
+ * still-live member activation. Never throws for a missing team.
+ */
+async function haltOfflineTeam(ctx: Context, stateRoot: string, teamId: string): Promise<ObservabilityActionOutcome & { readonly memberIds: readonly string[] }> {
+  const prepared = await withTeamLock(teamLockKey(stateRoot, teamId), async () => {
+    const fresh = await readTeam(stateRoot, teamId)
+    if (fresh === undefined) return { applied: false, detail: 'team_missing', memberIds: [] as string[] }
+    if (fresh.halted === true) return { applied: true, detail: 'already_halted', memberIds: [] as string[] }
+    for (const task of fresh.tasks) {
+      if (TERMINAL_TASK_STATUSES.includes(task.status)) continue
+      cancelUnfinishedTask(task, 'Stopped by an exhausted usage budget.')
+    }
+    for (const member of fresh.members) {
+      if (member.status !== 'removed') member.status = 'idle'
+    }
+    fresh.halted = true
+    fresh.haltedAt = Date.now()
+    await writeTeam(stateRoot, fresh)
+    return {
+      applied: true,
+      detail: 'halted_offline',
+      memberIds: fresh.members.filter(member => member.id !== '' && member.status !== 'removed').map(member => member.id),
+    }
+  })
+  for (const sessionId of prepared.memberIds) {
+    try {
+      ctx.agents.get(sessionId as SessionId)?.cancel({ kind: 'user' }, { keepInbox: true })
+    } catch (error: unknown) {
+      ctx.logger.warn('agent-teams: could not interrupt member ' + sessionId + ' during a budget stop: ' + String(error))
+    }
+  }
+  return prepared
+}
+
 export async function haltTeamWork(input: {
   ctx: Context
   stateRoot: string
@@ -815,7 +944,7 @@ export async function haltTeamWork(input: {
     fresh.halted = true
     fresh.haltedAt = now
     await writeTeam(input.stateRoot, fresh)
-    appendTeamEvent(input.ctx, captainSessionOf(input.ctx, fresh.captainSessionId, input.captain.session), 'agent-teams/team-halted', {
+    appendHostTeamEvent(input.ctx, captainSessionOf(input.ctx, fresh.captainSessionId, input.captain.session), 'agent-teams/team-halted', {
       teamId: fresh.id,
       cancelledTasks,
     })
@@ -917,8 +1046,146 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
   installMemberDelegationGuard(ctx, config.stateDir, config.memberMaxDepth ?? 0)
   installMailboxAdmission(ctx, config.stateDir)
   const security: TeamSecurityRuntime = installTeamSecurity(ctx, parseTeamSecurityConfig(config.security), config.stateDir)
+  // v0.4 runtime observability: correlated trace stream + durable team/project/day usage budgets.
+  // Both surfaces stay inert unless config.observability enables them. The stop handler is attached through the runtime below.
+  const observability = new RuntimeObservability(config.observability, {
+    now: () => Date.now(),
+    warn: message => ctx.logger.warn(message),
+    listRoots: async () => {
+      const roots: { workspacePath: string; stateRoot: string }[] = []
+      const seen = new Set<string>()
+      const add = (workspacePath: string): void => {
+        if (workspacePath === '') return
+        const workspace = canonicalTeamWorkspace(workspacePath)
+        const stateRoot = stateRootOf(workspace, config)
+        if (seen.has(stateRoot) || !rootHasTeams(stateRoot)) return
+        seen.add(stateRoot)
+        roots.push({ workspacePath: workspace, stateRoot })
+      }
+      try {
+        const maybeGet = (ctx as unknown as { get?: (name: string) => unknown }).get
+        if (typeof maybeGet === 'function') {
+          const registry = (maybeGet.call(ctx, 'workspaceRegistry') ?? maybeGet.call(ctx, 'workspace')) as Parameters<typeof workspaceStateRoots>[0] | undefined
+          if (registry !== undefined && registry !== null) {
+            for (const root of workspaceStateRoots(registry, config.stateDir)) add(root.workspacePath)
+          }
+        }
+      } catch (error: unknown) {
+        ctx.logger.warn('agent-teams observability: workspace discovery failed: ' + String(error))
+      }
+      try {
+        for (const agent of ctx.agents.list()) {
+          const cwd = agent.session?.header?.cwd
+          if (typeof cwd === 'string') add(cwd)
+        }
+      } catch { /* live agent enumeration is best effort */ }
+      return roots
+    },
+    pauseTeam: async (context) => {
+      if (budgetRuntime === undefined) return { applied: false, detail: 'runtime_not_ready' }
+      const result = await budgetRuntime.pauseTeam({ workspace: context.workspacePath, teamId: context.teamId })
+      return {
+        applied: result.status === 'paused' || result.status === 'partial',
+        detail: 'control_status=' + String(result.status),
+      }
+    },
+    stopTeam: async (context) => {
+      const team = await readTeam(context.stateRoot, context.teamId)
+      if (team === undefined) return { applied: false, detail: 'team_missing' }
+      if (team.halted === true) return { applied: true, detail: 'already_halted' }
+      const captain = ctx.agents.get(team.captainSessionId as SessionId)
+      if (captain !== undefined) {
+        const stopped = await haltTeamWork({ ctx, stateRoot: context.stateRoot, teamId: context.teamId, captain })
+        return { applied: true, detail: stopped.alreadyHalted ? 'already_halted' : 'halted' }
+      }
+      const stopped = await haltOfflineTeam(ctx, context.stateRoot, context.teamId)
+      return { applied: stopped.applied, ...stopped.detail === undefined ? {} : { detail: stopped.detail } }
+    },
+    downgradeModel: async (context) => {
+      if (budgetRuntime === undefined) return { applied: false, detail: 'runtime_not_ready' }
+      const team = await readTeam(context.stateRoot, context.teamId)
+      if (team === undefined) return { applied: false, detail: 'team_missing' }
+      if (team.halted === true) return { applied: false, detail: 'team_halted' }
+      const control = effectiveRuntimeControl(team).status
+      // Model switching is a pause/resume control: only a durably paused team can be retargeted.
+      if (control !== 'paused' && control !== 'partial') return { applied: false, detail: 'team_not_paused:' + control }
+      const active = team.members.filter(member => member.status !== 'removed')
+      if (active.length === 0) return { applied: false, detail: 'no_members' }
+      // The ledger suggests a model id only. Resolve it against the host registry, preferring
+      // each member's current provider and then the other providers this team already uses.
+      const targets: { memberName: string; provider: string; model: string }[] = []
+      const probed = new Map<string, string | null>()
+      for (const member of active) {
+        const candidates: string[] = []
+        for (const candidate of [member.activeProvider, member.provider, ...active.flatMap(other => [other.activeProvider, other.provider])]) {
+          const provider = typeof candidate === 'string' ? candidate.trim() : ''
+          if (provider !== '' && !candidates.includes(provider)) candidates.push(provider)
+        }
+        let provider: string | undefined
+        for (const candidate of candidates) {
+          const key = candidate + '\u0000' + context.model
+          if (!probed.has(key)) {
+            try {
+              const resolved = await ctx.llm.resolveCallConfig({ provider: candidate, model: context.model })
+              probed.set(key, typeof resolved.provider === 'string' && resolved.provider.trim() !== '' ? resolved.provider.trim() : candidate)
+            } catch { probed.set(key, null) }
+          }
+          const resolvedProvider = probed.get(key)
+          if (typeof resolvedProvider === 'string') { provider = resolvedProvider; break }
+        }
+        if (provider === undefined) return { applied: false, detail: 'downgrade_model_unavailable:' + context.model }
+        targets.push({ memberName: member.name, provider, model: context.model })
+      }
+      try {
+        const switched = await budgetRuntime.switchModels({ workspace: context.workspacePath, teamId: context.teamId, members: targets })
+        return { applied: switched.ok === true, detail: 'downgraded_members=' + String(switched.members.length) }
+      } catch (error: unknown) {
+        return { applied: false, detail: error instanceof Error ? error.message.slice(0, 180) : 'switch_failed' }
+      }
+    },
+    notify: (notice) => {
+      ctx.logger.warn('agent-teams usage budget ' + notice.budgetState + ' [' + notice.scope + ':' + notice.scopeId + '] for team "' + notice.teamId + '": ' + notice.summary)
+    },
+  })
+  /** True when a state root holds at least one team directory; avoids opening budget state in unrelated roots. */
+  function rootHasTeams(stateRoot: string): boolean {
+    try {
+      for (const entry of readdirSync(stateRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+        const name = entry.name
+        if (name.startsWith('.') || name === 'archive' || name === 'traces' || name === 'worktrees') continue
+        if (existsSync(join(stateRoot, name, 'team.json'))) return true
+      }
+    } catch { /* missing or unreadable state root */ }
+    return false
+  }
+  /**
+   * Durable AgentTeams session event emitter (host append) mirrored into the
+   * correlated trace stream. Only the compact transition payload is traced:
+   * message bodies are never copied, and the trace store redacts metadata.
+   */
+  function appendTeamEvent(
+    eventCtx: Context,
+    session: Parameters<typeof appendHostTeamEvent>[1],
+    type: Parameters<typeof appendHostTeamEvent>[2],
+    data: Parameters<typeof appendHostTeamEvent>[3],
+  ): void {
+    appendHostTeamEvent(eventCtx, session, type, data)
+  }
+  installObservabilityHooks(ctx, observability)
+  // v0.4 side-effect checkpointing: only managed write/edit/apply_patch calls of
+  // team participants are journaled. Shell, network and MCP effects stay untracked.
+  const recovery = installRecoveryRuntime(ctx, { stateDir: config.stateDir, ...(config.worktrees?.stateDir === undefined ? {} : { worktreeStateDir: config.worktrees.stateDir }) })
+  // Every appendTeamEvent caller (tools, scheduler, runtime control, members) is mirrored here; message bodies are ignored by the mapper.
+  ctx.effect(() => setTeamEventTap((type, data, cwd) => {
+    try {
+      observability.recordTeamEvent(type, data, { stateRoot: stateRootOf(canonicalTeamWorkspace(cwd ?? process.cwd()), config) })
+    } catch (error: unknown) {
+      ctx.logger.debug(`agent-teams: trace mirror failed for ${type}: ${String(error)}`)
+    }
+  }), 'agent-teams: observability team-event tap')
   // Operations own durable budget sidecars and selected-member worktrees. The stop handler is attached to the runtime below; only the governor's member-scoped actions reach it.
-  let budgetRuntime: Pick<AgentTeamsRuntime, 'stopMember'> | undefined
+  let budgetRuntime: Pick<AgentTeamsRuntime, 'stopMember' | 'pauseTeam' | 'switchModels'> | undefined
   const operations = createRuntimeOperations(config, {
     readTokenTotals: async (memberId) => {
       const telemetry = await readSessionTelemetry(ctx, memberId, { allowCold: false })
@@ -933,6 +1200,11 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     },
     warn: message => ctx.logger.warn(message),
     now: config.worktrees?.now ?? (() => Date.now()),
+    onWorktreeCheckpoint: async event => {
+      try { await recovery.recordGitCheckpointBoundary(event) } catch (error: unknown) {
+        try { ctx.logger.warn(`agent-teams: git checkpoint boundary was not recorded: ${String(error)}`) } catch { /* logging is best effort */ }
+      }
+    },
   })
   const inFlightResumes = new Map<string, Promise<ResumeTeamResult>>()
   const registerTeamTool = (definition: Parameters<typeof ctx.tools.register>[0]): void => {
@@ -1002,6 +1274,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             }
           }
           await operations.onMemberDispatch(createWorkspace, team.id, member, attemptId)
+          observability.recordRuntimeStatus({ stateRoot: root, teamId: team.id, action: 'member-dispatched', memberId: member.id, memberName: member.name, ...attemptId === undefined ? {} : { attemptId }, metadata: { mode } })
           return deliverToMember(ctx, captain, member.id, text, signal, mode)
         }
         // Only selected members receive a plugin-owned worktree. The primary captain cwd is never changed.
@@ -1013,6 +1286,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           model: activeRoute.model || member.model,
           reasoningEffort: activeRoute.reasoningEffort ?? member.reasoningEffort,
           fallback: member.fallback,
+          ...member.fallbackChain === undefined || member.fallbackChain.length === 0 ? {} : { fallbackChain: member.fallbackChain },
         }, signal)
         await spawnMember(ctx, memberRuntime(config), memberSelections, selection, captain, team, member, config.stateDir, signal, text, member.toolFilter, memberRelaxableDeny(config, member), memberRelaxableAllow(config, member), (childId) => {
           // Bind the durable member id to this root before the child's first
@@ -1028,6 +1302,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         delete member.lastError
         await writeTeam(root, team)
         await operations.onMemberSpawned(createWorkspace, team.id, member, attemptId)
+        observability.recordRuntimeStatus({ stateRoot: root, teamId: team.id, action: 'member-spawned', memberId: member.id, memberName: member.name, ...attemptId === undefined ? {} : { attemptId }, metadata: { mode } })
         orphan = undefined
         return true
       })
@@ -1041,6 +1316,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       if (error instanceof Error && typeof error.stack === 'string' && error.stack !== '') reason = error.stack
       ctx.logger.warn(`agent-teams: member dispatch failed for ${memberName}: ${String(error)}`)
       await recordSpawnError(reason)
+      observability.recordRuntimeStatus({ stateRoot: root, teamId, action: 'member-dispatch', status: 'error', memberName, metadata: { outcome: 'failed' } })
       return false
     }
   }
@@ -1177,11 +1453,13 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       for (const member of fresh.members) {
         const selection = await resolveMemberLlmSelection(ctx, captain, {
           provider: member.provider, model: member.model, reasoningEffort: member.reasoningEffort, fallback: member.fallback,
+          ...member.fallbackChain === undefined || member.fallbackChain.length === 0 ? {} : { fallbackChain: member.fallbackChain },
         }, runSignal)
         selections.push(selection)
         member.provider = selection.provider
         member.model = selection.model
         member.reasoningEffort = selection.reasoningEffort
+        if (selection.fallbackChain !== undefined) member.fallbackChain = [...selection.fallbackChain]
       }
       await validateMemberLlmSelections(ctx, selections, runSignal)
       const approvedAt = Date.now()
@@ -1960,6 +2238,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       reasoning_effort: { type: 'string', description: 'Optional reasoning effort override: one of the target model\'s supported effort ids, or "default" to force its default. When omitted, the captain\'s effort is inherited only for the same provider/model; a changed route uses the target default.' },
       executionPrompt: { type: 'string', description: 'Optional member-specific execution prompt. It remains editable while staged.' },
       tool_policy: { type: 'string', description: 'Optional policy id: built-in role preset (reviewer read-only; tester inspection + native shell, no file writers; coder workspace file read/edit, no shell) or an id declared by the deployment owner (config toolPolicies; an owner id overrides a built-in preset). Restricts which global tools this member sees and may invoke: an allow-list also keeps the four coordination tools, and captain-only tools can never be reopened. Explicit id overrides the role preset; omit to use the preset matching reviewer/tester/coder, otherwise the legacy default tool set.' },
+      fallback_chain: { type: 'array', description: 'Optional ordered per-member provider/model fallback chain (max 8), tried only on configured retryable failures. When present it replaces the legacy single fallback route for this member. Every route is validated now; budget or policy denial prevents the switch.', items: { type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } } },
     },
     output: {
       schema: {
@@ -1967,6 +2246,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         additionalProperties: false,
         properties: {
           member_name: { type: 'string', required: true },
+          fallback_chain: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } } },
           member_id: { type: 'string', required: true },
           provider: { type: 'string', required: true },
           model: { type: 'string', required: true },
@@ -1988,6 +2268,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       const captain = requireCaptain(exec)
       const workspace = workspaceOf(captain)
       const stateRoot = stateRootOf(workspace, config)
+      const fallbackChain = args.fallback_chain === undefined ? undefined : normalizeMemberFallbackChain(args.fallback_chain, 'fallback_chain')
       const team = await requireCaptainTeam(ctx, workspace, config, captain)
       const created = await withTeamLock(teamLockKey(stateRoot, team.id), async () => {
         const fresh = await requireFreshCaptainTeam(ctx, stateRoot, team.id, captain.id)
@@ -2010,6 +2291,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           defaultProvider: config.memberLlmProvider,
           reasoningEffort: trimmedOptional(args.reasoning_effort),
           fallback: config.fallback,
+          ...fallbackChain === undefined || fallbackChain.length === 0 ? {} : { fallbackChain },
         }, exec.signal)
         const toolSelection = memberToolSelection(config, captain, trimmedOptional(args.tool_policy), args.role)
         const member: TeamMember = {
@@ -2020,6 +2302,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           model: selection.model,
           reasoningEffort: selection.reasoningEffort,
           ...selection.fallback === undefined ? {} : { fallback: selection.fallback },
+          ...selection.fallbackChain === undefined ? {} : { fallbackChain: [...selection.fallbackChain] },
           executionPrompt: trimmedOptional(args.executionPrompt),
           ...toolSelection,
           joinedAt: Date.now(),
@@ -2039,6 +2322,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           member_id: member.id,
           provider: selection.provider,
           model: selection.model,
+          ...fallbackChain === undefined || fallbackChain.length === 0 ? {} : { fallback_chain: [...(selection.fallbackChain ?? fallbackChain)] },
           ...selection.reasoningEffort === undefined
             ? {}
             : { reasoning_effort: selection.reasoningEffort },
@@ -3432,38 +3716,183 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
      },
    }))
 
+  registerTeamTool(defineTool({
+    name: 'agent_teams_control_center',
+    description: 'Team-scoped durable control center for the captain. Actions: snapshot (threads, unread counts, instruction history, notifications), create_thread / reply_thread / mark_thread_read (ordered redacted threads with mailbox delivery), list_instructions / edit_instruction (stage a new member or task instruction while the team is paused; it applies only when a later resume starts a new attempt), notifications / mark_notifications_read (completed tasks, stalled members, approvals awaiting the user). Credentials in text are redacted. Never rewrites a running attempt or a completed result.',
+    parameters: {
+      action: { type: 'string', required: true, enum: ['snapshot', 'create_thread', 'reply_thread', 'mark_thread_read', 'list_instructions', 'edit_instruction', 'notifications', 'mark_notifications_read'] },
+      thread_id: { type: 'string', description: 'Thread id for reply_thread or mark_thread_read.' },
+      title: { type: 'string', description: 'Optional thread title for create_thread.' },
+      content: { type: 'string', description: 'Message text for create_thread or reply_thread. Secret-looking values are redacted before persistence.' },
+      reply_to: { type: 'string', description: 'Optional message id being replied to; defaults to the thread root.' },
+      participants: { type: 'array', items: { type: 'string' }, description: 'Thread recipients (user, captain, or active member names). The captain is added automatically.' },
+      up_to_sequence: { type: 'number', description: 'Optional inclusive sequence to mark read for the captain; defaults to the latest message.' },
+      target_kind: { type: 'string', enum: ['member', 'task'], description: 'Instruction target kind.' },
+      target_id: { type: 'string', description: 'Member name or task id.' },
+      instruction: { type: 'string', description: 'New authoritative instruction for edit_instruction.' },
+      reason: { type: 'string', description: 'Audit reason for edit_instruction.' },
+      expected_team_revision: { type: 'number', description: 'Optional optimistic concurrency revision for edit_instruction.' },
+      request_id: { type: 'string', description: 'Optional idempotency key for create_thread, reply_thread or edit_instruction.' },
+      notification_type: { type: 'string', enum: ['task_completed', 'member_stalled', 'approval_required'], description: 'Optional notification filter.' },
+      unread_only: { type: 'boolean', description: 'Return unread notifications only.' },
+      stalled_after_ms: { type: 'number', description: 'Age in milliseconds after which an open task with a member error counts as stalled (0..86400000).' },
+      notification_ids: { type: 'array', items: { type: 'string' }, description: 'Notification ids to mark read.' },
+      mark_all_read: { type: 'boolean', description: 'Mark every notification read.' },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean', required: true }, action: { type: 'string', required: true }, data: { type: 'object', required: true, additionalProperties: true, properties: {} } } },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify({ action: value.action, ...value.data }).slice(0, 12000) }],
+    },
+    async execute(args, exec) {
+      const captain = requireCaptain(exec)
+      const workspace = workspaceOf(captain)
+      const team = await requireCaptainTeam(ctx, workspace, config, captain)
+      const center = controlCenterFor(workspace, team.id)
+      let data: Record<string, unknown>
+      switch (args.action) {
+        case 'snapshot': data = await center.snapshot(); break
+        case 'create_thread': data = await center.createThread({ actor: 'captain', participants: args.participants ?? ['user'], ...args.title === undefined ? {} : { title: args.title }, content: args.content ?? '', ...args.request_id === undefined ? {} : { requestId: args.request_id } }); drainControlDeliveries(); break
+        case 'reply_thread': data = await center.replyToThread({ threadId: args.thread_id ?? '', actor: 'captain', content: args.content ?? '', ...args.reply_to === undefined ? {} : { replyTo: args.reply_to }, ...args.request_id === undefined ? {} : { requestId: args.request_id } }); drainControlDeliveries(); break
+        case 'mark_thread_read': data = await center.markThreadRead({ threadId: args.thread_id ?? '', reader: 'captain', ...args.up_to_sequence === undefined ? {} : { upToSequence: args.up_to_sequence } }); break
+        case 'list_instructions': data = await center.listInstructions(args.target_kind === undefined || args.target_id === undefined ? {} : { target: { kind: args.target_kind, id: args.target_id } }); break
+        case 'edit_instruction': data = await center.editInstruction({ target: { kind: args.target_kind ?? 'task', id: args.target_id ?? '' }, instruction: args.instruction ?? '', reason: args.reason ?? '', editedBy: 'captain', ...args.request_id === undefined ? {} : { requestId: args.request_id }, ...args.expected_team_revision === undefined ? {} : { expectedTeamRevision: args.expected_team_revision } }); break
+        case 'notifications': await center.syncNotifications(args.stalled_after_ms === undefined ? {} : { stalledAfterMs: args.stalled_after_ms }); data = await center.listNotifications({ ...args.notification_type === undefined ? {} : { type: args.notification_type }, ...args.unread_only === undefined ? {} : { unreadOnly: args.unread_only } }); break
+        case 'mark_notifications_read': data = await center.markNotificationsRead(args.mark_all_read === true ? { all: true } : { ...args.notification_ids === undefined ? {} : { ids: args.notification_ids } }); break
+        default: throw new Error('unsupported control-center action')
+      }
+      const plain = JSON.parse(JSON.stringify(data)) as Record<string, JsonValue>
+      return { ok: true as const, action: args.action, data: plain }
+    },
+  }))
+  /* ---------------------- durable control center ------------------------ */
+  const controlCenters = new Map<string, ControlCenter>()
+  const controlCenterFor = (workspace: string, teamId: string): ControlCenter => {
+    const stateRoot = stateRootOf(canonicalTeamWorkspace(workspace), config)
+    const key = stateRoot + '\u0000' + teamId
+    const existing = controlCenters.get(key)
+    if (existing !== undefined) return existing
+    const instance = new ControlCenter(stateRoot, teamId, {
+      // Durable mailbox append is idempotent by mailboxMessageId. The follow-up
+      // live wake is best effort and may be retried after a crash; it never
+      // creates a second mailbox row or a second thread message.
+      deliverMailbox: async ({ recipient, message }) => {
+        let team: TeamState | undefined
+        try { team = await readTeam(stateRoot, teamId) } catch { return false }
+        if (team === undefined) return false
+        const captain = ctx.agents.get(team.captainSessionId as SessionId)
+        if (captain === undefined) return false
+        if (recipient === CAPTAIN_KEY) return steerCaptainReport(captain, 'user', message.content, mailboxPrompt(teamId, CAPTAIN_KEY, [message]))
+        const member = team.members.find(candidate => candidate.name === recipient && candidate.status !== 'removed')
+        if (member === undefined) return false
+        return deliverToMember(ctx, captain, member.id, mailboxPrompt(teamId, member.name, [message]), new AbortController().signal, 'queue')
+      },
+      isMemberLive: async (_targetTeamId, memberName) => {
+        try {
+          const member = (await readTeam(stateRoot, teamId))?.members.find(candidate => candidate.name === memberName)
+          // A loaded but idle agent is not making progress. Only a running
+          // child suppresses a stall alert; cold or parked members do not.
+          return member !== undefined && ctx.agents.get(member.id as SessionId)?.status === 'running'
+        } catch { return false }
+      },
+      onAudit: event => {
+        observability.recordRuntimeStatus({ stateRoot, teamId, action: 'control-center-event', metadata: { eventAction: event.action.slice(0, 64), actor: event.actor.slice(0, 64) } })
+      },
+    })
+    controlCenters.set(key, instance)
+    return instance
+  }
+  const drainControlDeliveries = (): void => {
+    for (const [key, instance] of controlCenters) {
+      void instance.flushDeliveries().catch((error: unknown) => {
+        const teamId = key.slice(key.indexOf('\u0000') + 1)
+        ctx.logger.warn(`agent-teams: queued control-center delivery failed for ${teamId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+  }
+
   // Live-member hydration validates saved filters against registered tools.
   const memberSelections = installMemberSelectionRuntime(ctx, config.stateDir, (workspace, teamId) => (
     scheduler.kickTeam(workspace, teamId)
-  ), retryPolicy)
+  ), retryPolicy, {
+    authorize: async input => {
+      const decision = await observability.authorizeFallbackRoute(input.stateRoot, input.teamId)
+      if (!decision.allowed) return { allowed: false, state: decision.state, ...decision.reason === undefined ? {} : { reason: decision.reason } }
+      return { allowed: true, state: decision.state }
+    },
+    record: input => {
+      const status = input.outcome === 'switched' ? 'ok' : input.outcome === 'exhausted' ? 'error' : 'cancelled'
+      const metadata = { outcome: input.outcome, failureCode: input.failureCode.slice(0, 64), fromProvider: input.from.provider, fromModel: input.from.model, ...input.to === undefined ? {} : { toProvider: input.to.provider, toModel: input.to.model }, ...input.detail === undefined ? {} : { detail: input.detail.slice(0, 240) } }
+      observability.recordRuntimeStatus({ stateRoot: input.stateRoot, teamId: input.teamId, action: 'model-fallback-' + input.outcome, status, memberId: input.memberId, memberName: input.memberName, metadata })
+    },
+  } as MemberFallbackHooks)
 
-  const pauseTeam: AgentTeamsRuntime['pauseTeam'] = ({ workspace, teamId, captain, expectedRevision, signal }) => (
-    pauseTeamWork({
-      ctx,
-      stateRoot: stateRootOf(workspace, config),
-      teamId,
-      captain,
-      expectedRevision,
-      signal,
+  // Fallback policy reads and compare-and-swap updates share the team lock with
+  // runtime control. Host route validation happens before persistence; the
+  // resident member's controller is replaced only after the team write commits.
+  const fallbackPolicyServiceFor = (workspace: string): MemberFallbackPolicyService => {
+    const stateRoot = stateRootOf(canonicalTeamWorkspace(workspace), config)
+    return new MemberFallbackPolicyService({
+      ctx, stateRoot, selections: memberSelections,
+      audit: event => {
+        observability.recordRuntimeStatus({
+          stateRoot, teamId: event.teamId, action: 'fallback-policy-updated', status: 'ok',
+          memberId: event.memberId, memberName: event.memberName,
+          metadata: {
+            outcome: event.outcome, previousRevision: event.previousRevision, newRevision: event.newRevision,
+            routeCount: event.routeCount, liveUpdated: event.liveUpdated,
+          },
+        })
+      },
     })
-  )
+  }
+  const fallbackPolicies: AgentTeamsRuntime['fallbackPolicies'] = async input => fallbackPolicyServiceFor(input.workspace).list(input.teamId)
+  const updateMemberFallbackPolicy: AgentTeamsRuntime['updateMemberFallbackPolicy'] = async input => fallbackPolicyServiceFor(input.workspace).update({
+    teamId: input.teamId, memberId: input.memberId, revision: input.revision, fallbackChain: input.fallbackChain,
+  })
 
-  const resumeTeam: AgentTeamsRuntime['resumeTeam'] = ({ workspace, teamId, captain, expectedRevision, requestId, reason, signal }) => (
-    resumeTeamWork({
-      ctx,
-      scheduler,
-      dispatchMember,
-      stateRoot: stateRootOf(workspace, config),
-      teamId,
-      captain,
-      attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
-      expectedRevision,
-      requestId,
-      reason,
-      inFlightResumes,
-      signal,
-    })
-  )
+  const pauseTeam: AgentTeamsRuntime['pauseTeam'] = async ({ workspace, teamId, captain, expectedRevision, signal }) => {
+    const stateRoot = stateRootOf(workspace, config)
+    try {
+      const result = await pauseTeamWork({ ctx, stateRoot, teamId, captain, expectedRevision, signal })
+      observability.recordRuntimeStatus({ stateRoot, teamId, action: 'team-paused', status: result.status === 'paused' || result.status === 'partial' ? 'ok' : 'pending', metadata: { controlStatus: String(result.status), alreadyPaused: result.alreadyPaused === true } })
+      return result
+    } catch (error: unknown) {
+      observability.recordRuntimeStatus({ stateRoot, teamId, action: 'team-paused', status: 'error', metadata: { outcome: 'error' } })
+      throw error
+    }
+  }
+
+  const resumeTeam: AgentTeamsRuntime['resumeTeam'] = async ({ workspace, teamId, captain, expectedRevision, requestId, reason, signal }) => {
+    const stateRoot = stateRootOf(workspace, config)
+    try {
+      const result = await resumeTeamWork({
+        ctx, scheduler, dispatchMember, stateRoot, teamId, captain,
+        attachCaptain: candidate => attachCaptainInWorkspace(workspace, candidate),
+        expectedRevision, requestId, reason, inFlightResumes, signal,
+        // Two-phase durable handoff: the revision is reserved as applying in
+        // the control-center store before the team write, then finalized only
+        // after that write commits the new epoch. A crash between the two is
+        // recognized by the epoch marker and never appends a second revision.
+        beforeResumeCommit: async ({ team, epoch }) => {
+          await controlCenterFor(workspace, teamId).applyPendingInstructions(team, { epoch, by: 'user' })
+        },
+        afterResumeCommit: async ({ epoch }) => {
+          await controlCenterFor(workspace, teamId).finalizePendingInstructions({ epoch, by: 'user' })
+        },
+        // If the process died after the team write but before finalization, an
+        // idempotent replay reconciles the receipt without waking anyone.
+        afterAlreadyRunning: async ({ epoch }) => {
+          await controlCenterFor(workspace, teamId).finalizePendingInstructions({ epoch, by: 'user' })
+        },
+      })
+      drainControlDeliveries()
+      observability.recordRuntimeStatus({ stateRoot, teamId, action: 'team-resumed', ...requestId === undefined ? {} : { requestId }, metadata: { ok: result.ok === true } })
+      return result
+    } catch (error: unknown) {
+      observability.recordRuntimeStatus({ stateRoot, teamId, action: 'team-resumed', status: 'error', metadata: { outcome: 'error' } })
+      throw error
+    }
+  }
 
   const switchModels: AgentTeamsRuntime['switchModels'] = ({ workspace, teamId, captain, expectedRevision, captainModel, members, signal }) => (
     switchTeamModels({
@@ -3511,6 +3940,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     // Only the explicitly stopped member is settled; a governor-triggered stop reaches this same guarded control.
     try { await operations.onMemberSettled(workspace, teamId, memberName, 'cancelled') }
     catch (error: unknown) { ctx.logger.warn('agent-teams: could not persist budget settlement for ' + memberName + ': ' + String(error)) }
+    observability.recordRuntimeStatus({ stateRoot: stateRootOf(workspace, config), teamId, action: 'member-stopped', memberName, ...requestId === undefined ? {} : { requestId }, metadata: { replayed: result.replayed === true, cancelledTasks: Number(result.cancelledTasks ?? 0) } })
     return result
   }
 
@@ -3900,6 +4330,21 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     integrateWorktree: input => operations.integrateWorktree(input),
     cleanupWorktree: input => operations.cleanupWorktree(input),
     recoverWorktrees: input => operations.recoverWorktrees(input),
+    integrationSnapshot: input => operations.integrationSnapshot(input),
+    integrationEnqueue: input => operations.integrationEnqueue(input),
+    integrationGet: input => operations.integrationGet(input),
+    integrationDiff: input => operations.integrationDiff(input),
+    integrationDraft: input => operations.integrationDraft(input),
+    integrationRefresh: input => operations.integrationRefresh(input),
+    integrationWithdraw: input => operations.integrationWithdraw(input),
+    integrationPrepareProof: input => operations.integrationPrepareProof(input),
+    integrationApprove: input => operations.integrationApprove(input),
+    integrationIntegrate: input => operations.integrationIntegrate(input),
+    observability,
+    recovery,
+    fallbackPolicies: input => fallbackPolicies(input),
+    updateMemberFallbackPolicy: input => updateMemberFallbackPolicy(input),
+    controlCenter: input => controlCenterFor(input.workspace, input.teamId),
   }
   budgetRuntime = runtime
   // Timers are unref'd and started only after the complete runtime exists. Dispose stops polling; durable governor state stays in its sidecar.
@@ -3907,6 +4352,16 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     operations.start()
     return () => operations.dispose()
   }, 'agent-teams: operations lifetime')
+  // The scoped usage-budget poll loop is inert unless config.observability.budgets is configured.
+  ctx.effect(() => {
+    observability.start()
+    return () => { observability.dispose() }
+  }, 'agent-teams: observability lifetime')
+  // Closing marks still-pending receipts unknown (best effort) and closes the
+  // journal handles. It never restores files automatically.
+  ctx.effect(() => () => {
+    void recovery.close().catch((error: unknown) => { try { ctx.logger.warn(`agent-teams: recovery shutdown failed: ${String(error)}`) } catch { /* logging must not break teardown */ } })
+  }, 'agent-teams: recovery lifetime')
 
   return runtime
 }

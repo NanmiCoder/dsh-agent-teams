@@ -249,6 +249,10 @@ export interface TeamMember {
     executionPrompt?: string;
     /** Configured second-choice route. */
     fallback?: TeamModelFallback;
+    /** Optional ordered automatic provider/model fallback chain, tried once each. */
+    fallbackChain?: TeamModelFallback[];
+    /** Monotonic generation of the automatic fallback policy, including clears. Absent means zero for legacy records. */
+    fallbackPolicyRevision?: number;
     /** Active route after fallback or manual switch, without changing the primary descriptor route. */
     activeProvider?: string;
     activeModel?: string;
@@ -317,6 +321,11 @@ export interface TeamMessage {
     discardedAt?: number;
     /** Optional idempotency key supplied by the direct-message caller. */
     requestId?: string;
+    /** Durable control-center thread metadata; absent on legacy direct messages. */
+    threadId?: string;
+    threadRootId?: string;
+    threadMessageId?: string;
+    replyTo?: string;
 }
 /** Durable idempotency receipt for one per-agent control mutation. */
 export interface TeamControlReceipt {

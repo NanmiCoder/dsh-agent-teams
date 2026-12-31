@@ -24,16 +24,45 @@ import {
   type IntegrationResult, type CleanupResult,
 } from './worktree-isolation.ts'
 import { bindWorktreeWorkspace, canonicalTeamWorkspace, forgetWorktreeWorkspaceBinding, updateWorktreeBindingMember, type WorktreeWorkspaceBinding } from './workspace-identity.ts'
+import {
+  IntegrationQueue, IntegrationQueueError,
+  type IntegrationQueueItem, type EnqueueIntegrationRequest, type ApproveIntegrationRequest,
+  type IntegrationApproval, type AgentDiff, type PullRequestDraft,
+  type IntegrationFaultHooks, type IntegrationCheckDefinition,
+} from './integration-queue.ts'
+import type { RepositoryLockOptions } from './worktree-isolation.ts'
 
 export const OPERATIONS_SIDECAR_VERSION = 1 as const
 export const OPERATIONS_GOVERNANCE_FILE = 'operations-governance.json'
 
 /** Plugin worktree settings. `enabled` defaults to false; an omitted `members` means all active members. */
+/** Local review queue policy nested under worktrees.integration. Approval is always explicit. */
+export interface RuntimeIntegrationConfig {
+  readonly targetBranch?: string
+  readonly checks?: readonly IntegrationCheckDefinition[]
+  readonly queueLock?: RepositoryLockOptions
+  readonly maxCheckOutputChars?: number
+  readonly faultHooks?: IntegrationFaultHooks
+}
+
 export interface RuntimeWorktreesConfig extends Omit<GitWorktreeEngineConfig, 'repositoryRoot'> {
   readonly enabled?: boolean
   /** Member display names selected for automatic provisioning. Omit to select every member when enabled; [] selects none. */
   readonly members?: readonly string[]
+  /** Ordered approval queue settings. Defaults to targetBranch main and no checks. */
+  readonly integration?: RuntimeIntegrationConfig
 }
+
+export interface IntegrationRuntimeSnapshot {
+  readonly enabled: boolean
+  readonly generatedAtMs: number
+  readonly items: readonly IntegrationQueueItem[]
+}
+export interface IntegrationItemInput extends OperationsWorkspaceInput { readonly itemId: string }
+export interface IntegrationEnqueueInput extends OperationsWorkspaceInput, EnqueueIntegrationRequest {}
+export type IntegrationApproveInput = OperationsWorkspaceInput & Omit<ApproveIntegrationRequest, 'approver'> & { readonly itemId: string; readonly approver: string }
+export interface IntegrationIntegrateInput extends IntegrationItemInput { readonly approvalId: string }
+export interface IntegrationQueueView { readonly enabled: true; readonly queue: IntegrationQueue; readonly team: TeamState }
 
 export interface RuntimeOperationsConfig {
   /** Plugin team-state directory name, relative to the primary workspace. */
@@ -62,6 +91,15 @@ export interface MemberTokenTotals {
   readonly cacheWriteTokens: number
 }
 
+export interface RuntimeWorktreeCheckpointEvent {
+  readonly teamId: string
+  readonly workspace: string
+  readonly worktreeId: string
+  readonly memberId: string
+  readonly commit: string
+  readonly committed: boolean
+}
+
 export interface RuntimeOperationsDeps {
   /** Read live host token projections for one child session. Must not synthesize usage. */
   readonly readTokenTotals: (memberId: string) => Promise<MemberTokenTotals | undefined>
@@ -69,6 +107,8 @@ export interface RuntimeOperationsDeps {
   readonly stopMember?: (action: BudgetActionProposal, teamId: string, memberName: string, workspace: string) => Promise<void>
   readonly warn?: (message: string) => void
   readonly now?: () => number
+  /** Observe a successful worktree checkpoint; observers must never change or block its returned result. */
+  readonly onWorktreeCheckpoint?: (event: RuntimeWorktreeCheckpointEvent) => void | Promise<void>
 }
 
 interface PersistedOperations {
@@ -97,6 +137,7 @@ interface TeamOperationsState {
 
 interface EngineState {
   readonly engine: GitWorktreeEngine
+  readonly queue: IntegrationQueue
   recovery?: RecoveryReport
 }
 
@@ -171,8 +212,21 @@ function validateConfig(config: RuntimeOperationsConfig): void {
     if (worktrees === null || typeof worktrees !== 'object' || Array.isArray(worktrees)) throw new TypeError('worktrees must be an object')
     if (worktrees.enabled !== undefined && typeof worktrees.enabled !== 'boolean') throw new TypeError('worktrees.enabled must be a boolean')
     if (worktrees.members !== undefined && (!Array.isArray(worktrees.members) || worktrees.members.some(name => typeof name !== 'string' || name.trim() === ''))) throw new TypeError('worktrees.members must be an array of non-empty member names')
-    // Validate all engine options now; repositoryRoot is resolved per primary workspace and substituted below.
-    validateWorktreeConfig({ ...worktrees, repositoryRoot: process.cwd() })
+    const integration = worktrees.integration
+    if (integration !== undefined) {
+      if (integration === null || typeof integration !== 'object' || Array.isArray(integration)) throw new TypeError('worktrees.integration must be an object')
+      try {
+        const { enabled: _enabled, members: _members, integration: _integration, ...engineOptions } = worktrees
+        // Constructor performs synchronous option validation only; it does not touch the repository.
+        void new IntegrationQueue({ ...engineOptions, ...integration, repositoryRoot: process.cwd() })
+      } catch (error: unknown) {
+        if (error instanceof IntegrationQueueError) throw new TypeError('worktrees.integration.' + error.message)
+        throw error
+      }
+    }
+    // Validate all engine options now; repositoryRoot is resolved per primary workspace and substituted below. Engine options exclude the nested integration block.
+    const { enabled: _ignoredEnabled, members: _ignoredMembers, integration: _ignoredIntegration, ...engineOnly } = worktrees
+    validateWorktreeConfig({ ...engineOnly, repositoryRoot: process.cwd() })
   }
 }
 
@@ -514,10 +568,13 @@ export class RuntimeOperations {
     if (existing !== undefined) return existing
     const creation = (async (): Promise<EngineState> => {
       const worktreeSettings = this.config.worktrees as RuntimeWorktreesConfig
-      const { enabled: _enabled, members: _members, ...engineOptions } = worktreeSettings
-      const engine = new GitWorktreeEngine({ ...engineOptions, repositoryRoot: workspace })
-      await engine.initialize()
-      const state: EngineState = { engine }
+      const { enabled: _enabled, members: _members, integration, ...engineOptions } = worktreeSettings
+      // The queue wraps the same guarded engine used for provisioning, so its
+      // per-agent diff and proof operate on exactly the records this runtime creates.
+      const queue = new IntegrationQueue({ ...engineOptions, ...integration, repositoryRoot: workspace })
+      await queue.initialize()
+      const engine = queue.engine
+      const state: EngineState = { engine, queue }
       this.engines.set(workspace, Promise.resolve(state))
       try {
         state.recovery = await engine.recover()
@@ -569,6 +626,106 @@ export class RuntimeOperations {
   bindChildMember(workspaceInput: string, binding: WorktreeWorkspaceBinding, memberId: string): WorktreeWorkspaceBinding {
     if (memberId.trim() === '') return binding
     return updateWorktreeBindingMember(binding, memberId)
+  }
+
+  private async integrationFor(input: OperationsWorkspaceInput): Promise<{ workspace: string; team: TeamState; queue: IntegrationQueue }> {
+    const { workspace, team } = await this.teamInput(input)
+    if (!this.worktreesEnabled) throw new RuntimeOperationsError('worktrees_disabled', 'Git worktrees are disabled in AgentTeams configuration', 409)
+    const state = await this.engineFor(workspace)
+    return { workspace, team, queue: state.queue }
+  }
+
+  /** Only worktrees whose stable owner key belongs to this team are addressable through its routes. */
+  private teamOwnsIntegrationOwner(team: TeamState, ownerKey: string): boolean {
+    if (typeof ownerKey !== 'string') return false
+    const owner = ownerFromKey(ownerKey)
+    return owner !== undefined && owner.teamId === team.id && team.members.some(member => member.name === owner.memberName)
+  }
+
+  private async requireIntegrationItem(queue: IntegrationQueue, team: TeamState, itemId: string): Promise<IntegrationQueueItem> {
+    const item = await queue.getItem(itemId)
+    if (!this.teamOwnsIntegrationOwner(team, item.agentId)) throw new RuntimeOperationsError('integration_not_found', 'integration item not found for this team', 404)
+    return item
+  }
+
+  /** Team-scoped read-only queue inventory. Disabled worktrees report inert state without creating a queue. */
+  async integrationSnapshot(input: OperationsWorkspaceInput): Promise<IntegrationRuntimeSnapshot> {
+    const { workspace, team } = await this.teamInput(input)
+    if (!this.worktreesEnabled) return { enabled: false, generatedAtMs: this.now(), items: [] }
+    const state = await this.engineFor(workspace)
+    const items = (await state.queue.listItems()).filter(item => this.teamOwnsIntegrationOwner(team, item.agentId))
+    return { enabled: true, generatedAtMs: this.now(), items }
+  }
+
+  async integrationGet(input: IntegrationItemInput): Promise<IntegrationQueueItem> {
+    const { team, queue } = await this.integrationFor(input)
+    return this.requireIntegrationItem(queue, team, input.itemId)
+  }
+
+  async integrationDiff(input: IntegrationItemInput): Promise<AgentDiff> {
+    const { team, queue } = await this.integrationFor(input)
+    await this.requireIntegrationItem(queue, team, input.itemId)
+    return queue.getAgentDiff(input.itemId)
+  }
+
+  async integrationDraft(input: IntegrationItemInput): Promise<PullRequestDraft> {
+    const { team, queue } = await this.integrationFor(input)
+    await this.requireIntegrationItem(queue, team, input.itemId)
+    return queue.buildPrDraft(input.itemId)
+  }
+
+  async integrationEnqueue(input: IntegrationEnqueueInput): Promise<IntegrationQueueItem> {
+    if (typeof input.worktreeId !== 'string' || input.worktreeId.trim() === '') throw new RuntimeOperationsError('invalid_request', 'worktreeId must be a non-empty string', 400)
+    const { team, queue } = await this.integrationFor(input)
+    const records = await queue.engine.listWorktrees({ includeRemoved: false })
+    const record = records.find(candidate => candidate.id === input.worktreeId && this.teamOwnsIntegrationOwner(team, candidate.memberId))
+    if (record === undefined) throw new RuntimeOperationsError('worktree_not_found', 'no matching worktree for this team', 404)
+    if (input.taskId !== undefined && (typeof input.taskId !== 'string' || input.taskId.trim() === '' || !team.tasks.some(task => task.id === input.taskId))) {
+      throw new RuntimeOperationsError('task_not_found', 'task not found for this team', 404)
+    }
+    // Enqueue never approves or merges; the queue validates cleanliness, ownership and ahead state.
+    return queue.enqueue({ worktreeId: record.id, title: input.title, ...input.taskId === undefined ? {} : { taskId: input.taskId } })
+  }
+
+  async integrationRefresh(input: IntegrationItemInput): Promise<IntegrationQueueItem> {
+    const { team, queue } = await this.integrationFor(input)
+    await this.requireIntegrationItem(queue, team, input.itemId)
+    return queue.refresh(input.itemId)
+  }
+
+  async integrationWithdraw(input: IntegrationItemInput): Promise<IntegrationQueueItem> {
+    const { team, queue } = await this.integrationFor(input)
+    await this.requireIntegrationItem(queue, team, input.itemId)
+    return queue.withdraw(input.itemId)
+  }
+
+  /** Rebase the item onto the target on a throwaway worktree and run configured checks. Never mutates the primary checkout. */
+  async integrationPrepareProof(input: IntegrationItemInput): Promise<IntegrationQueueItem> {
+    const { team, queue } = await this.integrationFor(input)
+    await this.requireIntegrationItem(queue, team, input.itemId)
+    return queue.prepareProof(input.itemId)
+  }
+
+  /** Explicit owner approval; the route supplies attribution, never the request body. */
+  async integrationApprove(input: IntegrationApproveInput): Promise<IntegrationApproval> {
+    const { team, queue } = await this.integrationFor(input)
+    await this.requireIntegrationItem(queue, team, input.itemId)
+    const request: ApproveIntegrationRequest = {
+      approver: input.approver,
+      ...input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision },
+      ...input.expectedHead === undefined ? {} : { expectedHead: input.expectedHead },
+      ...input.expectedBase === undefined ? {} : { expectedBase: input.expectedBase },
+      ...input.expectedTargetCommit === undefined ? {} : { expectedTargetCommit: input.expectedTargetCommit },
+      ...input.ttlMs === undefined ? {} : { ttlMs: input.ttlMs },
+      ...input.note === undefined ? {} : { note: input.note },
+    }
+    return queue.approve(input.itemId, request)
+  }
+
+  async integrationIntegrate(input: IntegrationIntegrateInput): Promise<IntegrationQueueItem> {
+    const { team, queue } = await this.integrationFor(input)
+    await this.requireIntegrationItem(queue, team, input.itemId)
+    return queue.integrate(input.itemId, { approvalId: input.approvalId })
   }
 
   /** Read-only worktree inventory plus live statuses; never cleans or integrates. */
@@ -624,8 +781,14 @@ export class RuntimeOperations {
 
   async checkpointWorktree(input: CheckpointWorktreeInput): Promise<CheckpointResult> {
     if (input.message !== undefined && (typeof input.message !== 'string' || input.message.trim() === '')) throw new RuntimeOperationsError('invalid_request', 'message must be a non-empty string', 400)
-    const { engine, record } = await this.targetedRecord(input)
-    return engine.checkpoint(record.id, input.message === undefined ? {} : { message: input.message })
+    const { workspace, team, engine, record } = await this.targetedRecord(input)
+    const result = await engine.checkpoint(record.id, input.message === undefined ? {} : { message: input.message })
+    try {
+      await this.deps.onWorktreeCheckpoint?.({ teamId: team.id, workspace, worktreeId: record.id, memberId: record.memberId, commit: result.commit, committed: result.committed })
+    } catch (error: unknown) {
+      this.deps.warn?.(`agent-teams: worktree checkpoint boundary was not recorded: ${errorText(error)}`)
+    }
+    return result
   }
 
   async prepareWorktreeIntegration(input: IntegrationPlanInput): Promise<IntegrationPlan> {
@@ -673,4 +836,3 @@ export function createRuntimeOperations(config: ToolsConfig & { operationsConfig
   const operations = config.operationsConfig ?? { budgets: config.budgets, ...config.worktrees === undefined ? {} : { worktrees: config.worktrees }, ...config.operations?.pollIntervalMs === undefined ? {} : { pollIntervalMs: config.operations.pollIntervalMs } }
   return new RuntimeOperations({ stateDir: config.stateDir, ...operations, ...config.operations?.pollIntervalMs === undefined ? {} : { pollIntervalMs: config.operations.pollIntervalMs } }, { ...deps, warn: deps.warn ?? ((message: string) => console.warn(message)) })
 }
-

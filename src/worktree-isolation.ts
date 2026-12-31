@@ -12,6 +12,7 @@ import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
+import { hostname } from 'node:os'
 import * as path from 'node:path'
 
 export const WORKTREE_RECORD_VERSION = 1 as const
@@ -57,6 +58,35 @@ export interface WorktreeAuditEvent {
   readonly details: Readonly<Record<string, unknown>>
 }
 
+export interface RepositoryLockOwnerOptions {
+  readonly purpose?: string
+  readonly memberId?: string
+  readonly taskId?: string
+}
+
+/** Policy for the shared repository mutation lock (one atomic lock file). */
+export interface RepositoryLockOptions {
+  /** Maximum time a contender waits before failing closed. Default 15000. */
+  readonly acquireTimeoutMs?: number
+  /** Age since the last heartbeat at which a lock may be recovered. Default 30000. */
+  readonly staleAfterMs?: number
+  /** Heartbeat period; must be shorter than staleAfterMs. Default min(5000, staleAfterMs / 3). */
+  readonly heartbeatMs?: number
+  readonly pollMinMs?: number
+  readonly pollMaxMs?: number
+  /** Informational owner metadata; the opaque fencing token is generated per acquisition. */
+  readonly owner?: RepositoryLockOwnerOptions
+}
+
+interface NormalizedRepositoryLockOptions {
+  readonly acquireTimeoutMs: number
+  readonly staleAfterMs: number
+  readonly heartbeatMs: number
+  readonly pollMinMs: number
+  readonly pollMaxMs: number
+  readonly owner?: RepositoryLockOwnerOptions
+}
+
 export interface GitWorktreeEngineConfig {
   /** Absolute path of the user's checkout (a subdirectory is canonicalized to its top level). */
   readonly repositoryRoot: string
@@ -80,6 +110,8 @@ export interface GitWorktreeEngineConfig {
   readonly now?: () => number
   /** Bounded retry policy for transient sharing errors while replacing a record. */
   readonly recordReplace?: RecordReplacePolicy
+  /** Cross-process repository mutation lock policy. Default lock file: <stateDir>/repository.lock. */
+  readonly repositoryLock?: RepositoryLockOptions
 }
 
 interface NormalizedRecordReplacePolicy {
@@ -104,6 +136,7 @@ interface NormalizedWorktreeConfig {
   onAudit?: (event: WorktreeAuditEvent) => void | Promise<void>
   now: () => number
   recordReplace: NormalizedRecordReplacePolicy
+  repositoryLock: NormalizedRepositoryLockOptions
 }
 
 export interface WorktreeCheckpoint {
@@ -438,6 +471,18 @@ export class WorktreeIntegrationError extends WorktreeError {
   }
 }
 
+/** The cross-process repository lock could not be acquired, was lost, or could not be released. */
+export class RepositoryLockError extends WorktreeError {
+  readonly lockFile?: string
+  readonly owner?: RepositoryLockOwner
+  constructor(code: string, message: string, fields: { lockFile?: string; owner?: RepositoryLockOwner; cause?: unknown } = {}) {
+    super(code, message, fields.cause === undefined ? undefined : { cause: fields.cause })
+    this.name = 'RepositoryLockError'
+    if (fields.lockFile !== undefined) this.lockFile = fields.lockFile
+    if (fields.owner !== undefined) this.owner = fields.owner
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Configuration and validation
 // ---------------------------------------------------------------------------
@@ -545,6 +590,7 @@ export function validateWorktreeConfig(config: GitWorktreeEngineConfig): void {
   if (config.onAudit !== undefined && typeof config.onAudit !== 'function') throw new WorktreeConfigError('onAudit', 'must be a function')
   if (config.now !== undefined && typeof config.now !== 'function') throw new WorktreeConfigError('now', 'must be a function')
   normalizeRecordReplacePolicy(config.recordReplace)
+  normalizeRepositoryLockOptions(config.repositoryLock)
 }
 
 function normalizeConfig(config: GitWorktreeEngineConfig): NormalizedWorktreeConfig {
@@ -563,6 +609,7 @@ function normalizeConfig(config: GitWorktreeEngineConfig): NormalizedWorktreeCon
     ...(config.onAudit !== undefined ? { onAudit: config.onAudit } : {}),
     now: config.now ?? (() => Date.now()),
     recordReplace: normalizeRecordReplacePolicy(config.recordReplace),
+    repositoryLock: normalizeRepositoryLockOptions(config.repositoryLock),
   }
 }
 
@@ -746,17 +793,192 @@ interface RegisteredWorktree {
   readonly prunable: boolean
 }
 
+// ---------------------------------------------------------------------------
+// Cross-process repository mutation lock
+// ---------------------------------------------------------------------------
+
+export interface RepositoryLockOwner {
+  readonly token: string
+  readonly pid: number
+  readonly hostname: string
+  readonly createdAt: string
+  readonly purpose?: string
+  readonly memberId?: string
+  readonly taskId?: string
+}
+
+export interface RepositoryLockHandle {
+  readonly lockFile: string
+  readonly token: string
+  readonly owner: RepositoryLockOwner
+  readonly acquiredAtMs: number
+  readonly waitedMs: number
+  /** Remove the lock only if this handle still owns it; otherwise throws REPOSITORY_LOCK_LOST. */
+  release(): Promise<void>
+}
+
+function normalizeRepositoryLockOptions(options: unknown): NormalizedRepositoryLockOptions {
+  if (options === undefined) {
+    return Object.freeze({ acquireTimeoutMs: 15_000, staleAfterMs: 30_000, heartbeatMs: 5_000, pollMinMs: 15, pollMaxMs: 200 })
+  }
+  if (!isRecordObject(options)) throw new WorktreeConfigError('repositoryLock', 'must be an object')
+  for (const key of Object.keys(options)) {
+    if (!['acquireTimeoutMs', 'staleAfterMs', 'heartbeatMs', 'pollMinMs', 'pollMaxMs', 'owner'].includes(key)) throw new WorktreeConfigError('repositoryLock.' + key, 'is not a supported option')
+  }
+  const numberField = (key: 'acquireTimeoutMs' | 'staleAfterMs' | 'heartbeatMs' | 'pollMinMs' | 'pollMaxMs', min: number, max: number, fallback: number): number => {
+    const value = options[key] ?? fallback
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) throw new WorktreeConfigError('repositoryLock.' + key, 'must be an integer from ' + min + ' through ' + max)
+    return value
+  }
+  const staleAfterMs = numberField('staleAfterMs', 100, 3_600_000, 30_000)
+  const heartbeatMs = numberField('heartbeatMs', 10, staleAfterMs, Math.min(5_000, Math.max(10, Math.floor(staleAfterMs / 3))))
+  if (heartbeatMs >= staleAfterMs) throw new WorktreeConfigError('repositoryLock.heartbeatMs', 'must be shorter than staleAfterMs')
+  const acquireTimeoutMs = numberField('acquireTimeoutMs', 0, 300_000, 15_000)
+  const pollMinMs = numberField('pollMinMs', 1, 1_000, 15)
+  const pollMaxMs = numberField('pollMaxMs', pollMinMs, 2_000, Math.max(pollMinMs, 200))
+  let owner: RepositoryLockOwnerOptions | undefined
+  if (options.owner !== undefined) {
+    if (!isRecordObject(options.owner)) throw new WorktreeConfigError('repositoryLock.owner', 'must be an object')
+    for (const key of Object.keys(options.owner)) {
+      if (!['purpose', 'memberId', 'taskId'].includes(key)) throw new WorktreeConfigError('repositoryLock.owner.' + key, 'is not a supported owner field')
+      const value = options.owner[key]
+      if (typeof value !== 'string' || value.trim().length === 0 || value.length > 256 || hasControl(value)) throw new WorktreeConfigError('repositoryLock.owner.' + key, 'must be a non-empty single-line string of at most 256 characters')
+    }
+    owner = Object.freeze({ ...(options.owner as RepositoryLockOwnerOptions) })
+  }
+  return Object.freeze({ acquireTimeoutMs, staleAfterMs, heartbeatMs, pollMinMs, pollMaxMs, ...(owner !== undefined ? { owner } : {}) })
+}
+
+function parseRepositoryLockOwner(raw: string): RepositoryLockOwner | null {
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) } catch { return null }
+  if (!isRecordObject(parsed)) return null
+  if (typeof parsed.token !== 'string' || !/^[0-9a-f]{32}$/.test(parsed.token) || typeof parsed.pid !== 'number' || !Number.isSafeInteger(parsed.pid) || parsed.pid <= 0 || typeof parsed.hostname !== 'string' || parsed.hostname.length === 0 || parsed.hostname.length > 256 || typeof parsed.createdAt !== 'string' || parsed.createdAt.length === 0 || parsed.createdAt.length > 64) return null
+  for (const key of ['purpose', 'memberId', 'taskId'] as const) {
+    if (parsed[key] !== undefined && (typeof parsed[key] !== 'string' || parsed[key].length === 0 || parsed[key].length > 256 || hasControl(parsed[key]))) return null
+  }
+  return parsed as unknown as RepositoryLockOwner
+}
+
+function lockDelay(ms: number): Promise<void> { return new Promise((resolve) => { setTimeout(resolve, Math.max(1, ms)) }) }
+
+/**
+ * Acquire a repository mutation lock using an atomic exclusive-create lock
+ * file. The file holds an opaque fencing token and owner metadata. A live
+ * owner renews the file mtime as a heartbeat; a contender only recovers a lock
+ * whose heartbeat is older than staleAfterMs, by atomically renaming the
+ * observed stale file and re-checking that it stayed stale. This is reliable
+ * for cooperating processes on one local machine/filesystem; it is not a
+ * distributed lease (no fencing at the storage layer, no clock-skew
+ * tolerance across hosts, and NFS/SMB semantics are not claimed).
+ */
+export async function acquireRepositoryLock(lockFile: string, options: RepositoryLockOptions = {}): Promise<RepositoryLockHandle> {
+  if (typeof lockFile !== 'string' || lockFile.length === 0 || hasNul(lockFile) || !path.isAbsolute(lockFile)) throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Repository lock path must be an absolute path')
+  const policy = normalizeRepositoryLockOptions(options)
+  try { await fs.mkdir(path.dirname(lockFile), { recursive: true }) } catch (error) { throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to create repository lock directory: ' + errorMessage(error), { lockFile, cause: error }) }
+  const token = randomBytes(16).toString('hex')
+  const owner: RepositoryLockOwner = Object.freeze({ token, pid: process.pid, hostname: hostname(), createdAt: new Date().toISOString(), ...(policy.owner ?? {}) })
+  const started = Date.now()
+  let waited = 0
+  for (;;) {
+    let created = false
+    try {
+      const handle = await fs.open(lockFile, 'wx')
+      try {
+        await handle.writeFile(JSON.stringify(owner) + '\n', 'utf8')
+        await handle.sync().catch(() => undefined)
+      } finally { await handle.close() }
+      created = true
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null | undefined)?.code
+      if (code !== 'EEXIST') throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to create repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+    }
+    if (created) break
+    let observed: { mtimeMs: number } | null = null
+    try { observed = await fs.stat(lockFile) } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to inspect repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+    }
+    if (Date.now() - observed.mtimeMs >= policy.staleAfterMs) {
+      const tombstone = lockFile + '.stale-' + process.pid + '-' + randomBytes(6).toString('hex')
+      try {
+        await fs.rename(lockFile, tombstone)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException | null | undefined)?.code
+        if (code === 'ENOENT') continue
+        // A sharing violation means another process is actively touching it; retry within the timeout.
+        if (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to recover stale repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+      }
+      if (await pathExists(tombstone)) {
+        let stillStale = false
+        try { stillStale = Date.now() - (await fs.stat(tombstone)).mtimeMs >= policy.staleAfterMs } catch { stillStale = true }
+        if (stillStale) {
+          try { await fs.unlink(tombstone) } catch { /* a leftover tombstone never blocks acquisition */ }
+          continue
+        }
+        // The owner heartbeated between our stat and rename. Restore the lock
+        // without overwriting any new owner that may already have won the path.
+        try { await fs.link(tombstone, lockFile) } catch (error) {
+          const code = (error as NodeJS.ErrnoException | null | undefined)?.code
+          if (code !== 'EEXIST') { try { await fs.copyFile(tombstone, lockFile, 1) } catch { /* another owner or a transient sharing error; keep waiting */ } }
+        }
+        try { await fs.unlink(tombstone) } catch { /* best effort */ }
+      }
+    }
+    const elapsed = Date.now() - started
+    if (elapsed >= policy.acquireTimeoutMs) {
+      let holder: RepositoryLockOwner | undefined
+      try { holder = parseRepositoryLockOwner(await fs.readFile(lockFile, 'utf8')) ?? undefined } catch { /* lock may have just been released */ }
+      throw new RepositoryLockError('REPOSITORY_LOCK_TIMEOUT', 'Timed out after ' + elapsed + 'ms waiting for repository lock ' + lockFile + (holder ? ' held by pid ' + holder.pid + ' on ' + holder.hostname + ' (' + holder.purpose + ')' : ''), { lockFile, owner: holder ?? owner })
+    }
+    const cap = Math.min(policy.pollMaxMs, policy.pollMinMs * (2 ** Math.min(waited, 8)))
+    const jitter = Math.min(cap, Math.max(policy.pollMinMs, Math.floor(cap * (0.5 + Math.random() * 0.5))))
+    const delay = Math.min(jitter, Math.max(1, policy.acquireTimeoutMs - elapsed))
+    waited += 1
+    await lockDelay(delay)
+  }
+  const acquiredAtMs = Date.now()
+  let released = false
+  const heartbeat = setInterval(() => {
+    if (released) return
+    void (async () => {
+      try {
+        const current = parseRepositoryLockOwner(await fs.readFile(lockFile, 'utf8'))
+        if (released || current?.token !== token) return
+        const now = new Date()
+        await fs.utimes(lockFile, now, now)
+      } catch { /* a lost lock is reported by release(); never throw from a timer */ }
+    })()
+  }, policy.heartbeatMs)
+  heartbeat.unref?.()
+  const handle: RepositoryLockHandle = Object.freeze({
+    lockFile, token, owner, acquiredAtMs, waitedMs: acquiredAtMs - started,
+    async release(): Promise<void> {
+      if (released) return
+      released = true
+      clearInterval(heartbeat)
+      let raw: string
+      try { raw = await fs.readFile(lockFile, 'utf8') } catch (error) {
+        throw new RepositoryLockError('REPOSITORY_LOCK_LOST', 'Repository lock disappeared before release: ' + lockFile, { lockFile, owner, cause: error })
+      }
+      const current = parseRepositoryLockOwner(raw)
+      if (current?.token !== token) throw new RepositoryLockError('REPOSITORY_LOCK_LOST', 'Repository lock is no longer owned by this handle: ' + lockFile, { lockFile, ...(current !== null ? { owner: current } : {}) })
+      try { await fs.unlink(lockFile) } catch (error) {
+        throw new RepositoryLockError('REPOSITORY_LOCK_LOST', 'Unable to release repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+      }
+    },
+  })
+  return handle
+}
+
 // Git's linked-worktree administration is shared by every engine using the same
-// common directory. Keep this process's engine operations on that directory
-// strictly ordered: concurrent `git worktree add` can inspect another add's
-// half-created administration directory and fail with e.g.
-// "failed to read .git/worktrees/<other>/commondir". This is an in-process
-// queue keyed by the canonical common directory, not a cross-process lock;
-// unrelated repositories do not wait for each other.
+// common directory. An in-process queue avoids self-contention, and the
+// exclusive lock file serializes cooperating processes (including other engines
+// or CLI processes using acquireRepositoryLock on the same state directory).
 const repositoryGitOperationTails = new Map<string, Promise<void>>()
 
-async function withRepositoryGitLock<T>(gitCommonDir: string, operation: () => Promise<T>): Promise<T> {
-  const key = process.platform === 'win32' ? gitCommonDir.toLowerCase() : gitCommonDir
+async function withRepositoryGitLock<T>(lockFile: string, operation: () => Promise<T>, options?: RepositoryLockOptions): Promise<T> {
+  const key = (process.platform === 'win32' ? lockFile.toLowerCase() : lockFile)
   const previous = repositoryGitOperationTails.get(key) ?? Promise.resolve()
   let release!: () => void
   const gate = new Promise<void>((resolve) => { release = resolve })
@@ -764,7 +986,12 @@ async function withRepositoryGitLock<T>(gitCommonDir: string, operation: () => P
   repositoryGitOperationTails.set(key, tail)
   await previous
   try {
-    return await operation()
+    const handle = await acquireRepositoryLock(lockFile, options)
+    try {
+      return await operation()
+    } finally {
+      await handle.release()
+    }
   } finally {
     release()
     if (repositoryGitOperationTails.get(key) === tail) repositoryGitOperationTails.delete(key)
@@ -949,6 +1176,24 @@ export class GitWorktreeEngine {
   async getPaths(): Promise<{ repositoryRoot: string; gitCommonDir: string; stateDir: string; poolRoot: string }> {
     const p = await this.ready()
     return { repositoryRoot: p.repositoryRoot, gitCommonDir: p.gitCommonDir, stateDir: p.stateDir, poolRoot: p.poolRoot }
+  }
+
+  private runLocked<T>(paths: InitializedPaths, purpose: string, operation: () => Promise<T>): Promise<T> {
+    const policy = this.config.repositoryLock
+    return withRepositoryGitLock(path.join(paths.stateDir, 'repository.lock'), operation, { ...policy, owner: { ...(policy.owner ?? {}), purpose } })
+  }
+
+  /**
+   * Run a trusted repository-scoped mutation while holding the same exclusive
+   * lock file used by every engine Git mutation. Do not call locking engine
+   * methods from `operation` (the lock is not reentrant); use the result only
+   * for work that must be atomic with respect to other cooperating engines.
+   */
+  async withRepositoryLock<T>(purpose: string, operation: () => Promise<T>): Promise<T> {
+    if (typeof purpose !== 'string' || purpose.trim().length === 0 || purpose.length > 200 || /[\u0000-\u001f\u007f]/.test(purpose)) throw new WorktreeInputError('purpose', 'must be a non-empty single-line string of at most 200 characters')
+    if (typeof operation !== 'function') throw new WorktreeInputError('operation', 'must be a function')
+    const paths = await this.ready()
+    return this.runLocked(paths, purpose, operation)
   }
 
   private async git(cwd: string, args: readonly string[], options: GitRunOptions = {}): Promise<GitResult> {
@@ -1198,7 +1443,7 @@ export class GitWorktreeEngine {
    */
   async provisionWorktree(request: ProvisionWorktreeRequest): Promise<WorktreeRecord> {
     const paths = await this.ready()
-    return withRepositoryGitLock(paths.gitCommonDir, () => this.provisionWorktreeSerialized(paths, request))
+    return this.runLocked(paths, 'worktree.provision', () => this.provisionWorktreeSerialized(paths, request))
   }
 
   private async provisionWorktreeSerialized(paths: InitializedPaths, request: ProvisionWorktreeRequest): Promise<WorktreeRecord> {
@@ -1301,7 +1546,7 @@ export class GitWorktreeEngine {
   /** Inspect tracked/untracked/conflicted state of a ready plugin-owned worktree. */
   async getStatus(id: string): Promise<WorktreeStatus> {
     const paths = await this.ready()
-    return withRepositoryGitLock(paths.gitCommonDir, () => this.getStatusSerialized(id))
+    return this.runLocked(paths, 'worktree.status', () => this.getStatusSerialized(id))
   }
 
   private async getStatusSerialized(id: string): Promise<WorktreeStatus> {
@@ -1352,7 +1597,7 @@ export class GitWorktreeEngine {
    */
   async checkpoint(id: string, options: CheckpointOptions = {}): Promise<CheckpointResult> {
     const paths = await this.ready()
-    return withRepositoryGitLock(paths.gitCommonDir, () => this.checkpointSerialized(id, options))
+    return this.runLocked(paths, 'worktree.checkpoint', () => this.checkpointSerialized(id, options))
   }
 
   private async checkpointSerialized(id: string, options: CheckpointOptions): Promise<CheckpointResult> {
@@ -1432,7 +1677,7 @@ export class GitWorktreeEngine {
    */
   async prepareIntegration(id: string, request: { target: string }): Promise<IntegrationPlan> {
     const paths = await this.ready()
-    return withRepositoryGitLock(paths.gitCommonDir, () => this.prepareIntegrationSerialized(id, request))
+    return this.runLocked(paths, 'worktree.integration.prepare', () => this.prepareIntegrationSerialized(id, request))
   }
 
   private async prepareIntegrationSerialized(id: string, request: { target: string }): Promise<IntegrationPlan> {
@@ -1493,7 +1738,7 @@ export class GitWorktreeEngine {
    */
   async integrate(id: string, request: IntegrationRequest): Promise<IntegrationResult> {
     const paths = await this.ready()
-    return withRepositoryGitLock(paths.gitCommonDir, () => this.integrateSerialized(id, request))
+    return this.runLocked(paths, 'worktree.integration.integrate', () => this.integrateSerialized(id, request))
   }
 
   private async integrateSerialized(id: string, request: IntegrationRequest): Promise<IntegrationResult> {
@@ -1681,7 +1926,7 @@ export class GitWorktreeEngine {
    */
   async cleanup(id: string, options: CleanupOptions = {}): Promise<CleanupResult> {
     const paths = await this.ready()
-    return withRepositoryGitLock(paths.gitCommonDir, () => this.cleanupSerialized(paths, id, options))
+    return this.runLocked(paths, 'worktree.cleanup', () => this.cleanupSerialized(paths, id, options))
   }
 
   private async cleanupSerialized(paths: InitializedPaths, id: string, options: CleanupOptions): Promise<CleanupResult> {
@@ -1712,7 +1957,7 @@ export class GitWorktreeEngine {
    */
   async recover(): Promise<RecoveryReport> {
     const paths = await this.ready()
-    return withRepositoryGitLock(paths.gitCommonDir, () => this.recoverSerialized(paths))
+    return this.runLocked(paths, 'worktree.recover', () => this.recoverSerialized(paths))
   }
 
   private async recoverSerialized(paths: InitializedPaths): Promise<RecoveryReport> {

@@ -23,6 +23,7 @@ import { ActivitySurface, WorkspaceActivity, createWorkspaceBridge, TEAM_TAB_ID,
 import { TeamChatEntry, TeamTurnCard } from './TeamChatEntry.tsx'
 import { AgentTeamsComposerToggle } from './TeamDockAndEntry.tsx'
 import { AgentTeamsTemplateButton } from './TeamTemplatePicker.tsx'
+import type { ComposerDraftActions } from './composer-draft.ts'
 import { IconTeamsConsole } from './icons.tsx'
 import { createWorkspaceState } from './workspace-state.ts'
 import { AgentTeamsCard, type AgentTeamsCardInjected } from './AgentTeamsCard.tsx'
@@ -248,8 +249,8 @@ export function apply(ctx: ClientContext): void {
         id: 'agent-teams-templates',
         order: 41,
         locale: AGENT_TEAMS_LOCALE_NAMESPACE,
-      }, ({ t }: PropsLocale<'agentTeams'>) => (
-        <AgentTeamsTemplateButton t={t} />
+      }, ({ t, inputActions }: PropsLocale<'agentTeams'> & { readonly inputActions?: ComposerDraftActions }) => (
+        <AgentTeamsTemplateButton t={t} inputActions={inputActions} />
       )))
       return [disposeNav, disposeToggle, disposeTemplates]
     })

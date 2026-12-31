@@ -60,9 +60,13 @@ import {
 } from './activity-monitor.ts'
 import { RuntimeControls } from './RuntimeControls.tsx'
 import { TeamOperations, useRuntimeOperations } from './RuntimeOperations.tsx'
+import { OperationsHubPanel } from './OperationsHub.tsx'
 import { SaveTeamTemplateButton } from './SaveTeamTemplateButton.tsx'
 import { MemberInspector } from './MemberInspector.tsx'
 import { MemberObservabilityLine } from './MemberObservability.tsx'
+import { ObservabilityPanel } from './Observability.tsx'
+import { ControlCenterPanel } from './ControlCenter.tsx'
+import { TaskGraphInsights } from './TaskGraphInsights.tsx'
 import { CommunicationFeed } from './CommunicationFeed.tsx'
 import { contextPressurePercent, formatTokenCount, isTeamPaused, stalledTaskState, totalTokensOf } from './team-running.ts'
 import { ACTION_ART, LEAD_ART, memberArtUrl } from './artwork.ts'
@@ -1167,6 +1171,20 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
 
         <TeamOperations team={team} controller={runtimeOperations} onRefresh={onRefresh} t={t} />
 
+        <ObservabilityPanel
+          teamId={team.teamId}
+          sessionId={team.captainSessionId}
+          active={!historic && !readOnly}
+          t={t}
+        />
+
+        <ControlCenterPanel
+          teamId={team.teamId}
+          sessionId={team.captainSessionId}
+          active={!historic && !readOnly}
+          t={t}
+        />
+
         {team.phase === 'staged' && !historic && !readOnly && modelDirectory !== undefined && onContinuePlanning !== undefined && onDiscarded !== undefined && (
           <StagingPlanEditor
             team={team}
@@ -1206,6 +1224,15 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
             />
           </>
         )}
+
+        <OperationsHubPanel
+          teamId={team.teamId}
+          sessionId={team.captainSessionId}
+          active={!historic && !readOnly}
+          t={t}
+        />
+
+        <TaskGraphInsights tasks={team.tasks} t={t} />
 
         {inspectedMember !== undefined && (
           <MemberInspector

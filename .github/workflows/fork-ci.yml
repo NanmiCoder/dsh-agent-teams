@@ -3,7 +3,9 @@ name: Fork CI
 # Fork-safe CI: builds, tests, and uploads an installable tarball as an artifact.
 # It never publishes to npm and never creates tags, releases, or deployments.
 # v0.3 suites (security, templates, per-agent controls, budgets, worktrees, recovery, operations/controls UI)
-# are part of `pnpm verify` through `pnpm verify:v03`; the coverage gate also auto-discovers them.
+# are part of `pnpm verify` through `pnpm verify:v03`. v0.4 suites (traces, usage ledger, control center,
+# fallback policy, observability, hardened security, integration queue, rollback journal, insights and UI)
+# are part of it through `pnpm verify:v04` (18 explicit suites, including the packaged Desktop template draft regression); the coverage gate also auto-discovers them.
 # Timeouts allow for those suites and the coverage rerun on hosted runners.
 on:
   push:
@@ -57,8 +59,11 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Verify the full repository gate (includes pnpm verify:v03 v0.3 suites)
+      - name: Verify the full repository gate (includes pnpm verify:v03 and pnpm verify:v04)
         run: pnpm verify
+
+      - name: Verify the v0.4 suites explicitly
+        run: pnpm verify:v04
 
       - name: Verify Harness runtime platform and fixture regressions
         run: |
@@ -130,11 +135,14 @@ jobs:
           pnpm typecheck
           node scripts/git-artifacts.mjs
 
-      - name: Build and verify on Windows (includes pnpm verify:v03 v0.3 suites)
+      - name: Build and verify on Windows (includes pnpm verify:v03 and pnpm verify:v04)
         run: |
           set -euo pipefail
           pnpm build
           pnpm verify
+
+      - name: Verify the v0.4 suites explicitly on Windows
+        run: pnpm verify:v04
 
       - name: Verify Harness runtime platform and fixture regressions
         run: |

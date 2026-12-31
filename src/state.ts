@@ -1001,6 +1001,22 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+/** Durable fallback order: at most eight distinct, non-empty provider/model pairs. */
+function isStoredFallbackChain(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > 8) return false
+  const seen = new Set<string>()
+  for (const raw of value) {
+    if (!isRecord(raw) || Object.keys(raw).some(key => key !== 'provider' && key !== 'model')) return false
+    const provider = typeof raw['provider'] === 'string' ? raw['provider'].trim() : ''
+    const model = typeof raw['model'] === 'string' ? raw['model'].trim() : ''
+    if (provider === '' || model === '') return false
+    const key = provider + '\u0000' + model
+    if (seen.has(key)) return false
+    seen.add(key)
+  }
+  return true
+}
+
 /** Validate one member record at the durable JSON boundary. */
 function isTeamMember(value: unknown): value is TeamMember {
   if (!isRecord(value)) return false
@@ -1021,6 +1037,8 @@ function isTeamMember(value: unknown): value is TeamMember {
     && isOptionalString(value['lastError'])
     && (value['executionPrompt'] === undefined || typeof value['executionPrompt'] === 'string')
     && (value['fallback'] === undefined || (isRecord(value['fallback']) && typeof value['fallback']['provider'] === 'string' && typeof value['fallback']['model'] === 'string'))
+    && (value['fallbackChain'] === undefined || isStoredFallbackChain(value['fallbackChain']))
+    && (value['fallbackPolicyRevision'] === undefined || (typeof value['fallbackPolicyRevision'] === 'number' && Number.isSafeInteger(value['fallbackPolicyRevision']) && value['fallbackPolicyRevision'] >= 0))
     && (value['fallbackActive'] === undefined || typeof value['fallbackActive'] === 'boolean')
     // A member without a policy keeps the legacy shape: both fields stay absent.
     && isOptionalNonBlankString(value['toolPolicy'])

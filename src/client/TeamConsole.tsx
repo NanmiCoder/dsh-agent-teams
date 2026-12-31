@@ -69,9 +69,12 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
   const [retry, setRetry] = useState(0)
   const [templateOpen, setTemplateOpen] = useState(false)
   const controllerRef = useRef<ConsolePollingController | null>(null)
+  const pendingDraftFillRef = useRef<(() => void) | null>(null)
   const [pageVisible, setPageVisible] = useState(() => (
     typeof document === 'undefined' || document.visibilityState !== 'hidden'
   ))
+
+  useEffect(() => () => { pendingDraftFillRef.current?.(); pendingDraftFillRef.current = null }, [])
 
   useEffect(() => {
     if (typeof document === 'undefined') return
@@ -119,15 +122,22 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
 
   // The template only fills the editable composer. It never sends the draft,
   // approves a staged plan, or calls a backend tool.
-  const handleTemplateInsert = (text: string): boolean => {
+  const handleTemplateInsert = (text: string): Promise<boolean> => {
+    // Replaces only after the real composer is verified; never submits the draft.
     if (fillAgentTeamsComposer(text)) {
       showConversation?.()
-      return true
+      return Promise.resolve(true)
     }
-    if (showConversation === undefined || !showConversation()) return false
-    // The conversation's composer may mount on the frame after the panel switch.
-    scheduleComposerFill(text)
-    return true
+    if (showConversation === undefined || !showConversation()) return Promise.resolve(false)
+    pendingDraftFillRef.current?.()
+    // The composer and its official host writer may mount on a later frame.
+    // The dialog stays open and pending until verification succeeds or times out.
+    return new Promise<boolean>((resolve) => {
+      let settled = false
+      const answer = (filled: boolean): void => { if (!settled) { settled = true; resolve(filled) } }
+      const cancel = scheduleComposerFill(text, undefined, { onResult: (filled) => { pendingDraftFillRef.current = null; answer(filled) } })
+      pendingDraftFillRef.current = () => { cancel(); answer(false) }
+    })
   }
 
   return (

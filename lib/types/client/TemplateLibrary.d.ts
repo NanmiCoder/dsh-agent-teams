@@ -2,7 +2,7 @@ import type { AgentTeamsTranslate } from './locales.ts';
 export interface TemplateLibraryPanelProps {
     readonly t: AgentTeamsTranslate;
     readonly active: boolean;
-    readonly onInsert: (text: string) => boolean;
+    readonly onInsert: (text: string) => boolean | Promise<boolean>;
     readonly onClose: () => void;
 }
 /** Imperative hooks let the dialog route its Close button, Escape and overlay clicks through the unsaved-change guard. */

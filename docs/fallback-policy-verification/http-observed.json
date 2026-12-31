@@ -1,0 +1,558 @@
+{
+  "boundary": "Synthetic fixture requests only; not real backend traffic.",
+  "generatedAt": "2026-12-31T15:17:51.392Z",
+  "observations": [
+    {
+      "label": "before-save",
+      "gets": 2,
+      "getUrls": [
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": []
+    },
+    {
+      "label": "after-save",
+      "gets": 3,
+      "getUrls": [
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_0000000000000015\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_0000000000000015",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "after-conflict",
+      "gets": 8,
+      "getUrls": [
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_0000000000000015\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_0000000000000015",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002t\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2-mini\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_000000000000002t",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2-mini"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002u\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2-preview\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_000000000000002u",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2-preview"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "after-retry-success",
+      "gets": 10,
+      "getUrls": [
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_0000000000000015\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_0000000000000015",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002t\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2-mini\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_000000000000002t",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2-mini"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002u\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2-preview\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_000000000000002u",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2-preview"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_00000000000000dz\",\"fallbackChain\":[{\"provider\":\"anthropic\",\"model\":\"claude-opus-4\"},{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"meta\",\"model\":\"llama-4\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_00000000000000dz",
+            "fallbackChain": [
+              {
+                "provider": "anthropic",
+                "model": "claude-opus-4"
+              },
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "meta",
+                "model": "llama-4"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_00000000000000dz\",\"fallbackChain\":[{\"provider\":\"anthropic\",\"model\":\"claude-opus-4\"},{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"meta\",\"model\":\"llama-4\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_00000000000000dz",
+            "fallbackChain": [
+              {
+                "provider": "anthropic",
+                "model": "claude-opus-4"
+              },
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "meta",
+                "model": "llama-4"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_00000000000000dz\",\"fallbackChain\":[{\"provider\":\"anthropic\",\"model\":\"claude-opus-4\"},{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"meta\",\"model\":\"llama-4\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_00000000000000dz",
+            "fallbackChain": [
+              {
+                "provider": "anthropic",
+                "model": "claude-opus-4"
+              },
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "meta",
+                "model": "llama-4"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "after-clear",
+      "gets": 11,
+      "getUrls": [
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_0000000000000015\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_0000000000000015",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002t\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2-mini\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_000000000000002t",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2-mini"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002u\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2-preview\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_000000000000002u",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2-preview"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_00000000000000dz\",\"fallbackChain\":[{\"provider\":\"anthropic\",\"model\":\"claude-opus-4\"},{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"meta\",\"model\":\"llama-4\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_00000000000000dz",
+            "fallbackChain": [
+              {
+                "provider": "anthropic",
+                "model": "claude-opus-4"
+              },
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "meta",
+                "model": "llama-4"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_00000000000000dz\",\"fallbackChain\":[{\"provider\":\"anthropic\",\"model\":\"claude-opus-4\"},{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"meta\",\"model\":\"llama-4\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_00000000000000dz",
+            "fallbackChain": [
+              {
+                "provider": "anthropic",
+                "model": "claude-opus-4"
+              },
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "meta",
+                "model": "llama-4"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_00000000000000dz\",\"fallbackChain\":[{\"provider\":\"anthropic\",\"model\":\"claude-opus-4\"},{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"meta\",\"model\":\"llama-4\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_00000000000000dz",
+            "fallbackChain": [
+              {
+                "provider": "anthropic",
+                "model": "claude-opus-4"
+              },
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "meta",
+                "model": "llama-4"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_000000000000002w\",\"fallbackChain\":[]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_000000000000002w",
+            "fallbackChain": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "after-eight-save",
+      "gets": 2,
+      "getUrls": [
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_0000000000000015\",\"fallbackChain\":[{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4\"},{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"google\",\"model\":\"gemini-2.5-pro\"},{\"provider\":\"meta\",\"model\":\"llama-4\"},{\"provider\":\"mistral\",\"model\":\"mistral-large\"},{\"provider\":\"microsoft\",\"model\":\"phi-4\"},{\"provider\":\"xai\",\"model\":\"grok-4\"},{\"provider\":\"cohere\",\"model\":\"command-a\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_0000000000000015",
+            "fallbackChain": [
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4"
+              },
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "google",
+                "model": "gemini-2.5-pro"
+              },
+              {
+                "provider": "meta",
+                "model": "llama-4"
+              },
+              {
+                "provider": "mistral",
+                "model": "mistral-large"
+              },
+              {
+                "provider": "microsoft",
+                "model": "phi-4"
+              },
+              {
+                "provider": "xai",
+                "model": "grok-4"
+              },
+              {
+                "provider": "cohere",
+                "model": "command-a"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "zh-after-save",
+      "gets": 2,
+      "getUrls": [
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/control-center/fallback?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/control-center/fallback",
+          "rawBody": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"memberId\":\"backend-dev\",\"revision\":\"fp1_0000000000000015\",\"fallbackChain\":[{\"provider\":\"openai\",\"model\":\"gpt-5.2\"},{\"provider\":\"anthropic\",\"model\":\"claude-sonnet-4-5\"}]}",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "memberId": "backend-dev",
+            "revision": "fp1_0000000000000015",
+            "fallbackChain": [
+              {
+                "provider": "openai",
+                "model": "gpt-5.2"
+              },
+              {
+                "provider": "anthropic",
+                "model": "claude-sonnet-4-5"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

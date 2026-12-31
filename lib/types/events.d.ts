@@ -17,6 +17,18 @@ import type { Session } from '@deepseek-ai/dsh-session';
 import type { SessionEventMap } from '@deepseek-ai/dsh-session/types';
 import type { AgentTeamsEventType } from './event-types.ts';
 /**
+ * Optional in-process observer of every AgentTeams transition append
+ * (members, scheduler, runtime control and tools). It receives the same
+ * payload even when the running host does not persist the event type.
+ * Observers must never throw or block; the caller contains failures.
+ */
+type TeamEventTap = (type: AgentTeamsEventType, data: SessionEventMap[AgentTeamsEventType], cwd: string | undefined) => void;
+/**
+ * Install the single observability tap used to mirror team transitions into
+ * the correlated trace stream. Returns a disposer that only removes its own tap.
+ */
+export declare function setTeamEventTap(tap: TeamEventTap): () => void;
+/**
  * Append one AgentTeams event to a Session, containing failures (a broken
  * durable record must never break team tool execution).
  * @param ctx - the plugin context (for logging).
@@ -35,3 +47,4 @@ export declare function appendTeamEvent(ctx: Context, session: Session, type: Ag
  * @returns the session to record into.
  */
 export declare function captainSessionOf(ctx: Context, captainSessionId: string, fallback: Session): Session;
+export {};

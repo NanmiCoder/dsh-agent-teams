@@ -39,7 +39,7 @@ import { mailboxPrompt } from './mailbox.ts'
 import { nearestLiveLead } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
 import type { MemberToolFilter } from './tool-policies.ts'
-import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamState, type TeamTask } from './types.ts'
+import { TERMINAL_TASK_STATUSES, type TeamMember, type TeamModelFallback, type TeamState, type TeamTask } from './types.ts'
 
 /** Persona snapshot of a profile protocol; the full text lives on team.json. */
 export const PERSONA_PROTOCOL_MAX_CHARS = 400
@@ -64,6 +64,8 @@ export interface MemberRuntimeConfig {
   executionPrompt?: string
   /** Plugin-wide fallback route. */
   fallback?: { provider: string; model: string }
+  /** Ordered per-member fallback candidates resolved for this spawn. */
+  fallbackChain?: readonly { provider: string; model: string }[]
 }
 
 /** Durable provider/model/reasoning snapshot for one member. */
@@ -76,6 +78,8 @@ export interface MemberLlmSelection {
   reasoningEffort?: string
   /** Configured second-choice route. */
   fallback?: { provider: string; model: string }
+  /** Ordered automatic fallback candidates (tried at most once each per turn). */
+  fallbackChain?: readonly { provider: string; model: string }[]
 }
 
 /** Optional member-level route requested by the captain. */
@@ -92,6 +96,8 @@ export interface MemberLlmSelectionRequest {
   reasoningEffort?: string
   /** Configured fallback route. */
   fallback?: { provider: string; model: string }
+  /** Per-member ordered fallback candidates. */
+  fallbackChain?: readonly { provider: string; model: string }[]
 }
 
 /** A composed member route plus where each half came from. */
@@ -169,6 +175,25 @@ export interface MemberSelectionRuntime {
    * recognizes the restore BEFORE DSH `0.2.3+` registers `resident.set(childId, ...)`.
    */
   withMaintenance?<T>(childId: string, operation: () => Promise<T>): Promise<T>
+  /** Whether a resident child is still owned by a live fallback controller for this exact workspace/team. */
+  canUpdateFallbackPolicy?(stateRoot: string, teamId: string, memberId: string): boolean
+  /** Replace the in-memory policy for a resident child without resetting its active model selection. */
+  applyLiveFallbackPolicy?(stateRoot: string, teamId: string, memberId: string, fallbackChain: readonly TeamModelFallback[]): boolean
+}
+
+/** Host-owned policy/audit seam for ordered model fallback. Authorization is deny-by-default on failure. */
+export interface MemberFallbackHooks {
+  authorize?(input: {
+    readonly stateRoot: string; readonly teamId: string; readonly memberName: string; readonly memberId: string
+    readonly from: { readonly provider: string; readonly model: string }; readonly to: { readonly provider: string; readonly model: string }
+    readonly failureCode: string; readonly turn: number
+  }): Promise<{ readonly allowed: boolean; readonly reason?: string; readonly state?: string }>
+  record?(input: {
+    readonly stateRoot: string; readonly teamId: string; readonly memberName: string; readonly memberId: string
+    readonly outcome: 'switched' | 'exhausted' | 'blocked'; readonly failureCode: string
+    readonly from: { readonly provider: string; readonly model: string }; readonly to?: { readonly provider: string; readonly model: string }
+    readonly detail?: string
+  }): void
 }
 
 /**
@@ -210,6 +235,53 @@ export function isFallbackFailureCode(code: string): boolean {
   return FALLBACK_FAILURE_CODES.has(code)
 }
 
+/** Bound the configured per-member chain; every candidate is validated before use. */
+export const MAX_FALLBACK_CHAIN = 8
+
+/** Structural validation only; provider/model capability resolution is separate. */
+export function normalizeMemberFallbackChain(value: unknown, path = 'fallbackChain'): TeamModelFallback[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error(path + ' must be an array of provider/model routes')
+  if (value.length > MAX_FALLBACK_CHAIN) throw new Error(path + ' supports at most ' + String(MAX_FALLBACK_CHAIN) + ' routes')
+  const result: TeamModelFallback[] = []
+  const seen = new Set<string>()
+  for (const [index, raw] of value.entries()) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(path + '[' + String(index) + '] must be a provider/model route')
+    const record = raw as Record<string, unknown>
+    for (const key of Object.keys(record)) if (key !== 'provider' && key !== 'model') throw new Error(path + '[' + String(index) + '] has unknown field ' + JSON.stringify(key))
+    const provider = typeof record['provider'] === 'string' ? record['provider'].trim() : ''
+    const model = typeof record['model'] === 'string' ? record['model'].trim() : ''
+    if (provider === '' || model === '') throw new Error(path + '[' + String(index) + '] requires non-empty provider and model')
+    const key = provider + '\u0000' + model
+    if (seen.has(key)) throw new Error(path + ' contains duplicate route ' + provider + '/' + model)
+    seen.add(key)
+    result.push({ provider, model })
+  }
+  return result
+}
+
+/** Validate every fallback candidate against the host LLM registry, preserving order. */
+export async function resolveMemberFallbackChain(
+  ctx: Context, candidates: readonly TeamModelFallback[], primary: { provider: string; model: string }, signal?: AbortSignal,
+): Promise<TeamModelFallback[]> {
+  const normalized = normalizeMemberFallbackChain(candidates)
+  const seen = new Set<string>([primary.provider + '\u0000' + primary.model])
+  const resolvedChain: TeamModelFallback[] = []
+  for (const candidate of normalized) {
+    if (signal?.aborted === true) throw signal.reason ?? new Error('member fallback validation was cancelled')
+    let resolved: Awaited<ReturnType<typeof ctx.llm.resolveCallConfig>>
+    try { resolved = await ctx.llm.resolveCallConfig({ provider: candidate.provider, model: candidate.model }, signal) }
+    catch (error: unknown) { throw new Error('fallback ' + describeMemberRouteFailure(candidate.provider, candidate.model, error), { cause: error }) }
+    const target = { provider: resolved.provider, model: resolved.model }
+    const key = target.provider + '\u0000' + target.model
+    if (seen.has(key)) throw new Error('fallback route ' + candidate.provider + '/' + candidate.model + ' duplicates the primary or an earlier fallback')
+    seen.add(key)
+    resolvedChain.push(target)
+  }
+  return resolvedChain
+}
+
+/** Legacy single-hop policy remains exported for its pure callers/tests. */
 /** Pure state transition used by the request-error handler and TDD tests. */
 export function selectFallbackRoute(
   current: { provider: string; model: string },
@@ -221,6 +293,22 @@ export function selectFallbackRoute(
     return { retry: false, switched: alreadySwitched, selection: current }
   }
   return { retry: true, switched: true, selection: fallback }
+}
+
+/** Ordered, single-use-per-turn selection. Unknown/manual active route restarts at the first candidate; a candidate advances only to the next one. */
+export function selectOrderedFallbackRoute(
+  current: { provider: string; model: string }, chain: readonly { provider: string; model: string }[], failureCode: string,
+  attemptedThisTurn: readonly string[] = [],
+): { retry: boolean; switched: boolean; selection: { provider: string; model: string }; candidateIndex?: number } {
+  if (!isFallbackFailureCode(failureCode) || chain.length === 0) return { retry: false, switched: false, selection: current }
+  const index = chain.findIndex(candidate => candidate.provider === current.provider && candidate.model === current.model)
+  for (let next = index + 1; next < chain.length; next += 1) {
+    const candidate = chain[next]!
+    const key = candidate.provider + '\u0000' + candidate.model
+    if (attemptedThisTurn.includes(key)) continue
+    return { retry: true, switched: true, selection: { provider: candidate.provider, model: candidate.model }, candidateIndex: next }
+  }
+  return { retry: false, switched: index >= 0, selection: current }
 }
 
 /** Deliver a durable member report to the live captain at its next model step. */
@@ -473,12 +561,16 @@ async function commitFallbackRoute(
   signal: AbortSignal,
   ctx: Context,
   activate: () => void,
+  stillAllowed?: () => boolean,
 ): Promise<boolean> {
   return withTeamLock(`team:${stateRoot}:${teamId}`, async () => {
     const team = await readTeam(stateRoot, teamId)
     if (signal.aborted || team === undefined || team.captainSessionId !== child.session.header.parentSession || !isMemberAdmitted(team, memberName)) return false
     const member = team.members.find(candidate => candidate.name === memberName && candidate.id === child.id)
     if (member === undefined || member.status === 'removed' || member.stopping === true) return false
+    // A live policy edit can land while this recovery waits for the team lock.
+    // Never commit a target that the newly persisted policy no longer selects.
+    if (stillAllowed !== undefined && !stillAllowed()) return false
     member.activeProvider = fallback.provider
     member.activeModel = fallback.model
     delete member.activeReasoningEffort
@@ -537,6 +629,16 @@ export function effectiveMemberRoute(
   }
 }
 
+/** Effective automatic policy as persisted: an explicit ordered chain supersedes the legacy single fallback. */
+export function configuredMemberFallbackChain(member: Pick<TeamMember, 'fallbackChain' | 'fallback'>): TeamModelFallback[] {
+  if (member.fallbackChain !== undefined && member.fallbackChain.length > 0) {
+    return member.fallbackChain.map(candidate => ({ provider: candidate.provider, model: candidate.model }))
+  }
+  const legacy = member.fallback
+  if (legacy === undefined || legacy.provider.trim() === '' || legacy.model.trim() === '') return []
+  return [{ provider: legacy.provider, model: legacy.model }]
+}
+
 function selectionFromMember(member: TeamMember | undefined): MemberLlmSelection | undefined {
   if (member?.provider === undefined || member.model === undefined) return undefined
   const provider = (member.activeProvider ?? member.provider).trim()
@@ -554,6 +656,7 @@ function selectionFromMember(member: TeamMember | undefined): MemberLlmSelection
     model,
     ...reasoningEffort === undefined || reasoningEffort === '' ? {} : { reasoningEffort },
     ...member.fallback === undefined || member.fallbackActive === true ? {} : { fallback: member.fallback },
+    ...member.fallbackChain === undefined || member.fallbackChain.length === 0 || member.fallbackActive === true ? {} : { fallbackChain: member.fallbackChain },
   }
 }
 
@@ -669,6 +772,11 @@ export async function resolveMemberLlmSelection(
   } catch (error: unknown) {
     throw new Error(describeMemberRouteFailure(provider, model, error), { cause: error })
   }
+  const requestedChain = request.fallbackChain !== undefined && request.fallbackChain.length > 0
+    ? request.fallbackChain
+    : fallback === undefined ? [] : [fallback]
+  const fallbackChain = requestedChain.length === 0 ? undefined
+    : await resolveMemberFallbackChain(ctx, requestedChain, { provider: resolved.provider, model: resolved.model }, signal)
   return {
     provider: resolved.provider,
     model: resolved.model,
@@ -676,6 +784,7 @@ export async function resolveMemberLlmSelection(
       ? {}
       : { reasoningEffort: String(resolved.reasoningEffort) },
     ...fallback === undefined ? {} : { fallback },
+    ...fallbackChain === undefined ? {} : { fallbackChain },
   }
 }
 
@@ -744,10 +853,13 @@ export function installMemberSelectionRuntime(
   stateDir: string,
   onFailureSettled?: (workspace: string, teamId: string, memberName: string) => Promise<void>,
   retryPolicy?: TaskRetryPolicy,
+  fallbackHooks?: MemberFallbackHooks,
 ): MemberSelectionRuntime {
   const pending = new Map<string, MemberLlmSelection>()
   const pendingSetup = new Map<string, NonNullable<TeamMember['runtimeSetup']>>()
   const liveModelControllers = new Map<string, (next: Readonly<ModelSelection>) => void>()
+  interface LiveFallbackPolicy { readonly stateRoot: string; readonly teamId: string; readonly memberId: string; readonly apply: (next: readonly TeamModelFallback[]) => void }
+  const liveFallbackPolicies = new Map<string, LiveFallbackPolicy>()
   const maintenanceChildIds = new Map<string, number>()
   installContinuableMemberSetup(ctx, (childCtx, child) => {
     const parentSessionId = child.session.header.parentSession
@@ -957,6 +1069,7 @@ export function installMemberSelectionRuntime(
         model: latestChildSelection.model!,
         ...latestChildSelection.reasoningEffort === undefined ? {} : { reasoningEffort: latestChildSelection.reasoningEffort },
         ...selection.fallback === undefined ? {} : { fallback: selection.fallback },
+        ...selection.fallbackChain === undefined ? {} : { fallbackChain: selection.fallbackChain },
       }
       : selection
     const selectionRef = { current: modelSelection(effectiveSelection), assembled: undefined as ModelSelection | undefined }
@@ -982,10 +1095,33 @@ export function installMemberSelectionRuntime(
       nativeModel?.select(selectionRef.current)
     }
     liveModelControllers.set(child.id, applyLive)
-    const fallback = selection.fallback
+    let fallbackChain: TeamModelFallback[] = selection.fallbackChain !== undefined && selection.fallbackChain.length > 0
+      ? selection.fallbackChain.map(candidate => ({ ...candidate }))
+      : selection.fallback !== undefined ? [{ ...selection.fallback }] : []
     let switched = false
     let recovering = false
+    let lastSwitchedTurn: number | undefined
+    let lastExhaustedTurn: number | undefined
+    // Legacy request-error hosts may omit the turn (or report a non-finite
+    // value). Such notifications have no per-turn identity: never key a latch
+    // or the attempted-candidate map by undefined. Keep a single exhaustion
+    // latch for that untagged legacy stream so its final failure is reported once.
+    let exhaustedWithoutTurn = false
+    let fallbackPolicyGeneration = 0
+    const attemptedByTurn = new Map<number, string[]>()
     const recoveryLifetime = new AbortController()
+    const fallbackPolicyController: LiveFallbackPolicy = {
+      stateRoot, teamId, memberId: child.id,
+      apply(next) {
+        // Only the policy changes. The active route, an in-flight request and
+        // already-attempted candidates in this turn stay intact for auditability.
+        fallbackChain = next.map(candidate => ({ ...candidate }))
+        fallbackPolicyGeneration += 1
+        // Keep both per-turn latches: an edit must not let a duplicate failure notification for an
+        // already-handled turn switch again or re-report exhaustion. Later turns naturally compare unequal.
+      },
+    }
+    liveFallbackPolicies.set(child.id, fallbackPolicyController)
     type RetryAction = { kind: 'retry' }
     interface RequestFinishLike {
       readonly agent: Agent
@@ -1000,23 +1136,61 @@ export function installMemberSelectionRuntime(
     ): Promise<RetryAction | undefined> => {
       if (payload.agent.id !== child.id) return next()
       // A host that emits both events (or emits request-finish for one attempt
-      // more than once) must not switch the same attempt twice.
-      if (recovering) return next()
-      const transition = selectFallbackRoute(selectionRef.current, fallback, failure.code, switched)
-      if (fallback === undefined || !transition.retry) return next()
+      // more than once) must not switch or report exhaustion for the same turn twice.
+      // An already-exhausted turn is terminal for fallback policy, even if a live edit has since
+      // installed a new chain and the host repeats its failure notification for that same turn.
+      // Only finite turn numbers identify a turn; legacy request-error payloads may have none.
+      const turn = Number.isFinite(payload.turn) ? payload.turn : undefined
+      if (recovering || (turn !== undefined && (lastSwitchedTurn === turn || lastExhaustedTurn === turn))) return next()
+      const policyGeneration = fallbackPolicyGeneration
+      const from = { provider: selectionRef.current.provider, model: selectionRef.current.model }
+      const report = (outcome: 'switched' | 'exhausted' | 'blocked', to?: { provider: string; model: string }, detail?: string): void => {
+        try { fallbackHooks?.record?.({ stateRoot, teamId, memberName, memberId: child.id, outcome, failureCode: failure.code, from, ...to === undefined ? {} : { to }, ...detail === undefined ? {} : { detail } }) }
+        catch (error: unknown) { ctx.logger.warn(`agent-teams: fallback audit observer failed: ${error instanceof Error ? error.message : String(error)}`) }
+      }
+      const transition = selectOrderedFallbackRoute(selectionRef.current, fallbackChain, failure.code, turn === undefined ? [] : attemptedByTurn.get(turn) ?? [])
+      if (!transition.retry) {
+        const index = fallbackChain.findIndex(candidate => candidate.provider === from.provider && candidate.model === from.model)
+        const alreadyExhausted = turn === undefined ? exhaustedWithoutTurn : lastExhaustedTurn === turn
+        if (index >= 0 && index === fallbackChain.length - 1 && isFallbackFailureCode(failure.code) && !alreadyExhausted) {
+          if (turn === undefined) exhaustedWithoutTurn = true
+          else lastExhaustedTurn = turn
+          report('exhausted', undefined, 'all configured fallback routes failed or became unavailable')
+        }
+        return next()
+      }
+      const target = { provider: transition.selection.provider, model: transition.selection.model }
       // The turn can survive plugin unload. Stop any queued recovery when
       // this child setup is disposed while waiting for the team lock.
       const signal = AbortSignal.any([payload.signal, recoveryLifetime.signal])
       if (signal.aborted) return next()
       recovering = true
       try {
-        const committed = await commitFallbackRoute(stateRoot, teamId, memberName, child, fallback, signal, ctx, () => {
+        if (fallbackHooks?.authorize !== undefined) {
+          let decision: { readonly allowed: boolean; readonly reason?: string; readonly state?: string }
+          try { decision = await fallbackHooks.authorize({ stateRoot, teamId, memberName, memberId: child.id, from, to: target, failureCode: failure.code, turn: payload.turn }) }
+          catch (error: unknown) { decision = { allowed: false, state: 'unavailable', reason: error instanceof Error ? error.message : 'authorization failed' } }
+          if (signal.aborted) return next()
+          if (!decision.allowed) {
+            report('blocked', target, decision.reason ?? 'route denied by host policy')
+            ctx.logger.warn(`agent-teams: member ${child.id} fallback to ${target.provider}/${target.model} blocked after ${failure.code}: ${decision.reason ?? 'policy denied'} (state ${decision.state ?? 'unknown'})`)
+            return next()
+          }
+        }
+        const committed = await commitFallbackRoute(stateRoot, teamId, memberName, child, target, signal, ctx, () => {
           switched = transition.switched
-          selectionRef.current = transition.selection
-          ctx.logger.warn(`agent-teams: member ${child.id} switching to fallback ${fallback.provider}/${fallback.model} after ${failure.code}`)
+          selectionRef.current = target
+          if (turn !== undefined) {
+            lastSwitchedTurn = turn
+            attemptedByTurn.set(turn, [...(attemptedByTurn.get(turn) ?? []), target.provider + '\u0000' + target.model])
+          } else {
+            exhaustedWithoutTurn = false
+          }
+          report('switched', target, `failure ${failure.code}; effective route ${target.provider}/${target.model}`)
+          ctx.logger.warn(`agent-teams: member ${child.id} switching to fallback ${target.provider}/${target.model} after ${failure.code}`)
           if (nativeModel === undefined) {
             // Legacy recovery rebuilds the request without rerunning assembly.
-            selectionRef.assembled = transition.selection
+            selectionRef.assembled = target
             return
           }
 
@@ -1024,7 +1198,7 @@ export function installMemberSelectionRuntime(
           // Close that step without failing its task, then wake the same member in
           // a new turn. The assignment and any completed calls are already in its
           // session history, so there is no task retry or replay of input.
-          nativeModel.select(transition.selection)
+          nativeModel.select(target)
           const continuation = createUserMessage({
             content: [{ type: 'text', text: 'AgentTeams switched to the configured fallback model. Continue the current work from the conversation history and recorded task state.' }],
             source: agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(child)),
@@ -1040,7 +1214,7 @@ export function installMemberSelectionRuntime(
             if (observed !== undefined) void recordFailure(payload.turn, failure, observed)
             throw error
           }
-        })
+        }, () => fallbackPolicyGeneration === policyGeneration)
         if (!committed) return next()
         return nativeModel === undefined ? { kind: 'retry' as const } : undefined
       } finally {
@@ -1065,6 +1239,7 @@ export function installMemberSelectionRuntime(
     })
     return () => {
       if (liveModelControllers.get(child.id) === applyLive) liveModelControllers.delete(child.id)
+      if (liveFallbackPolicies.get(child.id) === fallbackPolicyController) liveFallbackPolicies.delete(child.id)
       recoveryLifetime.abort()
       disposeFallback()
       disposeRequestFinish()
@@ -1085,6 +1260,16 @@ export function installMemberSelectionRuntime(
       const apply = liveModelControllers.get(childId)
       if (apply === undefined) return false
       apply(nextSelection)
+      return true
+    },
+    canUpdateFallbackPolicy(stateRoot, teamId, memberId) {
+      const controller = liveFallbackPolicies.get(memberId)
+      return controller !== undefined && controller.stateRoot === stateRoot && controller.teamId === teamId && controller.memberId === memberId
+    },
+    applyLiveFallbackPolicy(stateRoot, teamId, memberId, fallbackChain) {
+      const controller = liveFallbackPolicies.get(memberId)
+      if (controller === undefined || controller.stateRoot !== stateRoot || controller.teamId !== teamId || controller.memberId !== memberId) return false
+      controller.apply(fallbackChain)
       return true
     },
     async withMaintenance<T>(childId: string, operation: () => Promise<T>): Promise<T> {

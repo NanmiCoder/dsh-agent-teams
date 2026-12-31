@@ -3,7 +3,9 @@ export declare const MAX_AUDIT_SEGMENTS = 4;
 export declare const MAX_AUDIT_SEGMENT_BYTES = 131072;
 export declare const MAX_AUDIT_RECORD_BYTES = 2048;
 export declare const MAX_AUDIT_SNAPSHOT_EVENTS = 500;
-export type AuditEventType = 'tool_attempt' | 'tool_allowed' | 'tool_failed' | 'tool_denied' | 'approval_requested' | 'approval_allowed' | 'approval_rejected' | 'approval_cancelled' | 'approval_unavailable';
+export declare const AUDIT_HASH_ALGORITHM = "sha256";
+export declare const AUDIT_GENESIS_HASH: string;
+export type AuditEventType = 'tool_attempt' | 'tool_allowed' | 'tool_failed' | 'tool_denied' | 'approval_requested' | 'approval_allowed' | 'approval_rejected' | 'approval_cancelled' | 'approval_unavailable' | 'secret_reference_registered' | 'secret_lease_issued' | 'secret_lease_used' | 'secret_lease_denied' | 'secret_lease_revoked';
 export interface SecurityAuditEvent {
     readonly version: 1;
     readonly id: string;
@@ -19,13 +21,28 @@ export interface SecurityAuditEvent {
     readonly approvalRequired?: boolean;
     readonly code?: string;
     readonly reason?: string;
+    /** 1-based monotonic sequence number of the hash chain (absent in legacy v0.3 records). */
+    readonly seq?: number;
+    /** SHA-256 of the previous chained record; all-zero genesis for seq 1. */
+    readonly prev?: string;
+    /** SHA-256 over the canonical record without this field. */
+    readonly hash?: string;
 }
 export type SecurityRiskClass = 'read_only' | 'coordination' | 'shell' | 'filesystem_write' | 'network' | 'code_execution' | 'unknown';
+/** Apply the secret-redaction rules only, preserving whitespace and line structure for human previews. */
+export declare function redactSecrets(value: string): string;
 /** Bound and redact arbitrary diagnostic text before it can enter an audit record. */
 export declare function redactAuditText(value: unknown, max?: number): string;
 export declare function auditFilePath(stateRoot: string): string;
 export declare function auditSegmentPath(stateRoot: string, index: number): string;
-/** Append one bounded JSONL record, rotating whole segments when the active segment is full. */
+export declare function auditAnchorPath(stateRoot: string): string;
+/** SHA-256 digest of an audit record (all stored fields except \`hash\`, in canonical key order). */
+export declare function hashAuditRecord(record: Record<string, unknown>): string;
+interface AuditHead {
+    readonly seq: number;
+    readonly hash: string;
+}
+/** Append one bounded JSONL record, hash-chaining it and rotating whole segments when the active segment is full. */
 export declare function appendSecurityAudit(stateRoot: string, event: Omit<SecurityAuditEvent, 'version' | 'id' | 'ts'>): SecurityAuditEvent;
 export interface AuditReadResult {
     readonly events: readonly SecurityAuditEvent[];
@@ -37,3 +54,31 @@ export declare function readSecurityAudit(stateRoot: string, options?: {
     teamId?: string;
     limit?: number;
 }): AuditReadResult;
+export interface AuditVerificationIssue {
+    readonly code: string;
+    readonly severity: 'tamper' | 'warning';
+    readonly segment: string;
+    readonly line?: number;
+    readonly seq?: number;
+    readonly detail: string;
+}
+export interface AuditVerificationResult {
+    readonly ok: boolean;
+    readonly status: 'empty' | 'legacy' | 'intact' | 'tampered';
+    readonly algorithm: 'sha256';
+    readonly segments: number;
+    readonly records: number;
+    readonly chained: number;
+    readonly unchained: number;
+    readonly head?: AuditHead;
+    readonly dropped?: AuditHead | null;
+    readonly anchorHead?: AuditHead;
+    readonly issues: readonly AuditVerificationIssue[];
+    readonly note: string;
+}
+/**
+ * Verify the retained audit log: per-record hashes, seq/prev linkage, retention boundary and the local head anchor.
+ * Read-only and never throws for tampered content (filesystem read failures are reported as issues).
+ */
+export declare function verifySecurityAudit(stateRoot: string): AuditVerificationResult;
+export {};

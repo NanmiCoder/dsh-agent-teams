@@ -20,8 +20,19 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
+import type { WorkspaceRegistry } from '@deepseek-ai/dsh-workspace';
 import { type TeamProfileConfig } from './profiles.ts';
 import { type MemberToolPolicy } from './tool-policies.ts';
+/**
+ * Main directory of a workspace's default environment. Harness 0.4 removed
+ * `Workspace.path`; older hosts keep the plain path field and have no
+ * `environments` table, so support both shapes while older hosts are still
+ * supported.
+ */
+export declare function workspaceMainDirectory(workspaceRegistry: WorkspaceRegistry, workspace: {
+    defaultEnvironmentId?: unknown;
+    path?: unknown;
+}): string | undefined;
 export declare const name = "agent-teams";
 export declare const inject: string[];
 /** Plugin configuration. */

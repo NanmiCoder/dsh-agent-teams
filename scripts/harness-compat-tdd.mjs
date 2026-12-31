@@ -10,6 +10,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { drainMemberChildren, guardSubagentCreation, guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, findOwnSessionEvent, startMember, supportsContinuableMembers, steerMemberPrompt } from '../lib/harness-compat.js'
 import { installMemberSelectionRuntime, spawnMember } from '../lib/members.js'
+import { workspaceMainDirectory } from '../lib/index.js'
 import { createTeamDir } from '../lib/state.js'
 import { CAPTAIN_TOOL_NAMES } from '../lib/tool-names.js'
 
@@ -421,6 +422,64 @@ for (const fallbackActive of [false, true]) {
     }
   })
 }
+
+for (const fallbackActive of [false, true]) {
+  await test(`0.4 agent/request-finish passes successes through and recovers only failed member attempts (fallbackActive=${fallbackActive})`, async t => {
+    const workspace = await mkdtemp(join(tmpdir(), 'agent-teams-compat-'))
+    t.after(() => rm(workspace, { recursive: true, force: true }))
+    await createTeamDir(join(workspace, '.agent-teams'), {
+      id: 'team', name: 'Team', captainSessionId: 'captain', createdAt: 1, taskSeq: 0, tasks: [],
+      members: [{ id: 'member-id', name: 'worker', status: 'idle', joinedAt: 1,
+        provider: 'primary', model: 'model', reasoningEffort: 'high',
+        fallback: { provider: 'backup', model: 'backup-model' }, fallbackActive,
+        ...(fallbackActive ? { activeProvider: 'backup', activeModel: 'backup-model' } : {}),
+      }],
+    })
+    const ctx = scope({ subagents: modernRuntime() })
+    t.after(() => ctx.dispose())
+    installMemberSelectionRuntime(ctx, '.agent-teams')
+    const agent = child({ workspace })
+    ctx.emit('agent/session-start', { agent, source: 'resume' })
+    const handlers = [...(agent.ctx.listeners.get('agent/request-finish') ?? [])]
+    assert.equal(handlers.length, 1, 'the child installs one request-finish fallback listener')
+    let delegated = 0
+    const next = async () => { delegated += 1; return undefined }
+    const payload = reason => ({
+      agent, turn: 1, step: 0, attemptId: 'attempt-1',
+      config: { provider: 'primary', model: 'model', reasoningEffort: 'high' },
+      reason, signal, startTime: 0, endTime: 1, retryPolicy: undefined,
+    })
+    // A successful request is not a failure: never consume it as a fallback trigger.
+    assert.equal(await handlers[0](payload({ kind: 'stop' }), next), undefined)
+    assert.equal(delegated, 1)
+    // An error code outside the fallback set delegates without touching the route.
+    assert.equal(await handlers[0](payload({ kind: 'error', failure: { code: 'TIMEOUT', message: 'slow' } }), next), undefined)
+    assert.equal(delegated, 2)
+    const failed = payload({ kind: 'error', failure: { code: 'AUTH', message: 'denied' } })
+    if (fallbackActive) {
+      assert.equal(await handlers[0](failed, next), undefined)
+      assert.equal(delegated, 3)
+    } else {
+      assert.deepEqual(await handlers[0](failed, next), { kind: 'retry' })
+      assert.equal(delegated, 2)
+      assert.deepEqual(await selection(agent), { provider: 'backup', model: 'backup-model' })
+      // Once switched, a later aborted attempt must fall through rather than loop.
+      assert.equal(await handlers[0](payload({ kind: 'aborted', failure: { code: 'AUTH', message: 'denied' } }), next), undefined)
+      assert.equal(delegated, 3)
+    }
+  })
+}
+
+await test('workspace activity directories use the default environment on 0.4 and workspace.path on legacy hosts', () => {
+  const requested = []
+  const modernRegistry = { environments: { mainDirectory(id) { requested.push(id); return '/workspace/main' } } }
+  assert.equal(workspaceMainDirectory(modernRegistry, { title: 'modern', defaultEnvironmentId: 'env-1' }), '/workspace/main')
+  assert.deepEqual(requested, ['env-1'])
+  // A version 3 workspace has no own path property at all.
+  assert.equal(workspaceMainDirectory(modernRegistry, { title: 'modern-v3' }), undefined)
+  assert.equal(workspaceMainDirectory({}, { title: 'legacy', path: '/legacy/workspace' }), '/legacy/workspace')
+  assert.equal(workspaceMainDirectory({}, { title: 'unknown' }), undefined)
+})
 
 await test('continuable provider declarations work across the 0.3 boundary and reject one-shot providers', () => {
   assert.equal(supportsContinuableMembers({ continuable: true }), true)

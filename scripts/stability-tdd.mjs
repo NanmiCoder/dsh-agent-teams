@@ -3,7 +3,10 @@ import { test } from 'node:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createTeamDir, createMessage, appendMailbox, readMailbox, readUnreadMailbox, readPendingMailbox, markMailboxDelivered, writeTeam } from '../lib/state.js'
+import {
+  appendMailbox, archiveTeamDir, createMessage, createTeamDir, findTeamByCaptain,
+  markMailboxDelivered, readArchivedTeam, readMailbox, readPendingMailbox, readUnreadMailbox, writeTeam,
+} from '../lib/state.js'
 import { canDeclareDelivery } from '../lib/quality-gates.js'
 import { installMailboxAdmission, mailboxPrompt } from '../lib/mailbox.js'
 import { installMemberSelectionRuntime, installMemberDelegationGuard } from '../lib/members.js'
@@ -22,6 +25,23 @@ async function fixture(t) {
   const ctx = { on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name) }, effect(fn) { return fn() }, logger: { warn() {} } }
   return { root, workspace, state, ctx, handlers }
 }
+
+await test('late mail cannot revive an archived team and strand its captain (#377)', async t => {
+  const { root, state } = await fixture(t)
+  await archiveTeamDir(root, state.id)
+  await createTeamDir(root, { ...state, id: 'next', name: 'Next' })
+
+  const late = createMessage('worker', 'captain', 'late reply')
+  await assert.rejects(appendMailbox(root, state.id, 'captain', late), { code: 'ENOENT' })
+  await assert.rejects(writeTeam(root, state), { code: 'ENOENT' })
+  assert.equal((await findTeamByCaptain(root, state.captainSessionId)).id, 'next')
+
+  await archiveTeamDir(root, 'next')
+  await createTeamDir(root, { ...state, createdAt: state.createdAt + 1 })
+  assert.equal((await findTeamByCaptain(root, state.captainSessionId)).createdAt, state.createdAt + 1)
+  assert.deepEqual(await readMailbox(root, state.id, 'captain'), [])
+  assert.equal((await readArchivedTeam(root, state.id)).createdAt, state.createdAt)
+})
 
 await test('work, empty, staged, halted and escalated teams cannot falsely declare delivery', () => {
   const state = team()

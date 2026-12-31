@@ -621,8 +621,9 @@ export async function appendMailbox(
   agentKey: string,
   message: TeamMessage,
 ): Promise<void> {
+  // createTeamDir owns the inbox. Recreating it after archival would also
+  // restore the parent directory and let a stale team.json write succeed.
   const file = join(stateRoot, teamId, 'inbox', `${sanitizeKey(agentKey)}.jsonl`)
-  await mkdir(join(stateRoot, teamId, 'inbox'), { recursive: true })
   let existing = ''
   try {
     existing = await readFile(file, 'utf8')

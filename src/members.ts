@@ -207,7 +207,7 @@ export function isFallbackFailureCode(code: string): boolean {
   return FALLBACK_FAILURE_CODES.has(code)
 }
 
-/** Pure state transition used by the request-error handler and TDD tests. */
+/** Pure state transition used by the request-failure handlers and TDD tests. */
 export function selectFallbackRoute(
   current: { provider: string; model: string },
   fallback: { provider: string; model: string } | undefined,
@@ -942,18 +942,27 @@ export function installMemberSelectionRuntime(
     const fallback = selection.fallback
     let switched = false
     const recoveryLifetime = new AbortController()
-    const disposeFallback = childCtx.on('agent/request-error', async (payload, next) => {
-      if (payload.agent.id !== child.id) return next()
-      const transition = selectFallbackRoute(selectionRef.current, fallback, payload.failure.code, switched)
+    type RequestRecoveryAction = { kind: 'retry' } | undefined
+    // Harness 0.4 emits agent/request-finish for every model-request attempt
+    // (failed or successful) and reads the error from reason.failure. Older
+    // hosts emit agent/request-error only for failures. Keep both registrations
+    // so a member on either host can switch to its configured fallback route.
+    const handleRequestFailure = async (
+      subject: { agent: { id: string }; turn: number; signal: AbortSignal },
+      failure: { code: string; message: string },
+      next: () => Promise<RequestRecoveryAction>,
+    ): Promise<RequestRecoveryAction> => {
+      if (subject.agent.id !== child.id) return next()
+      const transition = selectFallbackRoute(selectionRef.current, fallback, failure.code, switched)
       if (fallback === undefined || !transition.retry) return next()
       // The turn can survive plugin unload. Stop any queued recovery when
       // this child setup is disposed while waiting for the team lock.
-      const signal = AbortSignal.any([payload.signal, recoveryLifetime.signal])
+      const signal = AbortSignal.any([subject.signal, recoveryLifetime.signal])
       if (signal.aborted) return next()
       const committed = await commitFallbackRoute(stateRoot, teamId, memberName, child, fallback, signal, ctx, () => {
         switched = transition.switched
         selectionRef.current = transition.selection
-        ctx.logger.warn(`agent-teams: member ${child.id} switching to fallback ${fallback.provider}/${fallback.model} after ${payload.failure.code}`)
+        ctx.logger.warn(`agent-teams: member ${child.id} switching to fallback ${fallback.provider}/${fallback.model} after ${failure.code}`)
         if (nativeModel === undefined) {
           // Legacy recovery rebuilds the request without rerunning assembly.
           selectionRef.assembled = transition.selection
@@ -977,13 +986,38 @@ export function installMemberSelectionRuntime(
           // Cancellation suppresses the host's agent/error event, so a rejected
           // continuation still needs to settle the observed attempt.
           const observed = observeFailedAttempt()
-          if (observed !== undefined) void recordFailure(payload.turn, payload.failure, observed)
+          if (observed !== undefined) void recordFailure(subject.turn, failure, observed)
           throw error
         }
       })
       if (!committed) return next()
       return nativeModel === undefined ? { kind: 'retry' as const } : undefined
+    }
+    const disposeFinish = (childCtx as unknown as {
+      on(name: 'agent/request-finish', listener: (
+        payload: {
+          agent: { id: string }
+          turn: number
+          signal: AbortSignal
+          reason: { kind: string; failure?: { code: string; message: string } }
+        },
+        next: () => Promise<RequestRecoveryAction>,
+      ) => Promise<RequestRecoveryAction>): () => void
+    }).on('agent/request-finish', async (payload, next) => {
+      const { reason } = payload
+      // Successful and non-error finishes are not failures and must pass
+      // through untouched, exactly like the old request-error-only listener.
+      if (reason.kind !== 'error' && reason.kind !== 'aborted') return next()
+      if (reason.failure === undefined) return next()
+      return handleRequestFailure(payload, reason.failure, next)
     })
+    const disposeError = childCtx.on('agent/request-error', async (payload, next) => {
+      return handleRequestFailure(payload, payload.failure, next)
+    })
+    const disposeFallback = (): void => {
+      disposeFinish()
+      disposeError()
+    }
     return () => {
       if (liveModelControllers.get(child.id) === applyLive) liveModelControllers.delete(child.id)
       recoveryLifetime.abort()

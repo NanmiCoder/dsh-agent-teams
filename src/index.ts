@@ -55,6 +55,22 @@ const WEB_SERVER_KEYS = ['webServer', 'httpServer'] as const
 /** Workspace registry service key candidates, newest first. */
 const WORKSPACE_KEYS = ['workspaceRegistry', 'workspace'] as const
 
+/**
+ * Main directory of a workspace's default environment. Harness 0.4 removed
+ * `Workspace.path`; older hosts keep the plain path field and have no
+ * `environments` table, so support both shapes while older hosts are still
+ * supported.
+ */
+export function workspaceMainDirectory(workspaceRegistry: WorkspaceRegistry, workspace: { defaultEnvironmentId?: unknown; path?: unknown }): string | undefined {
+  const environments = (workspaceRegistry as unknown as {
+    environments?: { mainDirectory?: (environmentId: unknown) => string | undefined }
+  }).environments
+  if (workspace.defaultEnvironmentId !== undefined && typeof environments?.mainDirectory === 'function') {
+    return environments.mainDirectory(workspace.defaultEnvironmentId)
+  }
+  return typeof workspace.path === 'string' ? workspace.path : undefined
+}
+
 export const name = 'agent-teams'
 export const inject = ['tools', 'llm', 'subagents', 'systemPrompt', 'agents']
 
@@ -272,13 +288,16 @@ export function apply(ctx: Context, config: Config): void {
     handler: async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://x')
       const captainSessionId = url.searchParams.get('session')?.trim() || undefined
-      const roots = workspaceRegistry.list().map((workspace) => ({
-        workspace: workspace.title,
-        // The panel audits the same current bytes as agent_teams_status, so it
-        // cannot advertise a passing gate over a changed revision (#161).
-        workspacePath: workspace.path,
-        stateRoot: join(workspace.path, resolved.stateDir),
-      }))
+      const roots = workspaceRegistry.list().flatMap((workspace) => {
+        const directory = workspaceMainDirectory(workspaceRegistry, workspace)
+        return directory === undefined ? [] : [{
+          workspace: workspace.title,
+          // The panel audits the same current bytes as agent_teams_status, so it
+          // cannot advertise a passing gate over a changed revision (#161).
+          workspacePath: directory,
+          stateRoot: join(directory, resolved.stateDir),
+        }]
+      })
       // ?archived=1 serves teams moved to archive/ (post-delete review).
       const snapshots = url.searchParams.get('archived') === '1'
         ? await collectArchivedTeamsActivity(ctx, roots, captainSessionId)
@@ -514,11 +533,13 @@ export function apply(ctx: Context, config: Config): void {
       // Cross-workspace / post-restart fallback for TeamConsole actions when the
       // captain session is currently cold. Match the exact teamId + captainSessionId.
       for (const ws of workspaceRegistry.list()) {
-        const stateRoot = join(ws.path, resolved.stateDir)
+        const directory = workspaceMainDirectory(workspaceRegistry, ws)
+        if (directory === undefined) continue
+        const stateRoot = join(directory, resolved.stateDir)
         try {
           const team = await readTeam(stateRoot, teamId)
           if (team !== undefined && team.captainSessionId === sessionId) {
-            return { workspace: ws.path, stateRoot, captain: liveCaptain }
+            return { workspace: directory, stateRoot, captain: liveCaptain }
           }
         } catch {
           continue

@@ -127,7 +127,7 @@ export interface MemberSelectionRuntime {
  */
 export declare function validateMemberLlmSelections(ctx: Context, selections: readonly MemberLlmSelection[], signal?: AbortSignal): Promise<void>;
 export declare function isFallbackFailureCode(code: string): boolean;
-/** Pure state transition used by the request-error handler and TDD tests. */
+/** Pure state transition used by the request-failure handlers and TDD tests. */
 export declare function selectFallbackRoute(current: {
     provider: string;
     model: string;

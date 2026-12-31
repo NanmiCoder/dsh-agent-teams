@@ -61,7 +61,7 @@ function repoPolicy(extra = {}) {
   return { acquireTimeoutMs: 1000, staleAfterMs: 60_000, heartbeatMs: 5000, pollMinMs: 5, pollMaxMs: 15, ...extra }
 }
 
-test('shared retry helper handles only transient contention and gives up with the original error', async () => {
+test('shared retry helper handles only transient contention and gives up with the original error', async (t) => {
   const sequence = ['EPERM', 'EACCES', 'EBUSY', 'EAGAIN', 'EWOULDBLOCK']
   let calls = 0
   const value = await retryLockFilesystemOperation(async () => {
@@ -71,13 +71,61 @@ test('shared retry helper handles only transient contention and gives up with th
   }, { maxAttempts: 12, baseDelayMs: 1, maxDelayMs: 3 })
   assert.equal(value, 'acquired')
   assert.equal(calls, 6)
-  const permanent = errno('EPERM', 'permanent-open')
-  const started = Date.now()
-  let attempts = 0
-  const got = await captureError(retryLockFilesystemOperation(async () => { attempts++; throw permanent }, { maxAttempts: 5, baseDelayMs: 2, maxDelayMs: 4 }))
-  assert.equal(got, permanent, 'the original error object is rethrown')
-  assert.equal(attempts, 5)
-  within(Date.now() - started, 15, 1500, 'bounded helper retry')
+  // Backoff is wall-clock policy. Freeze Date and timers for this assertion so
+  // host scheduling or coverage overhead cannot change the observed delay.
+  // The expected pauses follow min(maxDelayMs, baseDelayMs * failedAttempt):
+  // 2, 4, 4 (capped from 6), 4 (capped from 8). No pause follows attempt 5.
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  try {
+    // Node versions exposing tickAsync can drive async timer callbacks directly;
+    // on versions with only tick(), drain the resulting promise reactions on a
+    // real setImmediate (Date and setTimeout stay fully mocked).
+    const advanceTimers = async (ms) => {
+      if (typeof t.mock.timers.tickAsync === 'function') return t.mock.timers.tickAsync(ms)
+      t.mock.timers.tick(ms)
+      await new Promise((done) => setImmediate(done))
+    }
+    const permanent = errno('EPERM', 'permanent-open')
+    const started = Date.now()
+    let attempts = 0
+    let settled = false
+    let failure
+    const pending = retryLockFilesystemOperation(async () => { attempts++; throw permanent }, { maxAttempts: 5, baseDelayMs: 2, maxDelayMs: 4 }).then(
+      (resolved) => { settled = true; return { status: 'fulfilled', resolved } },
+      (error) => { settled = true; failure = error; return { status: 'rejected', error } },
+    )
+    await advanceTimers(0)
+    assert.equal(attempts, 1, 'the first attempt runs without waiting')
+    assert.equal(settled, false, 'contention schedules a retry instead of rejecting')
+    assert.equal(Date.now(), started, 'nothing has elapsed before a timer is advanced')
+    const expectedDelays = [2, 4, 4, 4]
+    let elapsed = 0
+    for (const [index, expectedDelay] of expectedDelays.entries()) {
+      const finalAttempt = index === expectedDelays.length - 1
+      // One millisecond early the retry must still be pending: this catches a
+      // too-short pause as well as an early settlement without relying on host timing.
+      await advanceTimers(expectedDelay - 1)
+      assert.equal(settled, false, 'retry ' + (index + 1) + ' must not settle before its full delay')
+      assert.equal(attempts, index + 1, 'no extra attempt is made before retry ' + (index + 1) + ' is due')
+      assert.equal(Date.now(), started + elapsed + expectedDelay - 1, 'clock before retry ' + (index + 1) + ' is due')
+      await advanceTimers(1)
+      elapsed += expectedDelay
+      assert.equal(Date.now(), started + elapsed, 'clock when retry ' + (index + 1) + ' fires')
+      assert.equal(attempts, index + 2, 'retry ' + (index + 1) + ' runs exactly once at its scheduled delay')
+      assert.equal(settled, finalAttempt, 'only exhaustion after the fifth attempt rejects')
+      if (finalAttempt) assert.equal(failure, permanent, 'the original error object is rethrown')
+    }
+    const outcome = await pending
+    assert.equal(outcome.status, 'rejected')
+    assert.equal(outcome.error, permanent, 'the retry promise rejects with the original error object')
+    const measuredElapsed = Date.now() - started
+    assert.equal(measuredElapsed, 14, 'total backoff is exactly 2 + 4 + 4 + 4ms')
+    within(measuredElapsed, 14, 1500, 'bounded helper retry')
+    await advanceTimers(1500)
+    assert.equal(attempts, 5, 'exhaustion schedules no further attempt or timer')
+  } finally {
+    t.mock.timers.reset()
+  }
   let unrelated = 0
   const diskFull = errno('ENOSPC', 'write')
   const gotDisk = await captureError(retryLockFilesystemOperation(async () => { unrelated++; throw diskFull }, { maxAttempts: 5, baseDelayMs: 2 }))

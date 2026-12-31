@@ -221,6 +221,10 @@ export interface AtomicReplacePrimitives {
     rename: (from: string, to: string) => Promise<void>;
     writeFile: (file: string, content: string) => Promise<void>;
     remove: (file: string) => Promise<void>;
+    /** Publish a reader-visible fence immediately before the in-place fallback write. */
+    beginFallback?: () => Promise<void>;
+    /** Retire the fence after the fallback write has succeeded or failed. */
+    endFallback?: () => Promise<void>;
 }
 /** Tuning knobs for {@link replaceFileAtomicOrDirect} (defaults match production). */
 export interface AtomicReplaceOptions {
@@ -241,6 +245,11 @@ export interface AtomicReplaceOptions {
  * (transient locks clear quickly), then write the target in place. Every path
  * removes the temp file; when both the atomic rename and the direct write
  * fail, the combined error surfaces as an {@link AggregateError}.
+ *
+ * The in-place path is not atomic. Callers that own a reader protocol publish
+ * `beginFallback`/`endFallback` fences around it; {@link atomicWriteText} does
+ * so for every AgentTeams state file, and its readers wait (bounded) while a
+ * degraded commit is live rather than accepting torn or zero-filled bytes.
  *
  * @returns nothing once the file has been replaced by one of the two paths.
  */

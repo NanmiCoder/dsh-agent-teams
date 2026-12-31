@@ -737,7 +737,10 @@ test('target normalization and filesystem safety: traversal, absolute/drive/UNC/
   // Traversal/escape attempts never touch files outside the root and never journal anything.
   await expectCode(journal.prepareFileEffect({ id: 'trav-1', operation: 'modify', target: '../outside/outside.txt' }), 'path_traversal')
   await expectCode(journal.prepareFileEffect({ id: 'trav-2', operation: 'create', target: 'realdir/../../outside/new.txt' }), 'path_traversal')
-  await expectCode(journal.prepareFileEffect({ id: 'trav-3', operation: 'create', target: outsideFile }), 'invalid_target')
+  // outsideFile is native: on POSIX it begins with '/', which normalizeSideEffectTarget refuses as path_traversal;
+  // on Windows its drive prefix contains ':', which is refused earlier as invalid_target. Both are safe refusals before any filesystem access.
+  const absoluteTargetCode = process.platform === 'win32' ? 'invalid_target' : 'path_traversal'
+  await expectCode(journal.prepareFileEffect({ id: 'trav-3', operation: 'create', target: outsideFile }), absoluteTargetCode)
   await expectCode(journal.prepareFileEffect({ id: 'trav-4', operation: 'create', target: 'realdir/file.txt:ads' }), 'invalid_target')
   await expectCode(journal.prepareFileEffect({ id: 'trav-5', operation: 'create', target: 'CON' }), 'invalid_target')
   await expectCode(journal.prepareFileEffect({ id: 'trav-6', operation: 'create', target: 'realdir\\..\\..\\outside\\new.txt' }), 'path_traversal')

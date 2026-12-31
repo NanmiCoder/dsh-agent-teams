@@ -17,7 +17,11 @@
 
 ## Fork 构建：DSH 0.4.1 与 v0.4 团队运维
 
-这是 `trung1560x2/dsh-agent-teams` 的 fork。当前源码是面向 DSH `0.4.1-alpha.1`（预览版）的 **0.4.0 发布候选**，**尚未发布或打标签**；上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)。候选版保留全局 **Teams** 侧边栏入口、**AgentTeams** 输入框按钮、预览宿主兼容与既有功能，并新增七个实验性 v0.4 方向：结构化 trace 与离线回放查看器；区分估算与实际回报的持久用量/预算账本；说明真实边界的 OS 沙箱适配器、可发现篡改的审计校验、审批预览、网络策略与仅含元数据的密钥引用/租约；带 DAG/线程的控制中心、暂停后编辑并在恢复时应用的指令、按需派生通知以及回退策略编辑器/API；带证明、审批、本地 PR 草稿和合作进程建议锁的 Git 集成队列；仅对主工作区和已绑定就绪工作树提供显式文件回滚的副作用日志；以及只读团队洞察建议。本次刷新候选修复了富文本输入框的模板草案写入路径：使用模板时通过宿主官方输入动作替换已有草案，并新增打包 Desktop 回归守卫。**这不是 npm 发布**，此 fork 未发布到 npm；npm 包与插件页的“刷新”指向上游包。候选状态、验证与限制见 [FORK_NOTES.md](./FORK_NOTES.md)，功能摘要见 [v0.4.0 发布说明](./release-notes/v0.4.0.md)，实际跑过与未跑过的见 [v0.4 验证证据](./docs/v0.4-verification-evidence.md)。**较早归档请勿安装：** 其不可变标签与资产保持原样。[历史 v0.3.0 说明](./release-notes/v0.3.0.md)早于 Windows 工作区别名丢失更新修复；[历史 v0.3.1 说明](./release-notes/v0.3.1.md)包含该修复，但仍受 Windows 上偶发并发 Git 工作树创建竞态影响；[修正后的 v0.3.2 说明](./release-notes/v0.3.2.md)描述上一个已发布构建。**Fork CI** 只构建、验证并上传 workflow artifact，从不发布或部署；托管结果独立于这里记录的本地验证。
+这是 `trung1560x2/dsh-agent-teams` 的 fork。当前源码是面向 DSH `0.4.1-alpha.1`（预览版）的 **0.4.1 发布候选**，**尚未发布或打标签**；上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)。候选版保留全局 **Teams** 侧边栏入口、**AgentTeams** 输入框按钮、预览宿主兼容与既有功能，并新增七个实验性 v0.4 方向：结构化 trace 与离线回放查看器；区分估算与实际回报的持久用量/预算账本；说明真实边界的 OS 沙箱适配器、可发现篡改的审计校验、审批预览、网络策略与仅含元数据的密钥引用/租约；带 DAG/线程的控制中心、暂停后编辑并在恢复时应用的指令、按需派生通知以及回退策略编辑器/API；带证明、审批、本地 PR 草稿和合作进程建议锁的 Git 集成队列；仅对主工作区和已绑定就绪工作树提供显式文件回滚的副作用日志；以及只读团队洞察建议。本次刷新候选修复了富文本输入框的模板草案写入路径：使用模板时通过宿主官方输入动作替换已有草案，并新增打包 Desktop 回归守卫。v0.4.1 候选保留这些功能，并加入下文的[状态写一致性修复](#v041-可靠性更新)。**这不是 npm 发布**，此 fork 未发布到 npm；npm 包与插件页的“刷新”指向上游包。候选状态、验证与限制见 [FORK_NOTES.md](./FORK_NOTES.md)，功能摘要见 [v0.4.1 发布说明](./release-notes/v0.4.1.md)，实际跑过与未跑过的见 [v0.4.1 验证证据](./docs/v0.4.1-verification-evidence.md)。**较早归档请勿安装：** 其不可变标签与资产保持原样。[历史 v0.3.0 说明](./release-notes/v0.3.0.md)早于 Windows 工作区别名丢失更新修复；[历史 v0.3.1 说明](./release-notes/v0.3.1.md)包含该修复，但仍受 Windows 上偶发并发 Git 工作树创建竞态影响；[修正后的 v0.3.2 说明](./release-notes/v0.3.2.md)描述上一个已发布构建。**Fork CI** 只构建、验证并上传 workflow artifact，从不发布或部署；托管结果独立于这里记录的本地验证。
+
+<a id="v041-可靠性更新"></a>
+
+**v0.4.1 可靠性更新。** 本候选保留全部可选的 v0.4 功能，并加固 Windows 上团队状态的持久化：原子替换失败时会退化为原地直接写入，合作读取者在该窗口内可能读到截断或全零的内容。解析失败时，读取会检查进程内写围栏以及 `team.json` 旁尽力而为的标记；若退化写入仍有围栏，则在约两秒预算内重试，无围栏时仅为交接窗口额外重读两次。真正的损坏，或超过预算仍停滞的写入，依然失败关闭。产品改动仅限团队状态持久化，新增状态写一致性回归套件，默认行为不变。详见 [v0.4.1 发布说明](./release-notes/v0.4.1.md)。
 
 ## 一句话，拉起一支协作团队
 
@@ -31,11 +35,11 @@
 
 ## 安装此 fork 构建
 
-**v0.4.0 是尚未发布的本地发布候选。** 发布工程为验证生成本地 `.tgz` 与匹配 `.sha256`，目前尚无对应 fork Release 资产。不要期望通过上游 npm 精确版本或插件页“刷新”安装它。上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)，其归档不是 v0.4 代码。目标宿主为 DSH `0.4.1-alpha.1`（预览版）；证据与边界见 [FORK_NOTES.md](./FORK_NOTES.md)、[v0.4 验证证据](./docs/v0.4-verification-evidence.md) 与已发布的 [v0.3 验证证据](./docs/v0.3-verification-evidence.md)。
+**v0.4.1 是尚未发布的本地发布候选。** 发布工程为验证生成本地 `.tgz` 与匹配 `.sha256`，目前尚无对应 fork Release 资产。不要期望通过上游 npm 精确版本或插件页“刷新”安装它。上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)，其归档不是 v0.4.1 代码。目标宿主为 DSH `0.4.1-alpha.1`（预览版）；证据与边界见 [FORK_NOTES.md](./FORK_NOTES.md)、[v0.4.1 验证证据](./docs/v0.4.1-verification-evidence.md) 与已发布的 [v0.3 验证证据](./docs/v0.3-verification-evidence.md)。
 
 ### 从源码或本地候选包构建
 
-1. 在候选修订的 fork 检出运行下列命令后再打包。不要依赖 `pnpm pack` 执行项目 `prepublishOnly` 脚本（`pnpm build && pnpm verify`）：本候选在 Windows 上打包时该钩子并未被调用。候选版通过显式执行 `pnpm build`、`pnpm typecheck`、`pnpm verify` 门禁后再打包并审计。候选提交若有成功的托管 Fork CI 运行，会上传 `dsh-agent-teams-fork-<commit-sha>`，包含 `dsh-agent-teams-fork.tgz` 及 `.sha256`（保留 14 天）；workflow artifact 不保证与本地包逐字节一致。v0.4 候选的托管结果在记录前不作通过声明。
+1. 在候选修订的 fork 检出运行下列命令后再打包。不要依赖 `pnpm pack` 执行项目 `prepublishOnly` 脚本（`pnpm build && pnpm verify`）：本候选在 Windows 上打包时该钩子并未被调用。候选版通过显式执行 `pnpm build`、`pnpm typecheck`、`pnpm verify` 门禁后再打包并审计。候选提交若有成功的托管 Fork CI 运行，会上传 `dsh-agent-teams-fork-<commit-sha>`，包含 `dsh-agent-teams-fork.tgz` 及 `.sha256`（保留 14 天）；workflow artifact 不保证与本地包逐字节一致。v0.4.1 候选的托管结果在记录前不作通过声明。v0.4.0 候选先前的托管失败属于历史，记录在 [FORK_NOTES.md](./FORK_NOTES.md)。
 
    ```sh
    pnpm install --frozen-lockfile
@@ -45,7 +49,7 @@
    pnpm pack
    ```
 
-2. 按 `.sha256` 核对归档，并阅读 [FORK_NOTES.md](./FORK_NOTES.md#ci-and-release-artifacts) 的产物说明。v0.4 候选的本地摘要与目录审计记录在归档之外的 [v0.4 验证证据](./docs/v0.4-verification-evidence.md)。
+2. 按 `.sha256` 核对归档，并阅读 [FORK_NOTES.md](./FORK_NOTES.md#ci-and-release-artifacts) 的产物说明。v0.4.1 候选的本地摘要与目录审计记录在归档之外的 [v0.4.1 验证证据](./docs/v0.4.1-verification-evidence.md)。
 3. 仅在候选获得明确发布授权并正式发布后，才在 DSH Desktop 打开 **插件**，如已有旧 `dsh-agent-teams` 条目先移除，再点击 **添加插件** 选择已校验 `.tgz`。不要对 `desktop` profile 使用解压后的 CLI。入口未显示时刷新或重启；既有团队留在工作区 `.agent-teams`。
 
 ### 从 fork 的 Git 源安装
@@ -93,7 +97,7 @@ fork 源码地址为 `https://github.com/trung1560x2/dsh-agent-teams`。若 DSH 
 - **沙箱边界、审计校验、审批预览、网络策略与密钥引用。** 加固模式可请求宿主 OS 隔离器；适配器失败关闭，绝不静默退回非隔离执行。本机真实 Windows 适配器报告 `windows-acl`，最多提供部分文件写入/删除隔离；宿主缺少 `koffi`，实际受限执行未验证。进程内钩子不隔离网络、进程或凭据。`GET /plugins/dsh-agent-teams/security` 新增 `hardening`、`network`、`secrets`；`GET .../security/audit/verify` 校验哈希链（仅 `empty`/`legacy`/`intact` 时 `ok:true`；发现篡改仍 HTTP 200 但 `ok:false`）。这是可发现篡改，不是 WORM：同时一致重写全部链段与本地锚点不可发现。审批预览会脱敏且仅作建议，绝不自动批准。网络策略对宿主内联网络分类调用的 URL 提取是启发式，不是防火墙。密钥引用/租约 API 仅存元数据，绝不保存明文值，也没有 HTTP 路由。见[安全契约](./docs/security-contract.md)。
 - **控制中心、回退策略与团队洞察。** owner 专用 `/plugins/dsh-agent-teams/control-center` 路由与 captain 专属 `agent_teams_control_center` 工具提供 DAG 快照、有界线程、仅在暂停/部分状态可提交并在显式恢复时应用的指令修订，以及按需派生通知（无后台推送/轮询）。`/control-center/fallback` 允许所有者读取并以 CAS 修改每成员最多八条 `{provider, model}` 的有序 `fallbackChain`，每条由宿主校验；在线编辑只影响后续回合。有序多跳切换已在进程内用原生模型失败路径与每回合锁存边界验证；真实供应商故障转移与计费未执行。`/plugins/dsh-agent-teams/insights` 从快照、trace 与经验证用量报告生成只读建议；只有显式 `snapshot` 动作才写入最新带校验报告。建议始终需要人工复核，绝不自动施加；费用是显式费率估算而非账单，模板/角色/模型队列相互重叠不可相加。见[控制中心契约](./docs/control-center-contract.md)与[洞察契约](./docs/insights-contract.md)。
 - **运维中心：Git 队列、证明/审批、审计与回滚。** 启用 `worktrees.enabled` 后，`GET|POST /plugins/dsh-agent-teams/integration-queue` 可入队成员工作树候选，在一次性候选中运行配置检查生成证明，并仅在显式审批绑定证明和快进检查通过后集成到当前检出主分支。绝不自动批准；本地 PR 草稿 `networkCreated:false`，不推送、不创建远程 PR。`GET|POST /plugins/dsh-agent-teams/recovery` 每次只读一个范围（主工作区或精确且已绑定就绪的 `worktreeId`）；`POST` 的 `action:"rollback"` 必须提供字面量 `true` 或 `"ROLLBACK_FILE_EFFECTS"` 确认、1–64 个回执 id 与可选 `force`。只为受管 `write`/`edit`/`apply_patch` 的常规文件记录预映像。回滚必须显式触发、绝不自动，只恢复文件字节；不能撤销 shell/网络/MCP/未知工具或非文件副作用，不改写 Git 或任务；个别回执独立处理，拒绝时可能已有部分恢复。运维中心也展示只读 `/insights`。见[集成工作流契约](./docs/integration-workflow-contract.md)、[恢复集成契约](./docs/recovery-integration-contract.md)、[副作用日志契约](./docs/recovery-side-effects-contract.md)与[运行时路由契约](./docs/v04-runtime-integration-routes-contract.md)。
-- **诚实证据边界。** 真实安装 DSH Desktop 走查以 43/43 断言通过，覆盖真实团队流程、主工作区受管 write/edit 回滚与认证路由读取；模型端点由确定性本地回环测试替身替代（`realProviderUsed:false`）。修复模板草案后，真实 Electron/Lexical 输入框探针在叠加编译客户端的全新一次性 profile 中以 11/11 通过；打包 Desktop 回归以 22/22 通过，确认 13 段草案替换了原有 142 字符草案，并在 3 秒内保持预期内容（回环测试替身，未发送）。这两次探测安装的是修复后的编译检出，而非最终重新打包的归档。v0.4 界面面板与绑定工作树回滚未在 Desktop 上视觉或交互走查。其余 API/运行时证据来自合成或 headless mock-host，不是实时 Desktop。Git 锁只协调本机合作进程，不约束任意工具或分布式文件系统。审计可发现篡改但非 WORM；日志预映像未加密；密钥租约仅元数据。未发起付费供应商请求，也未观察实际计费金额。
+- **诚实证据边界。** v0.4.0 最终归档的独立复核 t32 通过了本地门禁，并把该归档离线安装到全新一次性 profile 的真实打包 Desktop（运行时 `0.4.1-alpha.1`）运行：**47/47 断言**，使用确定性回环模型桩（`realProviderUsed:false`）。实际观察到控制中心、默认关闭 trace/预算的可观测性、队列禁用的运维中心、完整审计、`rolled_back` 恢复回执、回退就绪视图（尚未配置路由）、保存后的模板快照，以及 **Use draft** 把 159 字符草案替换为预期 13 段、779 字符的受管草案且未发送。未调用付费或实时供应商，也未观察到实际账单；该 Desktop 走查没有实际执行默认关闭的 trace/预算/队列/回退保存与实时切换、GUI 回滚确认、绑定工作树回滚或 OS ACL 受限执行。较早 t25 的 43/43 安装包清单仍报告较早的已发布版本，覆盖真实团队流程、主工作区受管 write/edit 回滚与认证路由读取。修复后的真实 Electron/Lexical 探针 t29（11/11）与打包 Desktop 回归 t30（22/22）使用一次性 profile 中修复后的编译构建，不是最终归档。这些是 v0.4.0 基线或修复证据，**不是对 v0.4.1 归档的独立验证**。其余 API/运行时证据来自合成或 headless mock-host，不是实时 Desktop。Git 锁只协调本机合作进程，不约束任意工具或分布式文件系统。审计可发现篡改但非 WORM；日志预映像未加密；密钥租约仅元数据。
 
 ## 常用配置
 
@@ -139,8 +143,9 @@ fork 源码地址为 `https://github.com/trung1560x2/dsh-agent-teams`。若 DSH 
 | 指南 | 内容 |
 | --- | --- |
 | [使用指南](./docs/usage.md) | 架构、24 个工具、状态机、模板库、按成员控制、预算/工作树/安全、恢复、角色预设、可靠性、`toolPolicies`、多角色 `profiles`、Web UI、质量门禁与 v0.4 运维/控制中心 |
-| [v0.4 验证证据](./docs/v0.4-verification-evidence.md) | 刷新后的候选门禁、248 个 v0.4 测试、修复后的模板草案探针、安装包 Desktop 43/43 团队/回滚证明、mock-host 浏览器报告、归档审计与诚实限制 |
-| [v0.4.0 发布说明](./release-notes/v0.4.0.md) | 候选版双语功能摘要、修复、配置指引、证据与限制 |
+| [v0.4.1 验证证据](./docs/v0.4.1-verification-evidence.md) | 可靠性回归与编译证明、刷新后的发布工程门禁（255 个 v0.4 测试）、归档审计、沿用的 v0.4.0 证据边界与当前独立复核状态 |
+| [v0.4.1 发布说明](./release-notes/v0.4.1.md) | 当前候选的双语可靠性更新、不变的功能摘要、验证、限制与安装状态 |
+| [历史 v0.4.0 说明](./release-notes/v0.4.0.md) | 已被取代的候选：功能基线、模板草案修复证据与较早的本地门禁；从未正式发布 |
 | [v0.3 验证证据](./docs/v0.3-verification-evidence.md) | 本地与独立门禁、真实宿主 GUI 与 AI 模板流程、安全探针、浏览器夹具、打包校验和与历史已知 v0.3 限制 |
 | [维护与发布](./docs/maintenance-workflow.md) | Fork CI、产物、兼容策略与旧宿主处理 |
 | [验证指南](./docs/verification-guide.md) | 离线、组合、真实 e2e 与 GUI 验证 |
@@ -150,7 +155,7 @@ fork 源码地址为 `https://github.com/trung1560x2/dsh-agent-teams`。若 DSH 
 pnpm install && pnpm build && pnpm verify
 ```
 
-`pnpm verify` 同时包含 `pnpm verify:v03`（十二个随包 v0.3 套件）与 `pnpm verify:v04`（显式列出的 18 个 v0.4 套件、248 个测试：控制中心运行时/界面、回退策略 API/界面、审计/运维/洞察路由、Git 集成队列、运行时可观测性、可观测性/运维中心界面、恢复集成、安全加固、副作用日志、团队洞察、trace 存储、用量账本、Desktop 草案回归测试及 Desktop 夹具/实时守卫）。刷新候选的完整运行以 0 退出（607.1 秒）：963 通过、0 失败，4 个既有的受平台条件限制的 POSIX 权限探针跳过。模板草案探针与打包 Desktop 草案回归是独立的 Electron 运行，不由该门禁重新生成。随后执行 `pnpm verify:git-artifact`；`pnpm verify:release` 与 `pnpm verify:readme` 单独校验元数据。`pnpm verify:coverage` 也会自动发现随包测试。`docs/*-verification/` 下的报告是独立的 headless Chromium mock-host 证据，`pnpm verify` 不会重新生成；安装包 Desktop 运行同样独立于该门禁。
+`pnpm verify` 同时包含 `pnpm verify:v03`（十二个随包 v0.3 套件）与 `pnpm verify:v04`（显式列出的 19 个 v0.4 套件、255 个测试：控制中心运行时/界面、回退策略 API/界面、审计/运维/洞察路由、Git 集成队列、运行时可观测性、可观测性/运维中心界面、恢复集成、安全加固、副作用日志、团队洞察、trace 存储、用量账本、退化写入时的状态一致性、Desktop 草案回归测试及 Desktop 夹具/实时守卫）。v0.4.1 候选的完整运行以 0 退出：970 通过、0 失败，4 个既有的受平台条件限制的 POSIX 权限探针跳过。[历史 v0.4.0 验证证据](./docs/v0.4-verification-evidence.md)记录较早的 18 套件、248 测试门禁及其安装包证据。模板草案探针与打包 Desktop 草案回归是独立的 Electron 运行，不由该门禁重新生成。随后执行 `pnpm verify:git-artifact`；`pnpm verify:release` 与 `pnpm verify:readme` 单独校验元数据。`pnpm verify:coverage` 也会自动发现随包测试。`docs/*-verification/` 下的报告是独立的 headless Chromium mock-host 证据，`pnpm verify` 不会重新生成；安装包 Desktop 运行同样独立于该门禁。
 
 ## 许可证
 

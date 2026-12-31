@@ -5,7 +5,7 @@ name: Fork CI
 # v0.3 suites (security, templates, per-agent controls, budgets, worktrees, recovery, operations/controls UI)
 # are part of `pnpm verify` through `pnpm verify:v03`. v0.4 suites (traces, usage ledger, control center,
 # fallback policy, observability, hardened security, integration queue, rollback journal, insights and UI)
-# are part of it through `pnpm verify:v04` (18 explicit suites, including the packaged Desktop template draft regression); the coverage gate also auto-discovers them.
+# are part of it through `pnpm verify:v04` (19 explicit suites, including degraded state-write consistency and the packaged Desktop template draft regression); the coverage gate also auto-discovers them.
 # Timeouts allow for those suites and the coverage rerun on hosted runners.
 on:
   push:

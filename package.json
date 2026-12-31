@@ -1,6 +1,6 @@
 {
   "name": "@nanmicoder/dsh-agent-teams",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "AgentTeams for DeepSeek Harness: multi-agent team collaboration (captain, members, tasks with dependencies, messaging) driven by natural language, with a tree monitor in the web GUI",
   "icon": "./assets/icon.png",
   "type": "module",
@@ -128,7 +128,7 @@
     "verify:source-runner": "node --test scripts/harness-source-verify.test.mjs",
     "verify:git-artifact": "node scripts/git-artifacts.mjs",
     "verify:v03": "node --test scripts/team-security.test.mjs scripts/recovery-checkpoints.test.mjs scripts/recovery-tools.test.mjs scripts/template-library.test.mjs scripts/agent-controls.test.mjs scripts/agent-controls-integration.test.mjs scripts/resource-governor.test.mjs scripts/worktree-isolation.test.mjs scripts/runtime-operations.test.mjs scripts/agent-controls-ui.test.mjs scripts/operations-ui.test.mjs scripts/template-studio-ui.test.mjs",
-    "verify:v04": "node --test scripts/control-center-runtime.test.mjs scripts/control-center-ui.test.mjs scripts/desktop-e2e-harness.test.mjs scripts/desktop-e2e-live-guard.test.mjs scripts/fallback-policy-api.test.mjs scripts/fallback-policy-ui.test.mjs scripts/integration-insights-routes.test.mjs scripts/integration-queue.test.mjs scripts/observability-ui.test.mjs scripts/operations-hub-ui.test.mjs scripts/recovery-integration.test.mjs scripts/runtime-observability.test.mjs scripts/security-hardening.test.mjs scripts/side-effect-journal.test.mjs scripts/team-insights.test.mjs scripts/trace-store.test.mjs scripts/usage-budget-ledger.test.mjs scripts/desktop-template-draft-e2e.test.mjs",
+    "verify:v04": "node --test scripts/control-center-runtime.test.mjs scripts/control-center-ui.test.mjs scripts/desktop-e2e-harness.test.mjs scripts/desktop-e2e-live-guard.test.mjs scripts/fallback-policy-api.test.mjs scripts/fallback-policy-ui.test.mjs scripts/integration-insights-routes.test.mjs scripts/integration-queue.test.mjs scripts/observability-ui.test.mjs scripts/operations-hub-ui.test.mjs scripts/recovery-integration.test.mjs scripts/runtime-observability.test.mjs scripts/security-hardening.test.mjs scripts/side-effect-journal.test.mjs scripts/team-insights.test.mjs scripts/trace-store.test.mjs scripts/usage-budget-ledger.test.mjs scripts/state-write-consistency.test.mjs scripts/desktop-template-draft-e2e.test.mjs",
     "verify:issue-regressions": "node --test scripts/issue-188.test.mjs scripts/issue-189.test.mjs scripts/issue-205.test.mjs scripts/issue-234.test.mjs scripts/issue-236.test.mjs scripts/issue-236-stale-module.test.mjs scripts/issue-262.test.mjs scripts/issue-305.test.mjs scripts/issue-259.test.mjs scripts/issue-272.test.mjs scripts/issue-336.test.mjs scripts/issue-366.test.mjs",
     "verify:legacy-session-repair": "node --test scripts/legacy-session-source-repair.test.mjs",
     "verify:lineage-identity": "node --test scripts/lineage-identity.test.mjs"

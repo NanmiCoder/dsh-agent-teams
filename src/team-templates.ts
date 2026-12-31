@@ -15,11 +15,12 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { normalizeTeamProfileConfig, type TeamProfileConfig, type TeamProfileMemberConfig, type TeamProfileTaskConfig } from './profiles.ts'
 import { atomicWriteText } from './state.ts'
+import { discardIncompleteLockFile, isLockContentionError, reclaimStaleLockFile, releaseOwnedLockFile, retryLockFilesystemOperation } from './file-lock.ts'
 import { TASK_KINDS, type ReviewPolicy, type TaskKind, type TeamMember, type TeamState, type TeamTask } from './types.ts'
 
 /** Schema version written into every stored template and the store file. */
@@ -677,40 +678,68 @@ async function writeStoreFile(file: string, templates: CustomTeamTemplate[]): Pr
 
 const processLocks = new Map<string, Promise<void>>()
 
-async function acquireFileLock(lockPath: string): Promise<void> {
+async function acquireFileLock(lockPath: string): Promise<string> {
   try {
     await mkdir(dirname(lockPath), { recursive: true })
   } catch (error: unknown) {
     throw new TeamTemplateError('io', `cannot prepare template lock directory: ${String(error)}`, 500)
   }
+  const token = randomUUID()
   const deadline = Date.now() + TEMPLATE_LOCK_TIMEOUT_MS
+  let observedLock = false
   for (;;) {
+    let handle: Awaited<ReturnType<typeof open>>
     try {
-      const handle = await open(lockPath, 'wx')
-      try {
-        await handle.writeFile(JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }), 'utf8')
-      } finally {
-        await handle.close()
-      }
-      return
+      handle = await open(lockPath, 'wx')
     } catch (error: unknown) {
-      if (errorCode(error) !== 'EEXIST') {
+      const code = errorCode(error)
+      if (code !== 'EEXIST' && !isLockContentionError(error)) {
         throw new TeamTemplateError('io', `cannot create template store lock: ${error instanceof Error ? error.message : String(error)}`, 500)
       }
+      let info: Awaited<ReturnType<typeof stat>>
       try {
-        const info = await stat(lockPath)
-        if (Date.now() - info.mtimeMs > TEMPLATE_LOCK_STALE_MS) {
-          await rm(lockPath, { force: true })
+        info = await retryLockFilesystemOperation(() => stat(lockPath), { deadline, maxAttempts: Number.MAX_SAFE_INTEGER, baseDelayMs: 2, maxDelayMs: 15 })
+      } catch (statError: unknown) {
+        if (errorCode(statError) === 'ENOENT') {
+          if (Date.now() >= deadline) {
+            if (code === 'EEXIST' || observedLock) throw new TeamTemplateError('busy', 'template store is busy; retry shortly', 503)
+            throw new TeamTemplateError('io', `cannot create template store lock: ${error instanceof Error ? error.message : String(error)}`, 500)
+          }
+          await delay(15 + Math.floor(Math.random() * 20))
           continue
         }
-      } catch (statError: unknown) {
-        if (errorCode(statError) === 'ENOENT') continue
+        throw new TeamTemplateError('io', `cannot inspect template store lock: ${statError instanceof Error ? statError.message : String(statError)}`, 500)
+      }
+      observedLock = true
+      if (Date.now() - info.mtimeMs > TEMPLATE_LOCK_STALE_MS) {
+        let reclaimed: boolean
+        try {
+          reclaimed = await reclaimStaleLockFile(lockPath, { staleMs: TEMPLATE_LOCK_STALE_MS, deadline })
+        } catch (recoveryError: unknown) {
+          throw new TeamTemplateError('io', `cannot recover stale template store lock: ${recoveryError instanceof Error ? recoveryError.message : String(recoveryError)}`, 500)
+        }
+        if (reclaimed) continue
       }
       if (Date.now() > deadline) {
         throw new TeamTemplateError('busy', 'template store is busy; retry shortly', 503)
       }
       await delay(15 + Math.floor(Math.random() * 20))
+      continue
     }
+    try {
+      await handle.writeFile(JSON.stringify({ pid: process.pid, token, createdAt: new Date().toISOString() }), 'utf8')
+    } catch (error) {
+      try { await handle.close() } catch { /* original write failure wins */ }
+      await discardIncompleteLockFile(lockPath)
+      throw error
+    }
+    try {
+      await handle.close()
+    } catch (error) {
+      await discardIncompleteLockFile(lockPath)
+      throw error
+    }
+    return token
   }
 }
 
@@ -723,11 +752,17 @@ async function withTemplateStoreLock<T>(file: string, fn: () => Promise<T>): Pro
   processLocks.set(file, tail)
   await previous.catch(() => undefined)
   try {
-    await acquireFileLock(`${file}.lock`)
+    const lockPath = `${file}.lock`
+    const token = await acquireFileLock(lockPath)
     try {
       return await fn()
     } finally {
-      await rm(`${file}.lock`, { force: true }).catch(() => undefined)
+      try {
+        // Only remove the lock while its on-disk token still names this acquisition.
+        await releaseOwnedLockFile(lockPath, token)
+      } catch (releaseError: unknown) {
+        throw new TeamTemplateError('io', `cannot release template store lock: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`, 500)
+      }
     }
   } finally {
     release()

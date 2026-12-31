@@ -15,6 +15,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { redactTraceString } from './trace-store.ts'
+import { discardIncompleteLockFile, isLockContentionError, reclaimStaleLockFile, releaseOwnedLockFile, retryLockFilesystemOperation } from './file-lock.ts'
 import type { TokenCategoryCounts } from './resource-governor.ts'
 
 export const INSIGHTS_SCHEMA = 'agent-teams-insights'
@@ -1648,42 +1649,44 @@ export function parseInsightsRecord(input: string | Uint8Array): StoredInsightsR
 }
 
 function delay(ms: number): Promise<void> {
-  return new Promise((done) => { setTimeout(done, ms) })
+  return new Promise((done) => { setTimeout(done, Math.max(0, ms)) })
 }
 
 async function releaseFileLock(lockPath: string, token: string): Promise<void> {
-  try {
-    const text = await readFile(lockPath, 'utf8')
-    let parsed: unknown
-    try { parsed = JSON.parse(text) } catch { return }
-    if (isPlainObject(parsed) && parsed.token === token) await unlink(lockPath)
-  } catch {
-    // A missing lock is already released. Never replace the operation's real error.
-  }
+  // Only delete while the on-disk token still names this acquisition. Bounded
+  // contention retries live in the shared helper; permanent I/O errors are not hidden.
+  await releaseOwnedLockFile(lockPath, token)
 }
 
 async function acquireFileLock(lockPath: string, timeoutMs: number, staleMs: number): Promise<string> {
   const token = randomUUID()
   const started = Date.now()
+  const deadline = started + timeoutMs
   let attempt = 0
+  let observedLock = false
   for (;;) {
     let handle: Awaited<ReturnType<typeof open>> | undefined
     try {
       handle = await open(lockPath, 'wx')
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
-      if (code !== 'EEXIST') throw error
+      if (code !== 'EEXIST' && !isLockContentionError(error)) throw error
+      let info: Awaited<ReturnType<typeof stat>>
       try {
-        const info = await stat(lockPath)
-        if (Date.now() - info.mtimeMs > staleMs) {
-          try { await unlink(lockPath) } catch (unlinkError) {
-            if ((unlinkError as NodeJS.ErrnoException).code !== 'ENOENT') throw unlinkError
-          }
-          continue
-        }
+        info = await retryLockFilesystemOperation(() => stat(lockPath), { deadline, maxAttempts: Number.MAX_SAFE_INTEGER, baseDelayMs: 2, maxDelayMs: 15 })
       } catch (statError) {
-        if ((statError as NodeJS.ErrnoException).code === 'ENOENT') continue
-        throw statError
+        if ((statError as NodeJS.ErrnoException).code !== 'ENOENT') throw statError
+        if (Date.now() >= deadline) {
+          if (code === 'EEXIST' || observedLock) fail('lock_timeout', 'timed out waiting for insights store lock ' + lockPath)
+          throw error
+        }
+        attempt += 1
+        await delay(Math.min(50, 4 + attempt * 3))
+        continue
+      }
+      observedLock = true
+      if (Date.now() - info.mtimeMs > staleMs) {
+        if (await reclaimStaleLockFile(lockPath, { staleMs, deadline })) continue
       }
       if (Date.now() - started >= timeoutMs) fail('lock_timeout', 'timed out waiting for insights store lock ' + lockPath)
       await delay(Math.min(50, 4 + attempt * 3))
@@ -1693,12 +1696,12 @@ async function acquireFileLock(lockPath: string, timeoutMs: number, staleMs: num
     try {
       await handle.writeFile(JSON.stringify({ pid: process.pid, token, at: Date.now() }) + '\n', 'utf8')
       await handle.sync()
+      await handle.close()
     } catch (error) {
       try { await handle.close() } catch { /* already closing on failure */ }
-      try { await unlink(lockPath) } catch { /* best effort cleanup of our own incomplete lock */ }
+      await discardIncompleteLockFile(lockPath)
       throw error
     }
-    await handle.close()
     return token
   }
 }

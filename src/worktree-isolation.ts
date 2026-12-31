@@ -14,6 +14,7 @@ import { realpathSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { hostname } from 'node:os'
 import * as path from 'node:path'
+import { discardIncompleteLockFile, isLockContentionError, lockFileErrorCode, retryLockFilesystemOperation } from './file-lock.ts'
 
 export const WORKTREE_RECORD_VERSION = 1 as const
 export const WORKTREE_STATES = ['provisioning', 'ready', 'failed', 'cleanup_pending', 'removed'] as const
@@ -879,50 +880,124 @@ export async function acquireRepositoryLock(lockFile: string, options: Repositor
   const token = randomBytes(16).toString('hex')
   const owner: RepositoryLockOwner = Object.freeze({ token, pid: process.pid, hostname: hostname(), createdAt: new Date().toISOString(), ...(policy.owner ?? {}) })
   const started = Date.now()
+  const deadline = started + policy.acquireTimeoutMs
   let waited = 0
   for (;;) {
     let created = false
+    let createContention: unknown
     try {
       const handle = await fs.open(lockFile, 'wx')
+      let failure: unknown
+      let failed = false
       try {
         await handle.writeFile(JSON.stringify(owner) + '\n', 'utf8')
         await handle.sync().catch(() => undefined)
-      } finally { await handle.close() }
+      } catch (error) { failure = error; failed = true }
+      try {
+        await handle.close()
+      } catch (error) { if (!failed) { failure = error; failed = true } }
+      if (failed) {
+        // Do not route a write/close failure through contention classification:
+        // this attempt created the file, owns it, and must remove the incomplete token.
+        await discardIncompleteLockFile(lockFile)
+        throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to initialize repository lock ' + lockFile + ': ' + errorMessage(failure), { lockFile, owner, cause: failure })
+      }
       created = true
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException | null | undefined)?.code
-      if (code !== 'EEXIST') throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to create repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+      if (error instanceof RepositoryLockError) throw error
+      const code = lockFileErrorCode(error)
+      if (code !== 'EEXIST') {
+        if (!isLockContentionError(error)) throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to create repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+        // EPERM/EACCES/EBUSY may be a transient Windows sharing or delete-pending
+        // collision. Probe below; only bounded retry is allowed, never success.
+        createContention = error
+      }
     }
     if (created) break
     let observed: { mtimeMs: number } | null = null
-    try { observed = await fs.stat(lockFile) } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
-      throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to inspect repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
-    }
-    if (Date.now() - observed.mtimeMs >= policy.staleAfterMs) {
-      const tombstone = lockFile + '.stale-' + process.pid + '-' + randomBytes(6).toString('hex')
-      try {
-        await fs.rename(lockFile, tombstone)
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException | null | undefined)?.code
-        if (code === 'ENOENT') continue
-        // A sharing violation means another process is actively touching it; retry within the timeout.
-        if (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to recover stale repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
-      }
-      if (await pathExists(tombstone)) {
-        let stillStale = false
-        try { stillStale = Date.now() - (await fs.stat(tombstone)).mtimeMs >= policy.staleAfterMs } catch { stillStale = true }
-        if (stillStale) {
-          try { await fs.unlink(tombstone) } catch { /* a leftover tombstone never blocks acquisition */ }
+    try {
+      observed = await retryLockFilesystemOperation(() => fs.stat(lockFile), { deadline, maxAttempts: Number.MAX_SAFE_INTEGER, baseDelayMs: Math.max(1, Math.min(policy.pollMinMs, 20)), maxDelayMs: Math.max(1, Math.min(policy.pollMaxMs, 50)) })
+    } catch (error) {
+      if (lockFileErrorCode(error) === 'ENOENT') {
+        if (Date.now() >= deadline) {
+          if (createContention !== undefined) {
+            throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to create repository lock ' + lockFile + ': ' + errorMessage(createContention), { lockFile, owner, cause: createContention })
+          }
+          // An EEXIST holder released at the deadline: fall through to the normal timeout report.
+        } else {
+          // Do not spin when a contended entry is repeatedly appearing/disappearing.
+          await lockDelay(Math.max(1, Math.min(policy.pollMinMs, 15)))
           continue
         }
-        // The owner heartbeated between our stat and rename. Restore the lock
-        // without overwriting any new owner that may already have won the path.
-        try { await fs.link(tombstone, lockFile) } catch (error) {
-          const code = (error as NodeJS.ErrnoException | null | undefined)?.code
-          if (code !== 'EEXIST') { try { await fs.copyFile(tombstone, lockFile, 1) } catch { /* another owner or a transient sharing error; keep waiting */ } }
+      } else {
+        throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to inspect repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+      }
+    }
+    if (observed !== null && Date.now() - observed.mtimeMs >= policy.staleAfterMs) {
+      const tombstone = lockFile + '.stale-' + process.pid + '-' + randomBytes(6).toString('hex')
+      let renamed = false
+      try {
+        await retryLockFilesystemOperation(() => fs.rename(lockFile, tombstone), { deadline, maxAttempts: 6, baseDelayMs: 1, maxDelayMs: 15 })
+        renamed = true
+      } catch (error) {
+        const code = lockFileErrorCode(error)
+        if (code === 'ENOENT') continue
+        // Sharing violations are retried on subsequent polls within the timeout.
+        if (!isLockContentionError(error)) {
+          throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to recover stale repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
         }
-        try { await fs.unlink(tombstone) } catch { /* best effort */ }
+      }
+      if (renamed) {
+        let moved: { mtimeMs: number } | null = null
+        try {
+          moved = await retryLockFilesystemOperation(() => fs.stat(tombstone), { deadline, maxAttempts: Number.MAX_SAFE_INTEGER, baseDelayMs: 1, maxDelayMs: 15 })
+        } catch (error) {
+          if (lockFileErrorCode(error) !== 'ENOENT') {
+            throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to inspect recovered repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+          }
+        }
+        if (moved !== null) {
+          const stillStale = Date.now() - moved.mtimeMs >= policy.staleAfterMs
+          if (stillStale) {
+            // Only the tombstone we just moved, and only while it is still stale, is removed.
+            try {
+              await retryLockFilesystemOperation(async () => {
+                try { await fs.unlink(tombstone) } catch (error) { if (lockFileErrorCode(error) !== 'ENOENT') throw error }
+              }, { deadline, maxAttempts: 10, baseDelayMs: 1, maxDelayMs: 15 })
+            } catch (error) {
+              throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to remove stale repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+            }
+            continue
+          }
+          // The owner heartbeated between stat and rename. Restore the lock
+          // without overwriting a newer owner. A still-fresh foreign lock is never deleted.
+          let restored = false
+          try {
+            await retryLockFilesystemOperation(() => fs.link(tombstone, lockFile), { deadline, maxAttempts: 6, baseDelayMs: 1, maxDelayMs: 15 })
+            restored = true
+          } catch (error) {
+            const code = lockFileErrorCode(error)
+            if (code !== 'EEXIST') {
+              try {
+                await retryLockFilesystemOperation(() => fs.copyFile(tombstone, lockFile, 1), { deadline, maxAttempts: 6, baseDelayMs: 1, maxDelayMs: 15 })
+                restored = true
+              } catch (copyError) {
+                if (lockFileErrorCode(copyError) !== 'EEXIST') {
+                  throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to restore renewed repository lock ' + lockFile + ': ' + errorMessage(copyError), { lockFile, owner, cause: copyError })
+                }
+              }
+            }
+          }
+          if (restored) {
+            try {
+              await retryLockFilesystemOperation(async () => {
+                try { await fs.unlink(tombstone) } catch (error) { if (lockFileErrorCode(error) !== 'ENOENT') throw error }
+              }, { deadline, maxAttempts: 6, baseDelayMs: 1, maxDelayMs: 15 })
+            } catch (error) {
+              throw new RepositoryLockError('REPOSITORY_LOCK_IO', 'Unable to finish restoring renewed repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
+            }
+          }
+        }
       }
     }
     const elapsed = Date.now() - started
@@ -958,12 +1033,14 @@ export async function acquireRepositoryLock(lockFile: string, options: Repositor
       released = true
       clearInterval(heartbeat)
       let raw: string
-      try { raw = await fs.readFile(lockFile, 'utf8') } catch (error) {
+      try { raw = await retryLockFilesystemOperation(() => fs.readFile(lockFile, 'utf8')) } catch (error) {
         throw new RepositoryLockError('REPOSITORY_LOCK_LOST', 'Repository lock disappeared before release: ' + lockFile, { lockFile, owner, cause: error })
       }
       const current = parseRepositoryLockOwner(raw)
       if (current?.token !== token) throw new RepositoryLockError('REPOSITORY_LOCK_LOST', 'Repository lock is no longer owned by this handle: ' + lockFile, { lockFile, ...(current !== null ? { owner: current } : {}) })
-      try { await fs.unlink(lockFile) } catch (error) {
+      try {
+        await retryLockFilesystemOperation(() => fs.unlink(lockFile))
+      } catch (error) {
         throw new RepositoryLockError('REPOSITORY_LOCK_LOST', 'Unable to release repository lock ' + lockFile + ': ' + errorMessage(error), { lockFile, owner, cause: error })
       }
     },

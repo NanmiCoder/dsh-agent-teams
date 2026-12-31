@@ -40,6 +40,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, readFile, stat, truncate, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve as resolvePath, basename } from 'node:path'
+import { discardIncompleteLockFile, isLockContentionError, reclaimStaleLockFile, releaseOwnedLockFile, retryLockFilesystemOperation } from './file-lock.ts'
 
 export const TRACE_RECORD_VERSION = 1 as const
 export const TRACE_BUNDLE_SCHEMA = 'agent-teams-trace-bundle' as const
@@ -964,46 +965,60 @@ function sleep(ms: number): Promise<void> {
 async function acquireFileLock(lockPath: string, timeoutMs: number, staleMs: number): Promise<() => Promise<void>> {
   const token = randomUUID()
   const started = Date.now()
+  const deadline = started + timeoutMs
   let attempt = 0
+  let observedLock = false
+  const timeout = (): never => { throw new TraceStoreError('lock_timeout', 'timed out after ' + timeoutMs + 'ms waiting for trace store lock') }
   for (;;) {
+    let handle: Awaited<ReturnType<typeof open>>
     try {
-      const handle = await open(lockPath, 'wx')
-      try {
-        await handle.writeFile(JSON.stringify({ pid: process.pid, token, at: Date.now() }), 'utf8')
-        await handle.sync()
-      } finally {
-        await handle.close()
-      }
-      return async () => {
-        try {
-          const raw = await readFile(lockPath, 'utf8')
-          let parsed: unknown
-          try { parsed = JSON.parse(raw) } catch { return }
-          if (isPlainObject(parsed) && parsed['token'] === token) {
-            try { await unlink(lockPath) } catch (error) { if (errorCodeOf(error) !== 'ENOENT') throw error }
-          }
-        } catch (error) {
-          if (errorCodeOf(error) !== 'ENOENT') throw error
-        }
-      }
+      handle = await open(lockPath, 'wx')
     } catch (error) {
-      if (errorCodeOf(error) !== 'EEXIST') throw error
+      const code = errorCodeOf(error)
+      if (code !== 'EEXIST' && !isLockContentionError(error)) throw error
+      let info: Awaited<ReturnType<typeof stat>>
       try {
-        const info = await stat(lockPath)
-        if (Date.now() - info.mtimeMs > staleMs) {
-          try { await unlink(lockPath) } catch (unlinkError) { if (errorCodeOf(unlinkError) !== 'ENOENT') throw unlinkError }
-          continue
-        }
+        info = await retryLockFilesystemOperation(() => stat(lockPath), { deadline, maxAttempts: Number.MAX_SAFE_INTEGER, baseDelayMs: 2, maxDelayMs: 15 })
       } catch (statError) {
-        if (errorCodeOf(statError) === 'ENOENT') continue
-        throw statError
+        if (errorCodeOf(statError) !== 'ENOENT') throw statError
+        if (Date.now() >= deadline) {
+          if (code === 'EEXIST' || observedLock) timeout()
+          throw error
+        }
+        attempt += 1
+        await sleep(Math.min(LOCK_RETRY_MAX_MS, LOCK_RETRY_BASE_MS + attempt * 2) + Math.floor(Math.random() * 5))
+        continue
       }
-      if (Date.now() - started >= timeoutMs) {
-        throw new TraceStoreError('lock_timeout', 'timed out after ' + timeoutMs + 'ms waiting for trace store lock')
+      observedLock = true
+      if (Date.now() - info.mtimeMs > staleMs) {
+        if (await reclaimStaleLockFile(lockPath, { staleMs, deadline })) continue
       }
+      if (Date.now() >= deadline) timeout()
       attempt += 1
       const delay = Math.min(LOCK_RETRY_MAX_MS, LOCK_RETRY_BASE_MS + attempt * 2) + Math.floor(Math.random() * 5)
       await sleep(delay)
+      continue
+    }
+    try {
+      await handle.writeFile(JSON.stringify({ pid: process.pid, token, at: Date.now() }), 'utf8')
+      await handle.sync()
+    } catch (error) {
+      // This exclusive file was never returned as a lock handle. Close it and
+      // discard only our incomplete token file; propagate the original error.
+      try { await handle.close() } catch { /* original write/sync failure wins */ }
+      await discardIncompleteLockFile(lockPath)
+      throw error
+    }
+    try {
+      await handle.close()
+    } catch (error) {
+      await discardIncompleteLockFile(lockPath)
+      throw error
+    }
+    return async () => {
+      // Every sharing error is retried for a bounded interval; a permanent error
+      // propagates and a foreign or unreadable lock is never removed.
+      await releaseOwnedLockFile(lockPath, token)
     }
   }
 }

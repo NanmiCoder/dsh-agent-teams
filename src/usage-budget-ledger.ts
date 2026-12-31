@@ -39,6 +39,7 @@ import {
   type TokenCategoryCounts,
   type TokenCounts,
 } from './resource-governor.ts'
+import { discardIncompleteLockFile, isLockContentionError, reclaimStaleLockFile, releaseOwnedLockFile, retryLockFilesystemOperation } from './file-lock.ts'
 
 export const USAGE_LEDGER_SCHEMA = 'agent-teams-usage-budget-ledger'
 export const USAGE_LEDGER_VERSION = 1
@@ -1156,45 +1157,65 @@ async function acquireFileLock(lockPath: string, timeoutMs: number, staleMs: num
   const token = randomUUID()
   const deadline = Date.now() + timeoutMs
   let attempt = 0
+  let observedLock = false
   for (;;) {
+    let handle: Awaited<ReturnType<typeof open>> | undefined
     try {
-      const handle = await open(lockPath, 'wx')
-      try {
-        await handle.writeFile(JSON.stringify({ pid: process.pid, token, at: Date.now() }), 'utf8')
-        await handle.sync()
-      } finally {
-        await handle.close()
-      }
-      return {
-        async release(): Promise<void> {
-          try {
-            const text = await readFile(lockPath, 'utf8')
-            const info: unknown = JSON.parse(text)
-            if (isPlainObject(info) && info.token === token) {
-              try { await unlink(lockPath) } catch (error) { if (errnoCode(error) !== 'ENOENT') throw error }
-            }
-          } catch (error) {
-            if (errnoCode(error) !== 'ENOENT') {
-              // A lock file that cannot be read or parsed is left for stale recovery.
-            }
-          }
-        },
-      }
+      handle = await open(lockPath, 'wx')
     } catch (error) {
-      if (errnoCode(error) !== 'EEXIST') throw error
+      const code = errnoCode(error)
+      // EEXIST is a definite contended lock. Windows may instead report an
+      // ambiguous sharing/permission code while another process deletes or
+      // scans the entry; only that ambiguity is eligible for bounded retry.
+      if (code !== 'EEXIST' && !isLockContentionError(error)) throw error
+      let info: Awaited<ReturnType<typeof stat>>
       try {
-        const info = await stat(lockPath)
-        if (Date.now() - info.mtimeMs > staleMs) {
-          try { await unlink(lockPath) } catch (unlinkError) { if (errnoCode(unlinkError) !== 'ENOENT') throw unlinkError }
-          continue
-        }
+        info = await retryLockFilesystemOperation(() => stat(lockPath), { deadline, maxAttempts: Number.MAX_SAFE_INTEGER, baseDelayMs: 2, maxDelayMs: 15 })
       } catch (statError) {
-        if (errnoCode(statError) === 'ENOENT') continue
-        throw statError
+        if (errnoCode(statError) !== 'ENOENT') throw statError
+        if (Date.now() >= deadline) {
+          if (code === 'EEXIST' || observedLock) fail('lock_timeout', 'timed out waiting for usage ledger lock ' + lockPath)
+          // The path never existed: this is a genuine create/permission failure, not a busy lock.
+          throw error
+        }
+        attempt += 1
+        await delay(Math.min(50, 4 + attempt * 3))
+        continue
       }
-      if (Date.now() >= deadline) fail('lock_timeout', 'timed out waiting for usage ledger lock ' + lockPath)
+      observedLock = true
+      if (Date.now() - info.mtimeMs > staleMs) {
+        if (await reclaimStaleLockFile(lockPath, { staleMs, deadline })) continue
+      }
+      if (Date.now() >= deadline) {
+        fail('lock_timeout', 'timed out waiting for usage ledger lock ' + lockPath)
+      }
       attempt += 1
       await delay(Math.min(50, 4 + attempt * 3))
+      continue
+    }
+    if (handle === undefined) continue
+    try {
+      await handle.writeFile(JSON.stringify({ pid: process.pid, token, at: Date.now() }), 'utf8')
+      await handle.sync()
+    } catch (error) {
+      // We created this exclusive file and never published ownership. Close,
+      // then remove only this incomplete lock (bounded retry for sharing errors).
+      try { await handle.close() } catch { /* original write/sync failure wins */ }
+      await discardIncompleteLockFile(lockPath)
+      throw error
+    }
+    try {
+      await handle.close()
+    } catch (error) {
+      await discardIncompleteLockFile(lockPath)
+      throw error
+    }
+    return {
+      async release(): Promise<void> {
+        // Ownership is re-read while holding no stale in-memory assumption.
+        // Missing/foreign/unreadable locks are never deleted; persistent errors throw.
+        await releaseOwnedLockFile(lockPath, token)
+      },
     }
   }
 }

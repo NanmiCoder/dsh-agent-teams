@@ -1,0 +1,11 @@
+✔ real local bare remote: push requires matching recorded approval and only creates the isolated branch (2826.4313ms)
+✔ draft PR publication binds approval to exact facts, pushes real isolated branch, is idempotent and reconciles an uncertain response (2820.1064ms)
+✔ GitHub webhook HMAC, actor/repository gates, poll shape and durable trigger dedupe (914.4107ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6672.3176

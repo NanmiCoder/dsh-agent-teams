@@ -1,0 +1,39 @@
+✔ detached worker completes after supervisor closes, persists completion, disposes once, and timer watchdog emits digests (660.6428ms)
+✔ pause finishes the in-flight step, releases the lease, and resume starts a fresh worker without repeating completed effects (1046.3296ms)
+✔ cancelRun aborts a running step through the real worker signal and records a terminal cancellation (291.7921ms)
+✔ approval and plan validation fail closed, and a step failure is terminal with a durable alert (1469.3402ms)
+✔ crash after a non-retry-safe effect blocks as unknown, raises/acks alerts, and resumes only after explicit reconciliation without repeating completed effects (1283.555ms)
+✔ retrySafe opts an interrupted step into automatic replay, records the reset, and can duplicate its safe effect (1071.0047ms)
+✔ stopRun is graceful for a responsive worker and forced revocation kills an unresponsive worker, whose running step then requires reconciliation (1035.215ms)
+✔ a live worker excludes duplicate workers through the durable lease and kernel OS lock, including a separate CLI process (1113.3957ms)
+✔ a revoked lease fences a still-running worker so its resolved step effect and completion cannot commit (420.0646ms)
+✔ per-run logs rotate at a strict byte bound, keep only current and one predecessor, and tail reads are bounded (401.308ms)
+✔ absolute path helpers and worker missing-run handling are explicit (3.8675ms)
+✔ repeated watchdog recovery ticks reserve one replacement and never spawn a stampede (1365.0573ms)
+✔ canonical JSON is deterministic and rejects non-JSON values (4.5181ms)
+✔ open validation, genesis, CRUD, CAS, tombstones, deduplicated mutations and read-only transactions (80.67ms)
+✔ invalid arguments and handles are rejected without changing committed state (21.8589ms)
+✔ thrown callbacks, constraint failures, async returns and beforeCommit interruptions roll back all writes and leave the anchor at the prior head (25.2042ms)
+✔ a real child transaction blocks another process with bounded busy errors and commits atomically when released (486.7388ms)
+✔ SIGKILL during an uncommitted child transaction leaves no records, no commit row and no partial read or anchor advance (140.3795ms)
+✔ an acknowledged commit in a child survives SIGKILL with the connection open; the parent reads it from WAL and the anchor witnesses recovery (160.9073ms)
+✔ WAL tail damage and committed-frame damage are distinguished by the anchor; stale ancestors catch up only on the same commit chain (70.4342ms)
+✔ raw record and commit-chain corruption is reported without repair; malformed head and unsupported schema fail on open (105.255ms)
+✔ three independent writer processes serialize increments and commits without lost updates, and reopen has intact chain and current anchor (454.5674ms)
+✔ v0.4.2 migration imports team.json and a valid recovery checkpoint atomically and idempotently, leaves legacy bytes untouched, and rejects changed sources (30.0698ms)
+✔ migration handles an absent or invalid recovery checkpoint honestly while importing the authoritative team state (41.6872ms)
+✔ torn or missing legacy team state fails closed before any write; beforeCommit interruption and a real killed migration child roll back completely and can be retried (297.4678ms)
+✔ two real migration processes race on one store: one commits, the other observes already_migrated, and the durable state is written once (130.1771ms)
+✔ OS lock names, option validation, metadata and idempotent release (42.7639ms)
+✔ a live owner is exclusive, stale-looking metadata never steals the lock, and token loss refuses unsafe release (415.7945ms)
+✔ real child process holds the kernel lock across parent and contender; release hands off without overlap (612.4029ms)
+✔ SIGKILL of a lock holder is released by the OS; leftover owner metadata is reported and replaced, never trusted as a lease (267.2912ms)
+✔ four independent processes contend with bounded retries and strictly serialized critical sections (415.709ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10315.5886

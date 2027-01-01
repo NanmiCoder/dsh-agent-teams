@@ -56,6 +56,11 @@ export interface AgentTeamsTaskUpdatedData {
   readonly attemptId?: string
   readonly verdict?: string
   readonly round?: number
+  /** Automatic retry generation and its durable backoff metadata, when scheduled. */
+  readonly retryCount?: number
+  readonly retryAfter?: number
+  readonly retryCode?: string
+  readonly retryReason?: string
 }
 
 /** Records one captain-only contract amendment on a task. */

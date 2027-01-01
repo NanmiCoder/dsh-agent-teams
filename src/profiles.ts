@@ -9,7 +9,9 @@
  * @module dsh-agent-teams/profiles
  */
 
+import { validateCreateTask } from './quality-gates.ts'
 import { CAPTAIN_KEY, sanitizeKey } from './state.ts'
+import { TASK_KINDS, type TaskKind, type TeamState } from './types.ts'
 
 /** Hard cap on named profiles so the usage prompt cannot grow without bound. */
 export const MAX_TEAM_PROFILES = 16
@@ -22,7 +24,12 @@ const PROFILE_KEYS = ['description', 'protocol', 'executionPrompt', 'fallback', 
 const REVIEW_POLICY_KEYS = ['requirementsMinRounds', 'requirementsMaxRounds', 'codeMaxRounds', 'maxRepairAttempts', 'requiredReviewers'] as const
 const MEMBER_KEYS = ['name', 'role', 'provider', 'model', 'reasoning_effort', 'executionPrompt', 'fallback', 'tool_policy'] as const
 const FALLBACK_KEYS = ['provider', 'model'] as const
-const TASK_KEYS = ['id', 'subject', 'description', 'assignee', 'dependencies'] as const
+const TASK_KEYS = [
+  'id', 'subject', 'description', 'assignee', 'dependencies',
+  'kind', 'round', 'objective', 'inScope', 'outOfScope', 'acceptance', 'verify',
+  'deliverables', 'nonGoals', 'reviewedTaskId', 'sourceTaskId', 'sourceFindingIds', 'coverageOf',
+] as const
+const TASK_LIST_KEYS = ['inScope', 'outOfScope', 'acceptance', 'verify', 'deliverables', 'nonGoals', 'sourceFindingIds', 'coverageOf'] as const
 
 /** One member row in a named team-profile template (unresolved). */
 export interface TeamModelFallbackConfig {
@@ -52,6 +59,22 @@ export interface TeamProfileTaskConfig {
   description?: string
   assignee?: string
   dependencies?: string[]
+  /** Structured quality-gate contract fields (same shape as agent_teams_create_task). */
+  kind?: TaskKind
+  round?: number
+  objective?: string
+  inScope?: string[]
+  outOfScope?: string[]
+  acceptance?: string[]
+  verify?: string[]
+  deliverables?: string[]
+  nonGoals?: string[]
+  /** Local seed-task id this review examines (implementation / repair). */
+  reviewedTaskId?: string
+  /** Local seed-task id that produced the findings a repair addresses. */
+  sourceTaskId?: string
+  sourceFindingIds?: string[]
+  coverageOf?: string[]
 }
 
 /** One named team-profile template from plugin config. */
@@ -91,6 +114,19 @@ export interface NormalizedProfileTask {
   assignee?: string
   dependencies: string[]
   sourceIndex: number
+  kind?: TaskKind
+  round?: number
+  objective?: string
+  inScope?: string[]
+  outOfScope?: string[]
+  acceptance?: string[]
+  verify?: string[]
+  deliverables?: string[]
+  nonGoals?: string[]
+  reviewedTaskId?: string
+  sourceTaskId?: string
+  sourceFindingIds?: string[]
+  coverageOf?: string[]
 }
 
 /** A fully validated, topologically ordered team profile. */
@@ -191,6 +227,21 @@ export function parseProfileInvocation(rawInput: string): AgentTeamsInvocation {
   }
   const goal = tokens.slice(index).join(' ')
   return profile === undefined ? { goal } : { goal, profile }
+}
+
+/**
+ * Normalize one named profile given its config directly (no config-map size
+ * cap). Used by the persistent template library, which stores arbitrary
+ * profiles outside the plugin config.
+ */
+export function normalizeTeamProfileConfig(
+  name: string,
+  config: TeamProfileConfig,
+  maxMembers: number,
+): NormalizedTeamProfile {
+  const trimmed = name.trim()
+  if (trimmed === '') throw new Error('AgentTeams profile name must be a non-empty string')
+  return normalizeListedProfile({ name: trimmed, config }, maxMembers)
 }
 
 /**
@@ -386,6 +437,7 @@ function normalizeListedProfile(
   }
 
   const tasks = topoSortTasks(draftTasks, listed.name)
+  if (taskPlanning === 'seed') assertProfileTaskContracts(listed.name, tasks)
   return omitUndefined({
     name: listed.name,
     description,
@@ -513,6 +565,22 @@ function normalizeTask(
     memberByName,
     memberByKey,
   )
+  let kind: TaskKind | undefined
+  if (raw['kind'] !== undefined) {
+    if (typeof raw['kind'] !== 'string' || !(TASK_KINDS as readonly string[]).includes(raw['kind'])) {
+      throw new Error(`${path}.kind must be one of ${TASK_KINDS.join(', ')}`)
+    }
+    kind = raw['kind'] as TaskKind
+  }
+  const round = optionalPositiveInt(raw['round'], `${path}.round`)
+  const objective = optionalNonEmptyString(raw['objective'], `${path}.objective`)
+  const lists: Partial<Record<typeof TASK_LIST_KEYS[number], string[]>> = {}
+  for (const key of TASK_LIST_KEYS) {
+    const list = optionalStringList(raw[key], `${path}.${key}`)
+    if (list !== undefined) lists[key] = list
+  }
+  const reviewedTaskId = optionalNonEmptyString(raw['reviewedTaskId'], `${path}.reviewedTaskId`)
+  const sourceTaskId = optionalNonEmptyString(raw['sourceTaskId'], `${path}.sourceTaskId`)
   return omitUndefined({
     id,
     subject,
@@ -520,7 +588,38 @@ function normalizeTask(
     assignee,
     dependencies,
     sourceIndex,
+    kind,
+    round,
+    objective,
+    inScope: lists.inScope,
+    outOfScope: lists.outOfScope,
+    acceptance: lists.acceptance,
+    verify: lists.verify,
+    deliverables: lists.deliverables,
+    nonGoals: lists.nonGoals,
+    reviewedTaskId,
+    sourceTaskId,
+    sourceFindingIds: lists.sourceFindingIds,
+    coverageOf: lists.coverageOf,
   })
+}
+
+function optionalStringList(value: unknown, path: string): string[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) throw new Error(`${path} must be an array of strings`)
+  const seen = new Set<string>()
+  const list: string[] = []
+  for (let index = 0; index < value.length; index += 1) {
+    const item = value[index]
+    if (typeof item !== 'string' || item.trim() === '') {
+      throw new Error(`${path}[${index}] must be a non-empty string`)
+    }
+    const trimmed = item.trim()
+    if (seen.has(trimmed)) continue
+    seen.add(trimmed)
+    list.push(trimmed)
+  }
+  return list.length === 0 ? undefined : list
 }
 
 function normalizeDependencies(value: unknown, path: string, taskId: string): string[] {
@@ -630,6 +729,79 @@ function topoSortTasks(tasks: NormalizedProfileTask[], profileName: string): Nor
     throw new Error(formatCycleError(profileName, cyclic))
   }
   return ordered
+}
+
+/**
+ * Run every seed task through the same quality-gate contract rules the
+ * runtime applies to agent_teams_create_task. Local task ids are mapped to
+ * their eventual runtime ids (t1..tN); cross-task references (reviewedTaskId,
+ * sourceTaskId) may point forward, so tasks materialize in repeated passes.
+ */
+function assertProfileTaskContracts(profileName: string, tasks: NormalizedProfileTask[]): void {
+  if (tasks.length === 0) return
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const actualId = (task: NormalizedProfileTask): string => `t${task.sourceIndex + 1}`
+  const team: TeamState = {
+    name: profileName,
+    id: 'profile-check',
+    captainSessionId: '',
+    createdAt: 0,
+    members: [],
+    tasks: [],
+    taskSeq: 0,
+  }
+  const remaining = [...tasks]
+  while (remaining.length > 0) {
+    let progressed = false
+    for (let index = 0; index < remaining.length; index += 1) {
+      const task = remaining[index]
+      if (task === undefined) continue
+      const mapRef = (local: string | undefined): string | undefined => {
+        if (local === undefined) return undefined
+        const target = byId.get(local)
+        return target === undefined ? local : actualId(target)
+      }
+      const targetReady = (local: string | undefined): boolean => {
+        if (local === undefined || !byId.has(local)) return true
+        const mapped = mapRef(local)
+        return team.tasks.some((item) => item.id === mapped)
+      }
+      if (!targetReady(task.reviewedTaskId) || !targetReady(task.sourceTaskId)) continue
+      const dependencies = task.dependencies.map((dep) => mapRef(dep) ?? dep)
+      const result = validateCreateTask(team, {
+        subject: task.subject,
+        description: task.description,
+        assignee: task.assignee,
+        dependencies,
+        kind: task.kind,
+        round: task.round,
+        objective: task.objective,
+        inScope: task.inScope,
+        outOfScope: task.outOfScope,
+        acceptance: task.acceptance,
+        verify: task.verify,
+        deliverables: task.deliverables,
+        nonGoals: task.nonGoals,
+        reviewedTaskId: mapRef(task.reviewedTaskId),
+        sourceTaskId: mapRef(task.sourceTaskId),
+        sourceFindingIds: task.sourceFindingIds,
+        coverageOf: task.coverageOf,
+      })
+      if (!result.ok) {
+        throw new Error(`profile "${profileName}" task "${task.id}": ${result.error}`)
+      }
+      const produced = result.task
+      if (produced === undefined) throw new Error(`profile "${profileName}" task "${task.id}" produced no task`)
+      team.tasks.push({ ...produced, id: actualId(task), subject: produced.subject ?? task.subject, status: 'pending', dependencies, attempt: 0, createdAt: 0, updatedAt: 0 })
+      remaining.splice(index, 1)
+      index -= 1
+      progressed = true
+    }
+    if (!progressed) {
+      const stuck = remaining.map((task) => `"${task.id}"`).join(', ')
+      throw new Error(`profile "${profileName}" tasks ${stuck} have unresolvable review/repair references`)
+    }
+  }
 }
 
 function formatCycleError(_profileName: string, cyclic: string[]): string {

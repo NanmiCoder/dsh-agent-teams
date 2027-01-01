@@ -1,0 +1,473 @@
+{
+  "boundary": "MOCK synthetic stateful in-memory fixture scripts/fixtures/operations-hub-browser-mock.js; not a real backend or real Git/filesystem operations",
+  "generatedAt": "2026-12-31T16:19:09.057Z",
+  "observations": [
+    {
+      "label": "owner approved exact proof revision",
+      "gets": [
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "prepare_proof",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "diff",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "draft",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "approve",
+            "itemId": "iq_pending",
+            "expectedRevision": 5,
+            "expectedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "expectedBase": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expectedTargetCommit": "1111111111111111111111111111111111111111111111111111111111111111",
+            "note": "Owner reviewed synthetic proof: budget guard only."
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "approve",
+            "itemId": "iq_pending",
+            "expectedRevision": 5,
+            "expectedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "expectedBase": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expectedTargetCommit": "1111111111111111111111111111111111111111111111111111111111111111",
+            "note": "Owner reviewed synthetic proof: budget guard only."
+          }
+        }
+      ]
+    },
+    {
+      "label": "integrated fresh approval only on explicit confirmation",
+      "gets": [
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "prepare_proof",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "diff",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "draft",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "approve",
+            "itemId": "iq_pending",
+            "expectedRevision": 5,
+            "expectedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "expectedBase": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expectedTargetCommit": "1111111111111111111111111111111111111111111111111111111111111111",
+            "note": "Owner reviewed synthetic proof: budget guard only."
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "approve",
+            "itemId": "iq_pending",
+            "expectedRevision": 5,
+            "expectedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "expectedBase": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expectedTargetCommit": "1111111111111111111111111111111111111111111111111111111111111111",
+            "note": "Owner reviewed synthetic proof: budget guard only."
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "integrate",
+            "itemId": "iq_pending",
+            "approvalId": "apr_iq_pending_01"
+          }
+        }
+      ]
+    },
+    {
+      "label": "explicit reject/withdraw requires cancelable confirmation, failed attempt preserved, then server-confirmed withdrawn with no integrate",
+      "gets": [
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "prepare_proof",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "diff",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "draft",
+            "itemId": "iq_pending"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "approve",
+            "itemId": "iq_pending",
+            "expectedRevision": 5,
+            "expectedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "expectedBase": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expectedTargetCommit": "1111111111111111111111111111111111111111111111111111111111111111",
+            "note": "Owner reviewed synthetic proof: budget guard only."
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "approve",
+            "itemId": "iq_pending",
+            "expectedRevision": 5,
+            "expectedHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "expectedBase": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expectedTargetCommit": "1111111111111111111111111111111111111111111111111111111111111111",
+            "note": "Owner reviewed synthetic proof: budget guard only."
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "integrate",
+            "itemId": "iq_pending",
+            "approvalId": "apr_iq_pending_01"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "withdraw",
+            "itemId": "iq_reject"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/integration-queue",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "withdraw",
+            "itemId": "iq_reject"
+          }
+        }
+      ]
+    },
+    {
+      "label": "partial structured 409 preserved per-item outcomes",
+      "gets": [
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=stored",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=stored",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/insights",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "snapshot"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/insights",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "snapshot"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/recovery",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "rollback",
+            "confirm": "ROLLBACK_FILE_EFFECTS",
+            "receiptIds": [
+              "rcpt_modify",
+              "rcpt_unknown"
+            ],
+            "force": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "forced unknown rollback completed after prior refusal",
+      "gets": [
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=stored",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=stored",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/insights",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "snapshot"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/insights",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "snapshot"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/recovery",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "rollback",
+            "confirm": "ROLLBACK_FILE_EFFECTS",
+            "receiptIds": [
+              "rcpt_modify",
+              "rcpt_unknown"
+            ],
+            "force": true
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/recovery",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "rollback",
+            "confirm": "ROLLBACK_FILE_EFFECTS",
+            "receiptIds": [
+              "rcpt_unknown"
+            ],
+            "force": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "worktree-scoped rollback explicit POST",
+      "gets": [
+        "/plugins/dsh-agent-teams/integration-queue?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=stored",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=stored",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/insights?sessionId=sess_demo&teamId=team_demo&view=current",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/security/audit/verify?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo&worktreeId=wt-backend-0123456789ab",
+        "/plugins/dsh-agent-teams/recovery?sessionId=sess_demo&teamId=team_demo&worktreeId=wt-backend-0123456789ab"
+      ],
+      "posts": [
+        {
+          "path": "/plugins/dsh-agent-teams/insights",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "snapshot"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/insights",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "snapshot"
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/recovery",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "rollback",
+            "confirm": "ROLLBACK_FILE_EFFECTS",
+            "receiptIds": [
+              "rcpt_modify",
+              "rcpt_unknown"
+            ],
+            "force": true
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/recovery",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "action": "rollback",
+            "confirm": "ROLLBACK_FILE_EFFECTS",
+            "receiptIds": [
+              "rcpt_unknown"
+            ],
+            "force": true
+          }
+        },
+        {
+          "path": "/plugins/dsh-agent-teams/recovery",
+          "body": {
+            "sessionId": "sess_demo",
+            "teamId": "team_demo",
+            "worktreeId": "wt-backend-0123456789ab",
+            "action": "rollback",
+            "confirm": "ROLLBACK_FILE_EFFECTS",
+            "receiptIds": [
+              "rcpt_wt_create"
+            ],
+            "force": false
+          }
+        }
+      ]
+    }
+  ]
+}

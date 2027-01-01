@@ -1,0 +1,248 @@
+/* Above-composer control dock matches DSH's TodoPanel / GoalBar column
+   geometry (card cap minus four dock insets) and elevated menu surface. */
+.dock {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: calc(
+    100% -
+    var(--dsh-composer-side-clearance, 16px) * 2 -
+    var(--dsh-composer-dock-inset, 8px) * 4
+  );
+  max-width: calc(
+    var(--dsh-composer-card-max-width, 768px) -
+    var(--dsh-composer-dock-inset, 8px) * 4
+  );
+  margin: 0 auto 6px;
+  padding: 7px 11px 7px 13px;
+  border: 0;
+  border-radius: var(--dsw-radius-md, 12px);
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-module-platform));
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: var(--dsw-elevation-panel);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+}
+
+.dockHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dockInfo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dockControls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.dockTitle {
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+  font-weight: 640;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.dockPill {
+  flex: none;
+  font-size: 11px;
+  font-weight: 620;
+  padding: 2px 8px;
+  border-radius: var(--at-radius-pill);
+  border: 1px solid var(--at-pill-running-border);
+  background: var(--at-pill-running-bg);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.dockPill[data-tone='paused'],
+.dockPill[data-tone='staged'] {
+  border-color: var(--at-pill-warn-border);
+  background: var(--at-pill-warn-bg);
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.dockPill[data-tone='halted'] {
+  border-color: var(--at-pill-muted-border);
+  background: var(--at-pill-muted-bg);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dockPill[data-tone='partial'] {
+  border-color: var(--at-pill-error-border);
+  background: var(--at-pill-error-bg);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dockMeta {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11.5px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.dockBtn {
+  flex: none;
+  min-height: 29px;
+  padding: 4px 11px;
+  border-radius: var(--at-radius-pill);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--at-border-subtle);
+  background: var(--at-surface-strong);
+  color: var(--dsw-alias-label-primary);
+  transition: background-color 140ms var(--at-ease), border-color 140ms var(--at-ease), color 140ms var(--at-ease);
+}
+
+.dockBtn:hover {
+  border-color: var(--at-accent-border);
+  background: var(--at-accent-soft);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.dockBtn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.dockBtn.dockBtnPrimary {
+  border-color: transparent;
+  background: var(--at-accent-grad);
+  box-shadow: var(--at-accent-shadow);
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.dockBtn.dockBtnPrimary:hover {
+  background: var(--at-accent-grad);
+  color: var(--dsw-alias-label-primary-inverted);
+  filter: brightness(1.04);
+}
+
+/* Matches DSH's native composer toolbar chips (PermissionSelect .trigger). */
+.toggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 6px);
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+@media (hover: hover) {
+  .toggleBtn:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.toggleBtn:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-alias-state-business-primary);
+}
+
+.costCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+  margin-top: 10px;
+  cursor: pointer;
+}
+
+.costCheck input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.costActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.panelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  transition: background-color 120ms ease;
+}
+
+.panelRow:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.navBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.rowBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.hoverCard {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 4px 0;
+}

@@ -117,3 +117,34 @@ export declare function requireToolPolicy(policies: Record<string, MemberToolPol
  * @returns the effective filter handed to `startContinuable`.
  */
 export declare function resolveMemberToolFilter(policy: MemberToolPolicy | undefined, context?: ToolPolicyContext): MemberToolFilter;
+/** Built-in role preset ids. An owner policy with the same id overrides the preset. */
+export declare const ROLE_TOOL_POLICY_PRESET_IDS: readonly ["reviewer", "tester", "coder"];
+export type RoleToolPolicyPresetId = typeof ROLE_TOOL_POLICY_PRESET_IDS[number];
+/**
+ * Frozen built-in role presets. They reuse the ordinary allow-list resolver:
+ * the four member coordination tools are added by the resolver, captain-only
+ * tools cannot be re-admitted, and an explicit member policy always wins.
+ * - reviewer: read-only inspection (no file writers and no shell).
+ * - tester: inspection plus the native shell to run tests; no file writers.
+ * - coder: workspace file inspection and editing (write/edit/apply_patch).
+ *
+ * These are model tool visibility/invocation policies, not an OS sandbox.
+ * In particular a shell admitted to tester is arbitrary code execution and
+ * is not prevented from writing files by this layer.
+ */
+export declare const ROLE_TOOL_POLICY_PRESETS: Readonly<Record<RoleToolPolicyPresetId, MemberToolPolicy>>;
+/** Canonical built-in preset id for a role, matching only trimmed, case-folded exact names. */
+export declare function roleToolPolicyPresetId(role: string | undefined): RoleToolPolicyPresetId | undefined;
+/** Merge owner-declared policies over the built-ins; owner entries win by id. */
+export declare function withRoleToolPolicyPresets(ownerPolicies?: Readonly<Record<string, MemberToolPolicy>>): Readonly<Record<string, MemberToolPolicy>>;
+/**
+ * Resolve one member's effective policy selection: an explicit id wins,
+ * otherwise a canonical built-in role selects its preset. An unrecognised
+ * role without an explicit id keeps the legacy unfiltered member behavior.
+ */
+export declare function resolveRoleToolPolicy(policies: Record<string, MemberToolPolicy>, requestedId: string | undefined, role: string | undefined): {
+    id: string;
+    policy: MemberToolPolicy;
+} | undefined;
+/** Optional allow-list names a spawn may relax only for an untouched built-in preset. */
+export declare function memberSpawnRelaxableAllow(policies: Record<string, MemberToolPolicy>, id: string): readonly string[];

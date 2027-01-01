@@ -1,0 +1,1391 @@
+{
+  "schema": "agent-teams.supervision-v05.browser-evidence.v1",
+  "target": {
+    "kind": "synthetic-browser-harness",
+    "description": "Local standalone React harness rendering SupervisionPanel against an in-page synthetic fetch mock. NOT a real DSH Desktop/host, backend, provider session, or OS integration run.",
+    "harness": ".tmp-t15-browser (temporary, not a product artifact)",
+    "port": 9335
+  },
+  "startedAt": "2027-01-01T18:16:41.655Z",
+  "finishedAt": "2027-01-01T18:17:08.688Z",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "harnessText": "AT\nGiám sát trực tiếp v0.5\nKhung mô phỏng cục bộ · dữ liệu tổng hợp, không phải máy chủ hay Desktop thật\nVI\nEN\nZH\nSáng\nTối"
+  },
+  "summary": {
+    "assertions": 131,
+    "passed": 131,
+    "failed": 0,
+    "sectionErrors": 0,
+    "runtimeExceptions": 0,
+    "consoleErrors": 0,
+    "screenshots": 34
+  },
+  "assertions": [
+    {
+      "section": "setup/baseline",
+      "name": "harness identifies itself as a local synthetic mock",
+      "passed": true,
+      "detail": "AT\nGiám sát trực tiếp v0.5\nKhung mô phỏng cục bộ · dữ liệu tổng hợp, không phải máy chủ hay Desktop thật\nVI\nEN\nZH\nSáng\nTối"
+    },
+    {
+      "section": "setup/baseline",
+      "name": "Vietnamese live control title",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "ready snapshot exposes confirmed revision 12",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "six members rendered including removed member record",
+      "passed": true,
+      "detail": 6
+    },
+    {
+      "section": "setup/baseline",
+      "name": "member statuses normalized",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "working member offers pause, paused member offers resume",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "removed member has no supervision action",
+      "passed": true,
+      "detail": 0
+    },
+    {
+      "section": "setup/baseline",
+      "name": "paused member shows recorded pause reason",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "graph renders nine task nodes",
+      "passed": true,
+      "detail": 9
+    },
+    {
+      "section": "setup/baseline",
+      "name": "graph dependency edges rendered",
+      "passed": true,
+      "detail": 6
+    },
+    {
+      "section": "setup/baseline",
+      "name": "critical path only marks unfinished chain t2 to t3",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "critical summary localized",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "blocked and completed states localized on nodes",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "default detail selects completed task awaiting review",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "review result shows stored output and review archive",
+      "passed": true
+    },
+    {
+      "section": "setup/baseline",
+      "name": "DAG filter selects are wide enough for full Vietnamese labels",
+      "passed": true,
+      "detail": "{\"state\":{\"width\":176,\"height\":33},\"assignee\":{\"width\":176,\"height\":33}}"
+    },
+    {
+      "section": "setup/baseline",
+      "name": "review badges on DAG nodes are fully readable without ellipsis",
+      "passed": true,
+      "detail": [
+        {
+          "text": "Chờ duyệt kết quả",
+          "client": 86,
+          "scroll": 86,
+          "node": {
+            "x": 279.09375,
+            "y": 244.7937469482422,
+            "width": 207,
+            "height": 104.40000915527344,
+            "top": 244.7937469482422,
+            "right": 486.09375,
+            "bottom": 349.1937561035156,
+            "left": 279.09375
+          },
+          "rect": {
+            "x": 400.00311279296875,
+            "y": 328.3671875,
+            "width": 77.09063720703125,
+            "height": 12.7265625,
+            "top": 328.3671875,
+            "right": 477.09375,
+            "bottom": 341.09375,
+            "left": 400.00311279296875
+          }
+        },
+        {
+          "text": "Kết quả đã được chấp nhận",
+          "client": 124,
+          "scroll": 124,
+          "node": {
+            "x": 279.09375,
+            "y": 493.1937561035156,
+            "width": 207,
+            "height": 104.39999389648438,
+            "top": 493.1937561035156,
+            "right": 486.09375,
+            "bottom": 597.59375,
+            "left": 279.09375
+          },
+          "rect": {
+            "x": 365.46563720703125,
+            "y": 576.7672119140625,
+            "width": 111.62811279296875,
+            "height": 12.7265625,
+            "top": 576.7672119140625,
+            "right": 477.09375,
+            "bottom": 589.4937744140625,
+            "left": 365.46563720703125
+          }
+        }
+      ]
+    },
+    {
+      "section": "setup/baseline",
+      "name": "every DAG node keeps its content inside the fixed card bounds",
+      "passed": true,
+      "detail": [
+        {
+          "id": "t1",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t5",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t6",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t2",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t4",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t8",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t7",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t9",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        },
+        {
+          "id": "t3",
+          "clientH": 114,
+          "scrollH": 114,
+          "clientW": 228,
+          "scrollW": 228
+        }
+      ]
+    },
+    {
+      "section": "setup/baseline",
+      "name": "desktop viewport has no horizontal overflow",
+      "passed": true,
+      "detail": "1280 / 1280"
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "search narrows graph to matching task",
+      "passed": true,
+      "detail": "1/9 nhiệm vụ"
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "only matching node visible",
+      "passed": true
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "selecting node updates detail to accepted task",
+      "passed": true
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "accepted result exposes reviewer, edit history and archived snapshot",
+      "passed": true
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "no-match state explained with localized empty message",
+      "passed": true
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "clear filters restores all nodes",
+      "passed": true
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "state filter isolates in-progress task",
+      "passed": true,
+      "detail": 1
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "assignee filter isolates An tasks",
+      "passed": true,
+      "detail": 3
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "zoom controls change and restore label",
+      "passed": true,
+      "detail": "90% -> 100% -> 90%"
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "critical-only toggle pressed and only critical nodes visible",
+      "passed": true,
+      "detail": 2
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "summary explains critical path meaning",
+      "passed": true
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "critical-only reset restores full graph",
+      "passed": true
+    },
+    {
+      "section": "graph/filter/zoom/keyboard",
+      "name": "keyboard-focusable node is a button with pressed state",
+      "passed": true
+    },
+    {
+      "section": "status/refresh/read-only-nudge",
+      "name": "staged phase announced as read-only banner",
+      "passed": true
+    },
+    {
+      "section": "status/refresh/read-only-nudge",
+      "name": "halted team announced in banner",
+      "passed": true
+    },
+    {
+      "section": "status/refresh/read-only-nudge",
+      "name": "staged state disables add-task action",
+      "passed": true
+    },
+    {
+      "section": "status/refresh/read-only-nudge",
+      "name": "staged state hides member action controls and compose",
+      "passed": true
+    },
+    {
+      "section": "status/refresh/read-only-nudge",
+      "name": "staged state hides task mutation actions",
+      "passed": true,
+      "detail": 0
+    },
+    {
+      "section": "status/refresh/read-only-nudge",
+      "name": "running snapshot restores eligible actions on refresh",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "compose dialog opens modal with stable identity",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "compose initially focuses content field, not close button",
+      "passed": true,
+      "detail": {
+        "tag": "TEXTAREA",
+        "id": "sup-dialog-r0-content",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-content,class=Oo7Baq_textarea,rows=7,placeholder=Ví dụ: ưu tiên sửa lỗi kiểm thử 390px trước; bỏ qua thay đổi mẫu chưa được duyệt.,aria-describedby=sup-dialog-r0-content-hint",
+        "text": ""
+      }
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "empty submit is blocked locally and focuses invalid field",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "invalid field marked aria-invalid and described",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "validation refusal made no POST",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "multi-word typing remains entirely in focused textarea",
+      "passed": true,
+      "detail": {
+        "tag": "TEXTAREA",
+        "id": "sup-dialog-r0-content",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-content,class=Oo7Baq_textarea,rows=7,placeholder=Ví dụ: ưu tiên sửa lỗi kiểm thử 390px trước; bỏ qua thay đổi mẫu chưa được duyệt.,aria-describedby=sup-dialog-r0-content-hint",
+        "text": ""
+      }
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "content validation error clears after edit",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "captain option uses backend captain recipient key",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "message POST contains confirmed fields and requestId but no expectedRevision",
+      "passed": true,
+      "detail": {
+        "memberName": "captain",
+        "content": "Chào cả đội, ưu tiên rà soát 390px.",
+        "requestId": "sup-696bca27-d3b7-4a99-9c03-dfc10d42cb1d",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "message_member"
+      }
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "delivered outcome tone success and server revision adopted",
+      "passed": true,
+      "detail": "Đã chuyển tin nhắn tới captain · phiên bản 13.\nmessageId=msg-13 · revision=13\n×"
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "success moves focus to announced outcome dismiss control",
+      "passed": true,
+      "detail": {
+        "tag": "BUTTON",
+        "id": "",
+        "attrs": "type=button,class=Oo7Baq_noticeDismiss,aria-label=Ẩn thông báo,data-sup-notice-dismiss=true",
+        "text": "×"
+      }
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "notice dismiss clears banner",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "direct message button preselects that member and focuses content",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "queued mailbox delivery is warned, not reported as delivered",
+      "passed": true,
+      "detail": "Đã lưu tin nhắn cho Bình vào hộp thư, nhưng chưa chuyển tới phiên đang chạy. Tin nhắn sẽ được xử lý khi thành viên hoạt động trở lại · phiên bản 14.\nmessageId=msg-14 · revision=14\n×"
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "queued POST targets member without expectedRevision",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "Escape closes idle dialog and returns focus to opener",
+      "passed": true,
+      "detail": {
+        "tag": "BUTTON",
+        "id": "",
+        "attrs": "type=button,class=Oo7Baq_primaryButton,data-sup-compose-open=true",
+        "text": "Tin nhắn & chỉ đạo giữa chừng"
+      }
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "transient failure keeps dialog open, maps localized error, focuses alert",
+      "passed": true,
+      "detail": {
+        "a": {
+          "tag": "DIV",
+          "id": "",
+          "attrs": "tabindex=-1,class=Oo7Baq_errorBox,role=alert,data-sup-dialog-error=true",
+          "text": "Máy chủ gặp lỗi khi xử lý thao tác. Chưa xác nhận thay đổi nào.\ninternal_error ·"
+        },
+        "text": "Máy chủ gặp lỗi khi xử lý thao tác. Chưa xác nhận thay đổi nào.\ninternal_error · HTTP 500"
+      }
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "draft preserved after transient failure",
+      "passed": true
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "retry reuses identical requestId for idempotent recovery",
+      "passed": true,
+      "detail": {
+        "first": "sup-efe1cbc0-d2b9-4a86-acf0-33baee819943",
+        "second": "sup-efe1cbc0-d2b9-4a86-acf0-33baee819943"
+      }
+    },
+    {
+      "section": "compose/focus/validation/idempotency",
+      "name": "retry confirmed new revision 15 after failure",
+      "passed": true,
+      "detail": "Đã chuyển tin nhắn tới captain · phiên bản 15.\nmessageId=msg-15 · revision=15\n×"
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "pause dialog opens for targeted member with optional reason focused",
+      "passed": true,
+      "detail": {
+        "tag": "TEXTAREA",
+        "id": "sup-dialog-r0-reason",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-reason,class=Oo7Baq_textarea,rows=3,placeholder=Ví dụ: cần kiểm tra kết quả trước khi giao việc tiếp theo,aria-describedby=sup-dialog-r0-reason-hint",
+        "text": ""
+      }
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "in-flight action marks dialog busy and shows working status",
+      "passed": true
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "Escape is ignored while action is in flight",
+      "passed": true
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "pause POST carries expectedRevision, member and reason",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 12,
+        "memberName": "Minh",
+        "reason": "Tạm dừng để rà soát kết quả kiểm thử.",
+        "requestId": "sup-37e420c4-eec7-40b8-9026-54ed8e4fafd1",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "pause_member"
+      }
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "working member pause reported as pending quiescence warning",
+      "passed": true,
+      "detail": "Máy chủ đã ghi nhận tạm dừng Minh · phiên bản 13, nhưng chưa xác nhận dừng hẳn. Hãy làm mới để kiểm tra.\n×"
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "paused working member now shows resume control and revision 13",
+      "passed": true
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "paused member card records new pause reason",
+      "passed": true
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "resume dialog targets paused Chi and focuses optional reason",
+      "passed": true
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "resume POST uses fresh confirmed revision 13",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 13,
+        "memberName": "Chi",
+        "requestId": "sup-f05326e0-41fa-478b-bfed-2cde0a8d4bd2",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "resume_member"
+      }
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "resume outcome success lists server wake detail and revision 14",
+      "passed": true,
+      "detail": "Đã xác nhận tiếp tục Chi · phiên bản 14.\nThành viên được máy chủ báo đã đánh thức: Chi.\n×"
+    },
+    {
+      "section": "members/pause-busy-escape/resume",
+      "name": "resumed member no longer paused and offers pause again",
+      "passed": true
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "add task dialog focuses subject with autofocus marker",
+      "passed": true,
+      "detail": {
+        "tag": "INPUT",
+        "id": "sup-dialog-r0-subject",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-subject,class=Oo7Baq_input,placeholder=Ví dụ: Kiểm thử bàn phím hộp thoại giám sát,value=",
+        "text": ""
+      }
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "add-task empty submit blocks locally and marks subject invalid",
+      "passed": true
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "typing stays in subject input",
+      "passed": true
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "dependency and human-review controls reflect chosen values",
+      "passed": true
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "add_task POST carries validated fields and base revision 12",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 12,
+        "subject": "Kiểm thử khả năng truy cập bàn phím",
+        "description": "Kiểm tra hội thoại, tiêu điểm và thứ tự tab.",
+        "assignee": "An",
+        "dependencies": [
+          "t1"
+        ],
+        "priority": "high",
+        "requiresReview": true,
+        "requestId": "sup-8849df13-a608-4d37-be9e-c6bcca891ae5",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "add_task"
+      }
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "added task confirmed as t10 revision 13 and selected",
+      "passed": true,
+      "detail": "Đã thêm nhiệm vụ t10 · phiên bản 13.\n×"
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "graph now has ten nodes and detail opens new pending task",
+      "passed": true,
+      "detail": "open"
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "new task detail displays localized review badge and assignee",
+      "passed": true,
+      "detail": "Kết quả & duyệt của con người\nChờ con người duyệt\n\nKhi nhiệm vụ yêu cầu duyệt kết quả, các nhiệm vụ phụ thuộc không được mở khóa cho đến khi bạn chấp nhận kết quả. Yêu cầu làm lại sẽ đưa nhiệm vụ về trạng thái cần làm tiếp và không mở khóa phía sau.\n\nKhông có nhiệm vụ nào phụ thuộc trực tiếp vào nhiệm vụ này."
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "running task edit is restricted to priority and focuses priority select",
+      "passed": true,
+      "detail": {
+        "tag": "SELECT",
+        "id": "sup-dialog-r0-priority",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-priority,class=Oo7Baq_select",
+        "text": "Thấp\nBình thường\nCao\nKhẩn cấp"
+      }
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "priority-only edit sends only priority alongside identity fields",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 13,
+        "taskId": "t2",
+        "priority": "urgent",
+        "requestId": "sup-ed118d20-8fff-40d9-bd3a-aa769d932271",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "edit_task"
+      }
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "priority outcome confirmed revision 14 and node badge updates",
+      "passed": true,
+      "detail": "Đã cập nhật mức ưu tiên cho t2 · phiên bản 14.\n×"
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "pending task full edit shows subject and focuses subject",
+      "passed": true
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "full edit POST includes edited content, dependency and review flag",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 14,
+        "taskId": "t5",
+        "subject": "Bổ sung ghi chú phát hành v0.5",
+        "description": "Tóm tắt thay đổi giao diện và giới hạn đã biết.",
+        "priority": "normal",
+        "dependencies": [
+          "t6"
+        ],
+        "requiresReview": true,
+        "requestId": "sup-7c3b93c3-5e51-4600-aa21-002a594de9c8",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "edit_task"
+      }
+    },
+    {
+      "section": "tasks/add/edit/full-edit",
+      "name": "full edit confirmed revision 15 updates selected task title",
+      "passed": true,
+      "detail": "Đã cập nhật nhiệm vụ t5 · phiên bản 15.\n×"
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "in-progress assigned task offers reassign and revoke but not delete",
+      "passed": true
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "reassign dialog opens with target select autofocus",
+      "passed": true,
+      "detail": {
+        "tag": "SELECT",
+        "id": "sup-dialog-r0-assignee",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-assignee,class=Oo7Baq_select",
+        "text": "Chọn thành viên…\nAn · sẵn sàng"
+      }
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "reassign options exclude current member, busy member, removed member and captain",
+      "passed": true,
+      "detail": [
+        {
+          "value": "",
+          "text": "Chọn thành viên…"
+        },
+        {
+          "value": "An",
+          "text": "An · sẵn sàng"
+        }
+      ]
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "reassign requires explicit target and focuses invalid select",
+      "passed": true
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "reassign POST includes expectedRevision, task, assignee and reason",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 12,
+        "taskId": "t2",
+        "assignee": "An",
+        "reason": "Điều phối lại để hoàn tất đúng hạn.",
+        "requestId": "sup-436f38a5-a8fe-414e-83da-aea109a288e3",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "reassign_task"
+      }
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "reassignment confirmed revision 13 with server handoff outcome and wake detail",
+      "passed": true,
+      "detail": "Đã xác nhận giao lại nhiệm vụ t2 cho An · phiên bản 13.\nThành viên được máy chủ báo đã đánh thức: An.\n×"
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "detail reflects new assignee after confirmation",
+      "passed": true
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "claimed assigned task offers revoke and reassign",
+      "passed": true
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "revoke dialog focuses optional reason",
+      "passed": true
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "revoke POST carries task and confirmed revision 13",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 13,
+        "taskId": "t9",
+        "reason": "Thu hồi để điều phối lại.",
+        "requestId": "sup-839bb514-3ec5-4868-b29e-4873f7d7ff4a",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "revoke_task"
+      }
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "revoke confirmed revision 14 returns task to pending queue",
+      "passed": true,
+      "detail": "Đã xác nhận thu hồi nhiệm vụ t9 về hàng đợi · phiên bản 14.\n×"
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "unassigned pending task with no dependents offers delete",
+      "passed": true
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "delete dialog focuses optional reason and explains task subject",
+      "passed": true
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "delete POST confirmed revision 14 targets t5 only",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 14,
+        "taskId": "t5",
+        "reason": "Không còn cần thiết.",
+        "requestId": "sup-50d2c49d-57a7-47a7-b863-37fc13f7fdce",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "delete_task"
+      }
+    },
+    {
+      "section": "tasks/reassign/validation/revoke/delete",
+      "name": "deleted task confirmed revision 15 disappears from graph",
+      "passed": true,
+      "detail": "Đã xóa nhiệm vụ t5 · phiên bản 15.\n×"
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "completed task pending review exposes accept, rework and editResult",
+      "passed": true
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "accept dialog shows result preview and focuses optional note",
+      "passed": true,
+      "detail": {
+        "tag": "TEXTAREA",
+        "id": "sup-dialog-r0-note",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-note,class=Oo7Baq_textarea,rows=2,placeholder=Ví dụ: đã đối chiếu ảnh chụp và kiểm thử hồi quy.",
+        "text": ""
+      }
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "accept POST carries expectedRevision 12, task and note",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 12,
+        "taskId": "t1",
+        "note": "Đã đối chiếu bằng chứng và chấp nhận kết quả.",
+        "requestId": "sup-470ff2cd-ecd1-4ee2-87be-b2ff8891ef16",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "accept_task"
+      }
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "acceptance confirmed revision 13 and result state accepted",
+      "passed": true,
+      "detail": "Máy chủ đã xác nhận chấp nhận kết quả t1 · phiên bản 13.\nThành viên được máy chủ báo đã đánh thức: Minh.\n×"
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "accepted task no longer offers duplicate acceptance but keeps rework and edit",
+      "passed": true
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "accepted result displays reviewer and note",
+      "passed": true
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "previously accepted t6 still offers rework and edit result",
+      "passed": true
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "cancel closes editor and restores focus to invoking action",
+      "passed": true,
+      "detail": {
+        "tag": "BUTTON",
+        "id": "",
+        "attrs": "type=button,class=Oo7Baq_secondaryButton,data-sup-action=edit,data-priority-only=true",
+        "text": "Đổi mức ưu tiên"
+      }
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "rework dialog warns about accepted result and requires note",
+      "passed": true
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "empty rework note blocked locally with focused invalid field",
+      "passed": true
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "rework POST carries revision 13, task t6 and required note",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 13,
+        "taskId": "t6",
+        "note": "Cần bổ sung ảnh chụp giao diện 390px.",
+        "requestId": "sup-c5c685a2-242b-44bf-a5f0-eed13507ea8b",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "request_rework"
+      }
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "rework confirmed revision 14 and result marked rework requested",
+      "passed": true,
+      "detail": "Đã yêu cầu làm lại nhiệm vụ t6 · phiên bản 14. Kết quả trước đã được lưu trữ.\nThành viên được máy chủ báo đã đánh thức: An.\n×"
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "edit result dialog prefills output, warns accepted, focuses output and counts characters",
+      "passed": true,
+      "detail": {
+        "tag": "TEXTAREA",
+        "id": "sup-dialog-r0-output",
+        "attrs": "data-autofocus=true,id=sup-dialog-r0-output,class=Oo7Baq_textarea Oo7Baq_textareaOutput,rows=10,placeholder=Nhập kết quả đã ghi…,aria-describedby=sup-dialog-r0-output-hint",
+        "text": ""
+      }
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "edit_task_result POST preserves exact multiline output and optional note",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 14,
+        "taskId": "t1",
+        "output": "Đã hoàn tất API giám sát.\nBổ sung: đã kiểm thử hội thoại và phản hồi máy chủ.",
+        "note": "Cập nhật kết quả sau rà soát.",
+        "requestId": "sup-a384c217-4a4e-4906-a948-4267a45f01f3",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "edit_task_result"
+      }
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "edited result confirmed revision 15, pending review again with edited output",
+      "passed": true,
+      "detail": "Đã sửa kết quả nhiệm vụ t1 · phiên bản 15. Bản cũ đã được lưu trữ; kết quả mới đang chờ con người chấp nhận.\n×"
+    },
+    {
+      "section": "review/accept/rework/edit-result",
+      "name": "review archive now includes previous edit and history entries",
+      "passed": true,
+      "detail": "Lịch sử kết quả đã lưu trữ (2)"
+    },
+    {
+      "section": "errors/revision-conflict",
+      "name": "revision conflict closes stale dialog and announces danger outcome",
+      "passed": true,
+      "detail": "Trạng thái giám sát đã thay đổi từ nơi khác. Đã tải phiên bản mới nhất — hãy xem lại rồi thực hiện lại.\nsupervision_revision_conflict · HTTP 409\n×"
+    },
+    {
+      "section": "errors/revision-conflict",
+      "name": "conflicting pause used prior base revision and panel refreshed state",
+      "passed": true,
+      "detail": {
+        "expectedRevision": 12,
+        "memberName": "An",
+        "requestId": "sup-347266a7-31b7-4218-b405-94128f00d218",
+        "sessionId": "sess-sup-synthetic",
+        "teamId": "team-a",
+        "action": "pause_member"
+      }
+    },
+    {
+      "section": "errors/revision-conflict",
+      "name": "focus lands on danger notice control after closing stale dialog",
+      "passed": true,
+      "detail": {
+        "tag": "BUTTON",
+        "id": "",
+        "attrs": "type=button,class=Oo7Baq_noticeDismiss,aria-label=Ẩn thông báo,data-sup-notice-dismiss=true",
+        "text": "×"
+      }
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "English localizes title, members, graph and add action",
+      "passed": true
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "English localizes node states and review gate",
+      "passed": true
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "Chinese localizes title, member heading, graph and add action",
+      "passed": true
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "Chinese localizes node states and review gate",
+      "passed": true
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "390px mobile viewport has no document-level horizontal overflow",
+      "passed": true,
+      "detail": "390 / 390"
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "390px member cards fit and stack vertically",
+      "passed": true,
+      "detail": {
+        "r1": {
+          "left": 32,
+          "right": 358,
+          "width": 326,
+          "top": 404.09375
+        },
+        "r2": {
+          "left": 32,
+          "right": 358,
+          "width": 326,
+          "top": 513.421875
+        }
+      }
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "graph stays contained at 390px",
+      "passed": true,
+      "detail": "390 / 390"
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "mobile DAG filters are wide enough for the complete assignee label",
+      "passed": true,
+      "detail": {
+        "vw": 390,
+        "viewport": {
+          "w": 326,
+          "left": 32,
+          "right": 358
+        },
+        "scrollWidth": 770,
+        "clientWidth": 324,
+        "assignee": 186.96875,
+        "docScroll": 390
+      }
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "mobile DAG canvas pans horizontally inside its own bordered viewport",
+      "passed": true,
+      "detail": {
+        "vw": 390,
+        "viewport": {
+          "w": 326,
+          "left": 32,
+          "right": 358
+        },
+        "scrollWidth": 770,
+        "clientWidth": 324,
+        "assignee": 186.96875,
+        "docScroll": 390
+      }
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "furthest right mobile task card is reachable by panning and the page does not overflow",
+      "passed": true,
+      "detail": {
+        "scrollLeft": 446,
+        "viewportRight": 358,
+        "nodeLeft": 126,
+        "nodeRight": 333
+      }
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "mobile graph guidance mentions horizontal panning in Vietnamese",
+      "passed": true
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "mobile dark message dialog fits horizontally and focuses content",
+      "passed": true
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "mobile dialog contained within viewport width",
+      "passed": true,
+      "detail": {
+        "left": 8,
+        "right": 382,
+        "top": 8,
+        "bottom": 528.9375,
+        "width": 374,
+        "height": 520.9375,
+        "innerWidth": 390,
+        "innerHeight": 844
+      }
+    },
+    {
+      "section": "locales/themes/mobile390",
+      "name": "mobile Escape closes dialog and returns focus to direct-message opener",
+      "passed": true,
+      "detail": {
+        "tag": "BUTTON",
+        "id": "",
+        "attrs": "type=button,class=Oo7Baq_secondaryButton,data-sup-member-message=Bình",
+        "text": "Nhắn trực tiếp"
+      }
+    }
+  ],
+  "sectionErrors": [],
+  "runtimeExceptions": [],
+  "consoleErrors": [],
+  "screenshots": [
+    {
+      "file": "screenshots/01-overview-light-vi.png",
+      "description": "Synthetic live supervision panel in Vietnamese, light theme, overview with members.",
+      "bytes": 103395,
+      "width": 1280,
+      "height": 900,
+      "sha256": "a6043b3320946391457266ad26b7142d719dcde56b3e67339644cb740a0e3f59"
+    },
+    {
+      "file": "screenshots/02-graph-light-vi.png",
+      "description": "Synthetic live DAG with filters, critical path summary, nodes and selected-task detail.",
+      "bytes": 90354,
+      "width": 1280,
+      "height": 900,
+      "sha256": "c1e1474222392f2760691cd862eb92af679446d959b5fa55d124244f7d4e6911"
+    },
+    {
+      "file": "screenshots/03-staged-halted-vi.png",
+      "description": "Synthetic staged and halted snapshot showing read-only safeguards.",
+      "bytes": 100940,
+      "width": 1280,
+      "height": 900,
+      "sha256": "13920dca3f53fda94e2ec21d9aaacead75c447bb42e71e4c5c2a1cf69ee86e72"
+    },
+    {
+      "file": "screenshots/04-compose-validation-focus-vi.png",
+      "description": "Synthetic compose dialog after empty submit: localized inline error, aria-invalid and focus retained.",
+      "bytes": 200979,
+      "width": 1280,
+      "height": 900,
+      "sha256": "c080d1687223bfd41a4ca6a3802c6cc93b813754bbdfd3ab9917210583befd9a"
+    },
+    {
+      "file": "screenshots/05-compose-ready-vi.png",
+      "description": "Synthetic compose dialog filled with steering message for captain.",
+      "bytes": 195007,
+      "width": 1280,
+      "height": 900,
+      "sha256": "47e019597ef1017568a6f40b14446b09a145bf49c0cc1cb1a707c8db54f148e9"
+    },
+    {
+      "file": "screenshots/06-message-delivered-vi.png",
+      "description": "Synthetic delivered outcome with server details and confirmed revision.",
+      "bytes": 99850,
+      "width": 1280,
+      "height": 900,
+      "sha256": "8d80b1b64041d26a602872706f0a5113724538b655f1331e6911f0c2a7115985"
+    },
+    {
+      "file": "screenshots/07-message-queued-warning-vi.png",
+      "description": "Synthetic mailbox-queued warning; UI does not claim the message reached a running session.",
+      "bytes": 102938,
+      "width": 1280,
+      "height": 900,
+      "sha256": "e77d043402bf0d519712668f117b0e9f52f27ddaee894ec58a25ec619034ff64"
+    },
+    {
+      "file": "screenshots/08-compose-transient-error-vi.png",
+      "description": "Synthetic transient HTTP 500 inline error with draft retained and focus moved to the alert.",
+      "bytes": 196213,
+      "width": 1280,
+      "height": 900,
+      "sha256": "d0dbf0712e432340bcfbf1b3b396d10a3db5d8e1942c285ba6aedf4ce5fbac85"
+    },
+    {
+      "file": "screenshots/09-pause-busy-vi.png",
+      "description": "Synthetic pause confirmation while the server request is in flight; controls disabled and busy state visible.",
+      "bytes": 193689,
+      "width": 1280,
+      "height": 900,
+      "sha256": "f369fa867c7d0ee51e664244e1200a5bf8aec3a4250bea4e702071d9454a9ce5"
+    },
+    {
+      "file": "screenshots/10-member-paused-warning-vi.png",
+      "description": "Synthetic paused member card with resume control and server quiescence warning.",
+      "bytes": 99141,
+      "width": 1280,
+      "height": 900,
+      "sha256": "2b21ff825ad9d500d0ddc1118d98b69a59d0cd3bfc4fd73490e7d67981cb39a4"
+    },
+    {
+      "file": "screenshots/11-member-resumed-vi.png",
+      "description": "Synthetic resumed member restored to idle with confirmed wake notice.",
+      "bytes": 98441,
+      "width": 1280,
+      "height": 900,
+      "sha256": "a347eda81ee326476227ec9bc9d505f21acdba4171c0869815e416196310e66a"
+    },
+    {
+      "file": "screenshots/12-add-task-dialog-vi.png",
+      "description": "Synthetic add-task dialog with subject, description, assignee, priority, dependency and review requirement.",
+      "bytes": 191190,
+      "width": 1280,
+      "height": 900,
+      "sha256": "c336ddaaf9526bb6ee8c743a9e9234a6376b9915c56e04a5e7daa5f74a44a97e"
+    },
+    {
+      "file": "screenshots/13-edit-priority-only-vi.png",
+      "description": "Synthetic priority-only edit dialog for an in-progress task.",
+      "bytes": 141507,
+      "width": 1280,
+      "height": 900,
+      "sha256": "994bd6680e46c6c9cd366d56da2707975ee5cf7e777e27495e3fdb1db9aad9ed"
+    },
+    {
+      "file": "screenshots/14-edit-task-full-vi.png",
+      "description": "Synthetic full task editor for a pending task with dependencies and review requirement.",
+      "bytes": 139267,
+      "width": 1280,
+      "height": 900,
+      "sha256": "7e2157b0ad793e0823a6b8d875b947bd2e006600fb2e79b52b5d4b013ecc4e63"
+    },
+    {
+      "file": "screenshots/15-task-edited-vi.png",
+      "description": "Synthetic graph and detail after editing a task, including confirmed notice.",
+      "bytes": 97579,
+      "width": 1280,
+      "height": 900,
+      "sha256": "a4528e3d65874e4b2bd3f818b2cb329a2bac9f2897ccc905d34461abe73c361f"
+    },
+    {
+      "file": "screenshots/16-reassign-dialog-vi.png",
+      "description": "Synthetic reassign dialog with eligible target and handoff consequence note.",
+      "bytes": 144723,
+      "width": 1280,
+      "height": 900,
+      "sha256": "ff9cbc0f62f523720580787311a8647542d875ed73cd58fe7d25629cb8c65315"
+    },
+    {
+      "file": "screenshots/17-reassign-confirmed-vi.png",
+      "description": "Synthetic reassign outcome with handoff identifier and updated detail.",
+      "bytes": 100922,
+      "width": 1280,
+      "height": 900,
+      "sha256": "97be008385415fa432cddc2b39b31a4db4bfbc2bb0d30237cce860ad570f54ad"
+    },
+    {
+      "file": "screenshots/18-revoke-confirm-vi.png",
+      "description": "Synthetic revoke confirmation identifying the task and its return to the queue.",
+      "bytes": 142103,
+      "width": 1280,
+      "height": 900,
+      "sha256": "dd11527d8240e8fdef033954227e0824dfc94a040ad2420e3d0d50f8bd750cb4"
+    },
+    {
+      "file": "screenshots/19-revoked-open-vi.png",
+      "description": "Synthetic revoked task t9 now pending/open with previous assignee recorded in outcome.",
+      "bytes": 99732,
+      "width": 1280,
+      "height": 900,
+      "sha256": "a64629900bc27c25a8b16b26558c5fd0af6b25b998abdf7935ca72787622faf3"
+    },
+    {
+      "file": "screenshots/20-delete-confirm-vi.png",
+      "description": "Synthetic delete confirmation for a removable pending task.",
+      "bytes": 139535,
+      "width": 1280,
+      "height": 900,
+      "sha256": "bcc933efe438ff532f678fb844542ef3f3ee115a66de73b78fa6ca7a8cf81352"
+    },
+    {
+      "file": "screenshots/21-accept-review-dialog-vi.png",
+      "description": "Synthetic acceptance dialog with server result preview, optional note and downstream effect.",
+      "bytes": 173241,
+      "width": 1280,
+      "height": 900,
+      "sha256": "ad3b3531e2582bfda000fffc4f58bbb6584c9a127fab3e72f04a4d58bd249588"
+    },
+    {
+      "file": "screenshots/22-result-accepted-vi.png",
+      "description": "Synthetic accepted human review with reviewer, note and archived review history.",
+      "bytes": 78223,
+      "width": 1280,
+      "height": 900,
+      "sha256": "98675a1fd6be500090dc79c9ed11563a08ec2e2b8e4cbd318378ed0f882d518b"
+    },
+    {
+      "file": "screenshots/23-rework-required-vi.png",
+      "description": "Synthetic rework dialog for an already accepted result, warning that a rework request supersedes acceptance.",
+      "bytes": 155000,
+      "width": 1280,
+      "height": 900,
+      "sha256": "4badf7da0db7661c3d6b3852001a0a1ed21f9045b5c48a5cc44a00558d141952"
+    },
+    {
+      "file": "screenshots/24-result-rework-vi.png",
+      "description": "Synthetic result after rework request; prior output remains archived and request note is visible.",
+      "bytes": 81186,
+      "width": 1280,
+      "height": 900,
+      "sha256": "5497c9433dd2a5b912f4027282279c5b93b6ee6ab74270c8c9ef11a2ec3fff97"
+    },
+    {
+      "file": "screenshots/25-edit-result-dialog-vi.png",
+      "description": "Synthetic edit-result dialog showing prefilled output, note and warning that acceptance will be reset.",
+      "bytes": 163803,
+      "width": 1280,
+      "height": 900,
+      "sha256": "834c803e78a45db3159da64cfb135d70bfac19b5845350ce46cc60b2c1b102e6"
+    },
+    {
+      "file": "screenshots/26-result-edited-archive-vi.png",
+      "description": "Synthetic edited result awaiting human review again with edit note and archive of prior output.",
+      "bytes": 85961,
+      "width": 1280,
+      "height": 900,
+      "sha256": "2e45ccc30ea14f23472e8fbd68e10732e6deb68d94a21ec540d6597f76083e1d"
+    },
+    {
+      "file": "screenshots/27-revision-conflict-vi.png",
+      "description": "Synthetic stale-revision refusal maps to localized danger notice with code and HTTP status; no false success.",
+      "bytes": 104189,
+      "width": 1280,
+      "height": 900,
+      "sha256": "7abb68604b8741d018fb9e3ad18df7bd257fa15c92af5be2170125cc8b2115ed"
+    },
+    {
+      "file": "screenshots/28-dark-overview-vi.png",
+      "description": "Synthetic live supervision overview in Vietnamese, dark theme.",
+      "bytes": 103650,
+      "width": 1280,
+      "height": 900,
+      "sha256": "cb0eb4a972f8552c17d12906169e40a60ff5b95f68a3edafff7cd89ab93ad1fc"
+    },
+    {
+      "file": "screenshots/29-dark-detail-vi.png",
+      "description": "Synthetic dark theme selected-task result and review archive.",
+      "bytes": 82794,
+      "width": 1280,
+      "height": 900,
+      "sha256": "9c77a690e8be623fcb18d8deb4b99019b58e0ff40bf3e056d19dd0f72b561322"
+    },
+    {
+      "file": "screenshots/30-dark-graph-en.png",
+      "description": "Synthetic English dark theme showing localized graph states, critical-path explanation and actions.",
+      "bytes": 83907,
+      "width": 1280,
+      "height": 900,
+      "sha256": "8a4e9323eac0a365493d5f8d5e2c9cb555de12d51eced0782d3d8b34d3073f56"
+    },
+    {
+      "file": "screenshots/31-dark-graph-zh.png",
+      "description": "Synthetic Chinese dark theme showing localized graph, statuses and human-review actions.",
+      "bytes": 111869,
+      "width": 1280,
+      "height": 900,
+      "sha256": "143f6a4c8fec85c7cd9006f4e8b6b14be837cef1c9857ac85724f249bcfc594c"
+    },
+    {
+      "file": "screenshots/32-mobile390-light-overview-vi.png",
+      "description": "Synthetic 390x844 mobile Vietnamese light theme overview.",
+      "bytes": 48818,
+      "width": 390,
+      "height": 844,
+      "sha256": "b60eb65cd31a1a1f23daed9900631238dff00b62ff15edc81d142f429e7d6a7a"
+    },
+    {
+      "file": "screenshots/33-mobile390-graph-vi.png",
+      "description": "Synthetic 390px mobile graph with horizontal viewport containment.",
+      "bytes": 54567,
+      "width": 390,
+      "height": 844,
+      "sha256": "947d66e08eae1881411304cafcf74d944eff30959a8f04af5c0ad4d058a7e3db"
+    },
+    {
+      "file": "screenshots/34-mobile390-dark-compose-vi.png",
+      "description": "Synthetic 390px dark theme message dialog with recipient Bình and keyboard-entered draft.",
+      "bytes": 68371,
+      "width": 390,
+      "height": 844,
+      "sha256": "9cc3a2fe2d5f81ae3488b25493126174bd63e721b21f443fec13b01d67969dc6"
+    }
+  ]
+}

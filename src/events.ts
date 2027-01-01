@@ -21,6 +21,22 @@ import type { AgentTeamsEventType } from './event-types.ts'
 
 /** Event types already reported as unsupported, to avoid repetitive logs. */
 const skippedEventTypes = new Set<AgentTeamsEventType>()
+/**
+ * Optional in-process observer of every AgentTeams transition append
+ * (members, scheduler, runtime control and tools). It receives the same
+ * payload even when the running host does not persist the event type.
+ * Observers must never throw or block; the caller contains failures.
+ */
+type TeamEventTap = (type: AgentTeamsEventType, data: SessionEventMap[AgentTeamsEventType], cwd: string | undefined) => void
+let teamEventTap: TeamEventTap | undefined
+/**
+ * Install the single observability tap used to mirror team transitions into
+ * the correlated trace stream. Returns a disposer that only removes its own tap.
+ */
+export function setTeamEventTap(tap: TeamEventTap): () => void {
+  teamEventTap = tap
+  return () => { if (teamEventTap === tap) teamEventTap = undefined }
+}
 
 /**
  * Append one AgentTeams event to a Session, containing failures (a broken
@@ -36,6 +52,13 @@ export function appendTeamEvent(
   type: AgentTeamsEventType,
   data: SessionEventMap[AgentTeamsEventType],
 ): void {
+  if (teamEventTap !== undefined) {
+    try {
+      teamEventTap(type, data, (session as { readonly header?: { readonly cwd?: unknown } } | undefined)?.header?.cwd as string | undefined)
+    } catch (error: unknown) {
+      ctx.logger.debug(`agent-teams: trace tap failed after ${type}: ${String(error)}`)
+    }
+  }
   // Out-of-repo events are not in the harness's generated vocabulary today.
   // Mutating that ReadonlySet would make readability depend on which plugins
   // happen to be loaded. Until Session.append exposes the official

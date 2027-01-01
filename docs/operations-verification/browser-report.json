@@ -1,0 +1,65 @@
+{
+  "status": "passed",
+  "passed_assertions": 574,
+  "total_assertions": 574,
+  "failed_assertions": [],
+  "screenshots": [
+    "01-overview-en.png",
+    "02-budgets-en.png",
+    "03-worktrees-en.png",
+    "04-security-en.png",
+    "05-member-alice-en.png",
+    "06-dialog-idle-en.png",
+    "07-dialog-plan-en.png",
+    "08-dialog-confirming-en.png",
+    "09-dialog-receipt-en.png",
+    "10-dialog-conflict-en.png",
+    "11-dialog-up-to-date-en.png",
+    "12-dialog-plan-error-en.png",
+    "13-dialog-integrate-error-en.png",
+    "14-dialog-ambiguous-error-en.png",
+    "15-loading-en.png",
+    "16-stale-operations-en.png",
+    "17-ops-error-en.png",
+    "18-disabled-en.png",
+    "19-degraded-security-en.png",
+    "20-zh-overview-desktop.png",
+    "21-zh-member-alice.png",
+    "22-zh-confirming.png",
+    "23-zh-receipt.png",
+    "24-mobile-en-overview-390.png",
+    "25-mobile-en-inspector-390.png",
+    "26-mobile-en-dialog-390.png",
+    "27-mobile-zh-overview-390.png",
+    "28-mobile-zh-inspector-390.png"
+  ],
+  "redaction": {
+    "sensitive_markers_checked_per_snapshot": 23,
+    "leaked": [],
+    "audit_reason_rendered": "Reason: Blocked tool using Bearer [redacted] and api_key=[redacted]",
+    "governance_excerpt": "Automatic enforcement\n\nChecks every 5.0s; 1 stop action attempt(s) recorded.\n\nLast governance check: 2026-12-30 11:59:59 UTC\n\nLast governance check error: Clock skew; upstream said Bearer [redacted]\n\n1 stop-action error(s) recorded. Latest: Failed with api_key=[redacted]"
+  },
+  "mobile_measurements": {
+    "390": {
+      "team_count": 13,
+      "min_button_height": 24,
+      "min_button_width": 51,
+      "small_controls": []
+    }
+  },
+  "harness": {
+    "browser": "system Google Chrome headless via Playwright",
+    "viewport_desktop": "1360x960",
+    "viewport_mobile": [
+      "390x844",
+      "360x800"
+    ],
+    "entry": "compiled lib/client/RuntimeOperations.js, locales.js and ThemeTokens.module.css bundled as IIFE with React inlined",
+    "boundary": "temporary host shim: real component code plus Modal stand-in and in-memory fetch fixture; no real backend, desktop plugin installation, Git branch, or host approval was touched"
+  },
+  "limitations_observed": [
+    "The operations snapshot contract provides changed file names/status only: UI states that diff preview is unavailable rather than fabricating a diff.",
+    "The security snapshot exposes recorded approval metadata and host mode/sandbox reports, not live approval prompts or pending state; UI does not claim otherwise.",
+    "No OS sandbox or Git isolation is claimed when the host reports it disabled, unavailable, partial, or repository-unsupported."
+  ]
+}

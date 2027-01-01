@@ -1,0 +1,1612 @@
+{
+  "schema": 1,
+  "startedAt": "2026-12-31T17:41:28.559Z",
+  "scenario": "team",
+  "classification": "real packaged Desktop renderer + real DSH Desktop host + installed compiled AgentTeams plugin; deterministic loopback model test double",
+  "realProviderUsed": false,
+  "result": "passed",
+  "host": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "node": "v24.24.0",
+    "appExecutable": "<user-home>\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+    "appExists": true,
+    "debugPort": 50278,
+    "loopbackFixturePort": 50279,
+    "pid": 29788
+  },
+  "plugin": {
+    "repo": "<repo>",
+    "version": "0.3.2",
+    "compiledEntrySha256": "3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0",
+    "injection": "pnpm-offline-copy",
+    "installedEntrySha256": "3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0",
+    "installedFromLocalDirectory": true
+  },
+  "assertions": [
+    {
+      "id": "packaged-desktop-executable-present",
+      "pass": true,
+      "detail": "<user-home>\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"
+    },
+    {
+      "id": "installed-copy-not-live-user-profile",
+      "pass": true,
+      "detail": "Disposable profile contains a copied compiled plugin package"
+    },
+    {
+      "id": "disposable-install-matches-compiled-entry",
+      "pass": true,
+      "detail": "The disposable installed copy has the same compiled entry bytes as the current repo lib/index.js"
+    },
+    {
+      "id": "disposable-workspace-visible",
+      "pass": true,
+      "detail": "Disposable registered workspace appears in real Desktop"
+    },
+    {
+      "id": "create-is-staged-not-auto-approved",
+      "pass": true,
+      "detail": "phase=staged; approval button remained necessary"
+    },
+    {
+      "id": "real-gui-approval-control",
+      "pass": true,
+      "detail": "Approve & Run is a real visible button in the packaged renderer"
+    },
+    {
+      "id": "host-dispatched-worker-after-gui-approval",
+      "pass": true,
+      "detail": "Persisted real team state advanced to running with an assigned worker after the GUI click"
+    },
+    {
+      "id": "real-write-edit-read-file",
+      "pass": true,
+      "detail": "Disposable workspace file equals desktop-e2e-created-by-verified"
+    },
+    {
+      "id": "task-persisted-completed-by-real-host",
+      "pass": true,
+      "detail": "Real team.json persisted t1 as completed by coder on attempt 1"
+    },
+    {
+      "id": "worker-used-real-host-tools",
+      "pass": true,
+      "detail": "Observed 7 scripted model requests for the real spawned worker across filesystem and task-lifecycle tools"
+    },
+    {
+      "id": "worker-write-receipt",
+      "pass": true,
+      "detail": "Real host returned a successful Created file receipt to the worker for tools.write"
+    },
+    {
+      "id": "worker-edit-receipt",
+      "pass": true,
+      "detail": "Real host returned a successful update receipt to the worker for tools.edit"
+    },
+    {
+      "id": "worker-read-receipt",
+      "pass": true,
+      "detail": "Real host returned the edited content on tools.read; no worker receipt contains the pre-edit content"
+    },
+    {
+      "id": "worker-claim-receipt",
+      "pass": true,
+      "detail": "Real host returned the existing coder attempt for tools.agent_teams_claim_task"
+    },
+    {
+      "id": "worker-in-progress-receipt",
+      "pass": true,
+      "detail": "Real host accepted the in_progress transition"
+    },
+    {
+      "id": "worker-completed-receipt",
+      "pass": true,
+      "detail": "Real host accepted the structured completed transition"
+    },
+    {
+      "id": "no-host-tool-error-in-worker-path",
+      "pass": true,
+      "detail": "All 6 worker tool_result receipts were error-free"
+    },
+    {
+      "id": "worker-returned-idle-after-completion",
+      "pass": true,
+      "detail": "Real host observed coder idle after task completion"
+    },
+    {
+      "id": "workspace-change-is-observable-uncommitted",
+      "pass": true,
+      "detail": "Git sees new fixture file; harness never commits it"
+    },
+    {
+      "id": "primary-recovery-journal-materialized",
+      "pass": true,
+      "detail": "Real host materialized primary side-effect journal generations, blob(s), head and recovery checkpoint while executing the worker tools"
+    },
+    {
+      "id": "primary-recovery-journal-committed-write-edit",
+      "pass": true,
+      "detail": "Real host journal recorded committed create (pre-image absent, 29-byte worker content) and committed modify (pre-image = worker bytes, post-image = 31-byte verified content) receipts with canonical tool names"
+    },
+    {
+      "id": "captured-captain-session-for-owner-routes",
+      "pass": true,
+      "detail": "Persisted real team.json supplied the disposable captain session identifier"
+    },
+    {
+      "id": "authenticated-read-recovery-snapshot",
+      "pass": true,
+      "detail": "Real packaged renderer same-origin GET returned 200 with JSON/no-store for recovery-snapshot"
+    },
+    {
+      "id": "authenticated-recovery-snapshot-schema-and-primary-scope",
+      "pass": true,
+      "detail": "Authenticated real recovery snapshot is valid, primary-scoped to the disposable workspace, and reports two committed receipts with no pending ids"
+    },
+    {
+      "id": "authenticated-read-control-center",
+      "pass": true,
+      "detail": "Real packaged renderer same-origin GET returned 200 with JSON/no-store for control-center"
+    },
+    {
+      "id": "authenticated-control-center-real-team-state",
+      "pass": true,
+      "detail": "Owner control-center returned its observed aggregate with the real approval and completion notifications for this disposable team"
+    },
+    {
+      "id": "authenticated-read-integration-queue",
+      "pass": true,
+      "detail": "Real packaged renderer same-origin GET returned 200 with JSON/no-store for integration-queue"
+    },
+    {
+      "id": "authenticated-integration-queue-honest-inert-state",
+      "pass": true,
+      "detail": "Owner integration-queue GET returned its real inert state (enabled=false, empty items); this is not evidence of an enabled queue workflow"
+    },
+    {
+      "id": "authenticated-read-insights",
+      "pass": true,
+      "detail": "Real packaged renderer same-origin GET returned 200 with JSON/no-store for insights"
+    },
+    {
+      "id": "authenticated-insights-schema-and-observed-outcome",
+      "pass": true,
+      "detail": "Owner insights GET returned read-only advisory report scoped to this team, counting one completed run/task from the actual persisted team"
+    },
+    {
+      "id": "authenticated-read-observability",
+      "pass": true,
+      "detail": "Real packaged renderer same-origin GET returned 200 with JSON/no-store for observability"
+    },
+    {
+      "id": "authenticated-observability-schema-and-observed-capability-state",
+      "pass": true,
+      "detail": "Owner observability overview returned its real runtime schema; optional tracing and budgets are disabled in this disposable profile and no trace/budget exercise is claimed"
+    },
+    {
+      "id": "authenticated-read-security-audit-verify",
+      "pass": true,
+      "detail": "Real packaged renderer same-origin GET returned 200 with JSON/no-store for security-audit-verify"
+    },
+    {
+      "id": "authenticated-security-audit-intact",
+      "pass": true,
+      "detail": "Owner audit verification read the real hash chain as intact with all retained records chained and no issues (workspace-wide chain, not team-isolated evidence)"
+    },
+    {
+      "id": "authenticated-reads-contain-no-credential-material",
+      "pass": true,
+      "detail": "Captured JSON bodies from all six GET routes contained no fixture key, bearer value, sk-style token or harness provider key"
+    },
+    {
+      "id": "real-rollback-refuses-unrecognized-confirmation",
+      "pass": true,
+      "detail": "Real owner-authenticated POST with unrecognized confirmation returned 400 confirmation_required; target bytes and committed receipts remained intact"
+    },
+    {
+      "id": "confirmation-refusal-did-not-mutate-journal",
+      "pass": true,
+      "detail": "Snapshot after confirmation refusal still showed both receipts committed and the target present"
+    },
+    {
+      "id": "real-rollback-refuses-unknown-receipt-without-side-effects",
+      "pass": true,
+      "detail": "Real owner-authenticated rollback for an unknown id returned 404 not_found and left the target bytes present; no requested real receipt was restored"
+    },
+    {
+      "id": "unknown-receipt-refusal-preserved-committed-journal",
+      "pass": true,
+      "detail": "After unknown-receipt refusal both real receipts remained committed with restoreCount 0"
+    },
+    {
+      "id": "real-owner-rollback-completed-against-desktop-worker-journal",
+      "pass": true,
+      "detail": "Explicitly confirmed owner-authenticated rollback restored both primary receipts newest-first through the installed runtime"
+    },
+    {
+      "id": "real-file-restored-to-pre-write-state",
+      "pass": true,
+      "detail": "Before the worker tools.write the target did not exist; after rollback it is absent again (exact pre-write state)"
+    },
+    {
+      "id": "real-journal-receipts-became-rolled-back",
+      "pass": true,
+      "detail": "Fresh owner-authenticated recovery snapshot reads both real receipts as rolled_back with restoreCount 1 and a valid journal"
+    },
+    {
+      "id": "rollback-did-not-reopen-completed-task",
+      "pass": true,
+      "detail": "Rollback changed regular file bytes only; persisted task completion/attempt/assignee are unchanged"
+    }
+  ],
+  "checks": [
+    {
+      "id": "initial-renderer-excerpt",
+      "detail": "New Session\nCtrl\n+\nN\nPlugins\nAutomation tasks\nTeams\nMore\nWorkspaces\nt14-fixture-workspace\nNew Session\nMore\nInto the Unknown\nPreview\nt14-fixture-workspace\nDescribe what you want to build, / commands, @ files or sessions\nWorkspace Write\nAgentTeams\nTemplates\nDeepSeek-V4.1-Flash\nHigh"
+    },
+    {
+      "id": "fresh-plugin-ui",
+      "detail": "AgentTeams controls present in disposable renderer"
+    },
+    {
+      "id": "approval-click",
+      "detail": "Real renderer Approve & Run clicked at 2026-12-31T17:41:48.329Z"
+    }
+  ],
+  "limitations": [
+    "Model responses come from a loopback Anthropic Messages test double, not a billed provider.",
+    "Screenshots are real renderer pixels captured over the packaged app CDP endpoint.",
+    "The model test double receives the host-authored prompts and tool results; it is deterministic and not an LLM quality or provider-billing test.",
+    "No DSH hardened sandbox, OS ACL confinement, linked-worktree journal, budget denial, provider fallback or billing correctness is claimed by this team scenario.",
+    "The team scenario invokes explicit primary-scope rollback through owner-authenticated same-origin fetch in the real renderer; it is not a GUI rollback-button test and does not exercise a scoped linked-worktree journal.",
+    "Authenticated reads report the observed default disposable runtime surfaces; disabled tracing/budgets/integration are recorded as disabled, not as exercised features. Route reads are not GUI-view evidence.",
+    "No user Desktop profile, session store or original workspace is used; all mutable app state is under a fresh temporary root."
+  ],
+  "artifacts": [
+    "01-staged-plan.png",
+    "02-approved-running.png",
+    "03-team-completed.png"
+  ],
+  "cleanup": {
+    "disposableRootRemoved": true
+  },
+  "disposableRoot": "<disposable-root>",
+  "workspace": {
+    "baselineCommit": "b8245143ffaa1f46a5bc460a2b12c24619597a98",
+    "branch": "main",
+    "disposable": true
+  },
+  "renderer": {
+    "urlScheme": "dsh-app://app",
+    "title": "DeepSeek Harness",
+    "composerVisible": true
+  },
+  "staged": {
+    "phase": "staged",
+    "approvedAt": null,
+    "members": [
+      {
+        "name": "coder",
+        "role": "coder"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "t1",
+        "subject": "Author the fixture file",
+        "status": "pending",
+        "assignee": "coder"
+      }
+    ]
+  },
+  "running": {
+    "observedAt": "2026-12-31T17:41:50.136Z",
+    "phase": "running",
+    "approvedAt": 1798738908306,
+    "tasks": [
+      {
+        "id": "t1",
+        "status": "claimed",
+        "assignee": "coder"
+      }
+    ],
+    "members": [
+      {
+        "name": "coder",
+        "role": "coder",
+        "status": "working"
+      }
+    ]
+  },
+  "team": {
+    "finalPhase": "running",
+    "approvedAt": 1798738908306,
+    "taskStates": [
+      {
+        "id": "t1",
+        "status": "completed",
+        "attempt": 1,
+        "assignee": "coder"
+      }
+    ],
+    "members": [
+      {
+        "name": "coder",
+        "role": "coder",
+        "status": "idle"
+      }
+    ]
+  },
+  "outputFile": {
+    "relativePath": "desktop-e2e-output.txt",
+    "existsInDisposableWorkspace": true,
+    "contentSha256": "8bac77e0b3659609b172833d2db2866ef3839cfa1d80f74e1f40fd97f675a723"
+  },
+  "gitAfter": [
+    "?? desktop-e2e-output.txt"
+  ],
+  "modelExchanges": [
+    {
+      "at": 1798738890354,
+      "actor": "title",
+      "model": "deepseek-flash",
+      "tools": [],
+      "messageCount": 0,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798738901045,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 1,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798738901047,
+      "actor": "title",
+      "model": "deepseek-flash",
+      "tools": [],
+      "messageCount": 1,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798738902637,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 3,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Team \"desktop-e2e-team\" plan created under <disposable-root>\\workspace\\.agent-teams\\desktop-e2e-team. It is staged: finish the roster and DAG, then wait for the user to edit and approve it. Do not start or approve it yourself.\nt1 [author]: Author the fixture file; assignee=coder; dependencies=\n{ e2eStage: 'create_submitted', ok: true }\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798738908410,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 5,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798738908487,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 1,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798738909229,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 7,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Team \"desktop-e2e-team\" — Disposable real Desktop E2E team\nLoop: running — Work remains on the shared task list; wait for the scheduler or complete owned tasks.\nViewing as: captain\nMembers (1):\n  - coder [coder] working/running · deepseek-official/deepseek-flash · reasoning high · policy coder\nTasks (1):\n  - t1 [claimed] work attempt 1 seed author Author the fixture file → coder\nDelivery: blocked (t1 (work) is not co"
+      ]
+    },
+    {
+      "at": 1798738914129,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 3,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "<path><disposable-root>\\workspace\\desktop-e2e-output.txt</path>\n<type>file</type>\n<content>\nCreated file\n</content>\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798738914199,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 5,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "The file <disposable-root>\\workspace\\desktop-e2e-output.txt has been updated successfully.\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798738914243,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 7,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "<path><disposable-root>\\workspace\\desktop-e2e-output.txt</path>\n<type>file</type>\n<content>\n1: desktop-e2e-created-by-verified\n\n(End of file - total 1 lines)\n</content>\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798738914285,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 9,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Task t1 claimed by coder (attempt 1, attempt_id 6275cb6a-8a48-44aa-820c-395e289d6bbe, status claimed).\nAuthor the fixture file\nUse tools.write to create desktop-e2e-output.txt with the exact text desktop-e2e-created-by-worker, then use tools.edit to replace worker with verified. Read the file back with tools.read and report its contents.\nKind: work\nObjective: \nIn scope: ; Out of scope: \nAcceptance: \nVerify: \nDependen"
+      ]
+    },
+    {
+      "at": 1798738914333,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 11,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Task t1 attempt 1 → in_progress\nOutput: Real host write, edit and read receipts verified; finalizing this disposable fixture task.\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798738914382,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 13,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Task t1 attempt 1 → completed\nOutput: Fixture file authored, edited and read back through real host tools; content verified desktop-e2e-created-by-verified.\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798738914488,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 9,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798738915324,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 11,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Team \"desktop-e2e-team\" — Disposable real Desktop E2E team [deliverable]\nLoop: deliverable — All required work and quality gates passed. The captain may report delivery.\nViewing as: captain\nMembers (1):\n  - coder [coder] idle/ready · deepseek-official/deepseek-flash · reasoning high · policy coder\nTasks (1):\n  - t1 [completed] work attempt 1 seed author Author the fixture file → coder\n      output: Fixture file autho"
+      ]
+    }
+  ],
+  "stateFiles": [
+    "control-center.json",
+    "inbox",
+    "operations-governance.json",
+    "recovery-checkpoint.json",
+    "side-effects",
+    "side-effects/journal",
+    "side-effects/journal/blobs",
+    "side-effects/journal/blobs/78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+    "side-effects/journal/generations",
+    "side-effects/journal/generations/00000000000000000001.json",
+    "side-effects/journal/generations/00000000000000000002.json",
+    "side-effects/journal/generations/00000000000000000003.json",
+    "side-effects/journal/generations/00000000000000000004.json",
+    "side-effects/journal/head.json",
+    "team.json"
+  ],
+  "auditFiles": [
+    "operations-governance.json",
+    "recovery-checkpoint.json"
+  ],
+  "recoveryJournal": {
+    "primary": {
+      "generations": 4,
+      "blobs": 1,
+      "headPresent": true,
+      "checkpointPresent": true,
+      "finalReceipts": [
+        {
+          "note": "tool:write",
+          "operation": "create",
+          "target": "desktop-e2e-output.txt",
+          "status": "committed",
+          "preImage": {
+            "exists": false,
+            "sha256": null,
+            "size": null
+          },
+          "postImage": {
+            "exists": true,
+            "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+            "size": 29
+          }
+        },
+        {
+          "note": "tool:edit",
+          "operation": "modify",
+          "target": "desktop-e2e-output.txt",
+          "status": "committed",
+          "preImage": {
+            "exists": true,
+            "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+            "size": 29
+          },
+          "postImage": {
+            "exists": true,
+            "sha256": "8bac77e0b3659609b172833d2db2866ef3839cfa1d80f74e1f40fd97f675a723",
+            "size": 31
+          }
+        }
+      ],
+      "headGeneration": 4
+    },
+    "scopedLinkedWorktreeExercised": false
+  },
+  "recovery": {
+    "requested": false,
+    "guards": {
+      "unrecognizedConfirmation": {
+        "error": "explicit confirmation is required: send confirm: true or confirm: \"ROLLBACK_FILE_EFFECTS\"",
+        "code": "confirmation_required",
+        "boundary": {
+          "trackedSurfaces": [
+            "filesystem"
+          ],
+          "nonReversibleSurfaces": [
+            "shell",
+            "network",
+            "mcp"
+          ],
+          "statement": "This journal restores only recorded pre-image bytes of explicitly prepared regular files. Shell commands, network calls and MCP effects are untracked and non-reversible; no rollback is available or implied for them."
+        }
+      },
+      "unknownReceipt": {
+        "error": "One or more receipts were not found in the selected journal scope; nothing was restored.",
+        "code": "receipt_not_found",
+        "schema": "agent-teams-recovery-rollback-result",
+        "version": 1,
+        "scope": {
+          "kind": "primary",
+          "worktreeId": null,
+          "root": "<disposable-root>\\workspace"
+        },
+        "force": false,
+        "boundary": {
+          "trackedSurfaces": [
+            "filesystem"
+          ],
+          "nonReversibleSurfaces": [
+            "shell",
+            "network",
+            "mcp"
+          ],
+          "statement": "This journal restores only recorded pre-image bytes of explicitly prepared regular files. Shell commands, network calls and MCP effects are untracked and non-reversible; no rollback is available or implied for them."
+        },
+        "generatedAt": 1798738916783,
+        "ok": false,
+        "status": "not_found",
+        "results": [
+          {
+            "receiptId": "00000000-0000-4000-8000-000000000000",
+            "status": "refused",
+            "changed": false,
+            "code": "receipt_not_found",
+            "message": "receipt does not exist in the selected team journal scope"
+          }
+        ]
+      },
+      "journalUnchanged": true
+    },
+    "rollback": {
+      "transport": "real packaged renderer global fetch to same-origin authenticated owner route; host session, no copied or forged credential",
+      "mode": "explicit POST confirmation, primary scope, no force",
+      "requestedNewestFirst": [
+        {
+          "id": "ab733e40-1c1c-49c0-8760-4a4e4577a646",
+          "note": "tool:edit"
+        },
+        {
+          "id": "811ff42b-099d-4aa8-98a5-48b459edf348",
+          "note": "tool:write"
+        }
+      ],
+      "response": {
+        "schema": "agent-teams-recovery-rollback-result",
+        "version": 1,
+        "scope": {
+          "kind": "primary",
+          "worktreeId": null,
+          "root": "<disposable-root>\\workspace"
+        },
+        "force": false,
+        "boundary": {
+          "trackedSurfaces": [
+            "filesystem"
+          ],
+          "nonReversibleSurfaces": [
+            "shell",
+            "network",
+            "mcp"
+          ],
+          "statement": "This journal restores only recorded pre-image bytes of explicitly prepared regular files. Shell commands, network calls and MCP effects are untracked and non-reversible; no rollback is available or implied for them."
+        },
+        "generatedAt": 1798738916798,
+        "ok": true,
+        "status": "completed",
+        "results": [
+          {
+            "receiptId": "ab733e40-1c1c-49c0-8760-4a4e4577a646",
+            "status": "restored",
+            "changed": true,
+            "receipt": {
+              "id": "ab733e40-1c1c-49c0-8760-4a4e4577a646",
+              "operation": "modify",
+              "target": "desktop-e2e-output.txt",
+              "status": "rolled_back",
+              "preImage": {
+                "exists": true,
+                "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+                "size": 29,
+                "mode": 438
+              },
+              "intentDigest": "3752f8ede130aa6bc63a254ddbf7c0fc9aeea42b3547e7f729e38e6c4236b031",
+              "clientIntent": "agent-teams:edit:modify",
+              "note": "tool:edit",
+              "ownerSession": "806b701e-16df-45be-9ea4-485db0fc21bf",
+              "ownerPid": 14088,
+              "preparedAt": 1798738914150,
+              "updatedAt": 1798738916803,
+              "restoreCount": 1,
+              "postImage": {
+                "exists": true,
+                "sha256": "8bac77e0b3659609b172833d2db2866ef3839cfa1d80f74e1f40fd97f675a723",
+                "size": 31
+              },
+              "committedAt": 1798738914166,
+              "rolledBackAt": 1798738916803
+            }
+          },
+          {
+            "receiptId": "811ff42b-099d-4aa8-98a5-48b459edf348",
+            "status": "restored",
+            "changed": true,
+            "receipt": {
+              "id": "811ff42b-099d-4aa8-98a5-48b459edf348",
+              "operation": "create",
+              "target": "desktop-e2e-output.txt",
+              "status": "rolled_back",
+              "preImage": {
+                "exists": false
+              },
+              "intentDigest": "cefd4afa10451a19132fdfddb2ed92ae9ca564ba8e147419e1e294dbbe5c2d86",
+              "clientIntent": "agent-teams:write:create",
+              "note": "tool:write",
+              "ownerSession": "806b701e-16df-45be-9ea4-485db0fc21bf",
+              "ownerPid": 14088,
+              "preparedAt": 1798738914079,
+              "updatedAt": 1798738916808,
+              "restoreCount": 1,
+              "postImage": {
+                "exists": true,
+                "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+                "size": 29
+              },
+              "committedAt": 1798738914095,
+              "rolledBackAt": 1798738916808
+            }
+          }
+        ]
+      },
+      "fileAbsentAfterRollback": true,
+      "gitAfterRollback": [],
+      "taskStatesUnchanged": true
+    },
+    "after": {
+      "schema": "agent-teams-recovery-snapshot",
+      "generatedAt": 1798738916820,
+      "teamId": "desktop-e2e-team",
+      "scope": {
+        "kind": "primary",
+        "worktreeId": null,
+        "root": "<disposable-root>\\workspace"
+      },
+      "journal": {
+        "status": "valid",
+        "generation": 6,
+        "revisionDigest": "618e1e9f902a857ed174434463cfb7cdd7938525c110f4b4307ef4ef7e152258",
+        "receiptCount": 2,
+        "pendingReceiptIds": []
+      },
+      "receipts": [
+        {
+          "id": "811ff42b-099d-4aa8-98a5-48b459edf348",
+          "note": "tool:write",
+          "operation": "create",
+          "target": "desktop-e2e-output.txt",
+          "status": "rolled_back",
+          "restoreCount": 1,
+          "preImage": {
+            "exists": false
+          },
+          "postImage": {
+            "exists": true,
+            "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+            "size": 29
+          }
+        },
+        {
+          "id": "ab733e40-1c1c-49c0-8760-4a4e4577a646",
+          "note": "tool:edit",
+          "operation": "modify",
+          "target": "desktop-e2e-output.txt",
+          "status": "rolled_back",
+          "restoreCount": 1,
+          "preImage": {
+            "exists": true,
+            "mode": 438,
+            "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+            "size": 29
+          },
+          "postImage": {
+            "exists": true,
+            "sha256": "8bac77e0b3659609b172833d2db2866ef3839cfa1d80f74e1f40fd97f675a723",
+            "size": 31
+          }
+        }
+      ]
+    }
+  },
+  "authenticatedReads": [
+    {
+      "label": "recovery-snapshot",
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/recovery?sessionId=<disposable-captain-session>&teamId=desktop-e2e-team",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-store",
+      "schema": "agent-teams-recovery-snapshot",
+      "body": {
+        "schema": "agent-teams-recovery-snapshot",
+        "version": 1,
+        "generatedAt": 1798738916721,
+        "teamId": "desktop-e2e-team",
+        "scope": {
+          "kind": "primary",
+          "worktreeId": null,
+          "root": "<disposable-root>\\workspace"
+        },
+        "journal": {
+          "status": "valid",
+          "generation": 4,
+          "revisionDigest": "77157c9b9f336871a9f71d56ac265d274663da6e5558e505749ca846b1b734e3",
+          "receiptCount": 2,
+          "pendingReceiptIds": []
+        },
+        "receipts": [
+          {
+            "clientIntent": "agent-teams:write:create",
+            "committedAt": 1798738914095,
+            "id": "811ff42b-099d-4aa8-98a5-48b459edf348",
+            "note": "tool:write",
+            "operation": "create",
+            "ownerPid": 14088,
+            "ownerSession": "806b701e-16df-45be-9ea4-485db0fc21bf",
+            "postImage": {
+              "exists": true,
+              "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+              "size": 29
+            },
+            "preImage": {
+              "exists": false
+            },
+            "preparedAt": 1798738914079,
+            "restoreCount": 0,
+            "status": "committed",
+            "target": "desktop-e2e-output.txt",
+            "updatedAt": 1798738914095,
+            "restoreAvailable": true,
+            "requiresForce": false
+          },
+          {
+            "clientIntent": "agent-teams:edit:modify",
+            "committedAt": 1798738914166,
+            "id": "ab733e40-1c1c-49c0-8760-4a4e4577a646",
+            "note": "tool:edit",
+            "operation": "modify",
+            "ownerPid": 14088,
+            "ownerSession": "806b701e-16df-45be-9ea4-485db0fc21bf",
+            "postImage": {
+              "exists": true,
+              "sha256": "8bac77e0b3659609b172833d2db2866ef3839cfa1d80f74e1f40fd97f675a723",
+              "size": 31
+            },
+            "preImage": {
+              "exists": true,
+              "mode": 438,
+              "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+              "size": 29
+            },
+            "preparedAt": 1798738914150,
+            "restoreCount": 0,
+            "status": "committed",
+            "target": "desktop-e2e-output.txt",
+            "updatedAt": 1798738914166,
+            "restoreAvailable": true,
+            "requiresForce": false
+          }
+        ],
+        "unconfirmedReceiptIds": [],
+        "checkpoint": {
+          "status": "valid",
+          "generation": 10,
+          "createdAt": 1798738916075,
+          "taskCount": 1,
+          "readyTaskCount": 0,
+          "openAttemptTaskCount": 0,
+          "completedTaskCount": 1,
+          "cancelledTaskCount": 0,
+          "memberCount": 1,
+          "mailboxEntryCount": 0,
+          "teamStateMutated": false
+        },
+        "gitCheckpoints": {
+          "status": "empty",
+          "entries": []
+        },
+        "classifications": [
+          {
+            "surface": "filesystem",
+            "tracked": true,
+            "reversible": true,
+            "rollbackAvailable": true,
+            "evidence": "pre-image-journal",
+            "reason": "Only regular-file targets inside the journal root that were explicitly prepared BEFORE mutation can be restored, and only to the recorded pre-image bytes (or absence for a tracked created file). Untracked file writes, directories, links, ACLs and metadata are not restorable."
+          },
+          {
+            "surface": "shell",
+            "tracked": false,
+            "reversible": false,
+            "rollbackAvailable": false,
+            "evidence": "none",
+            "reason": "Shell commands are untracked: spawned processes, child processes, environment changes, signals, service state and any files written outside a prepared receipt are not observed by this journal and CANNOT be restored or rolled back."
+          },
+          {
+            "surface": "network",
+            "tracked": false,
+            "reversible": false,
+            "rollbackAvailable": false,
+            "evidence": "none",
+            "reason": "Network effects (HTTP requests, messages, remote writes, payments) are external state. The journal cannot observe, cancel or undo them; they are NOT reversible."
+          },
+          {
+            "surface": "mcp",
+            "tracked": false,
+            "reversible": false,
+            "rollbackAvailable": false,
+            "evidence": "none",
+            "reason": "MCP tool effects run outside this journal. Any local or remote state an MCP server mutates is untracked and NOT reversible unless that server provides its own compensation, which this journal does not invoke or claim."
+          }
+        ],
+        "boundary": {
+          "trackedSurfaces": [
+            "filesystem"
+          ],
+          "nonReversibleSurfaces": [
+            "shell",
+            "network",
+            "mcp"
+          ],
+          "statement": "This journal restores only recorded pre-image bytes of explicitly prepared regular files. Shell commands, network calls and MCP effects are untracked and non-reversible; no rollback is available or implied for them."
+        },
+        "managedTools": [
+          "write",
+          "edit",
+          "apply_patch"
+        ],
+        "hooksInstalled": true,
+        "note": "Only explicitly prepared regular-file targets are journaled and restorable. Pending receipts are in flight and cannot be rolled back. Shell, network and MCP effects are untracked and cannot be restored. Checkpoint data is summarized read-only; team tasks and attempts are never reopened here. Git checkpoint entries are durable observations only; file rollback never rewrites Git history. This snapshot covers exactly the reported journal scope: no primary or sibling-worktree receipts are combined."
+      }
+    },
+    {
+      "label": "control-center",
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/control-center?sessionId=<disposable-captain-session>&teamId=desktop-e2e-team",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-store",
+      "schema": null,
+      "body": {
+        "ok": true,
+        "revision": 2,
+        "threads": [],
+        "unreadByParticipant": {},
+        "instructions": [],
+        "notifications": [
+          {
+            "id": "ntf_e22ccc15-bd58-41f6-8ed5-0462f6e29e45",
+            "type": "task_completed",
+            "entityId": "t1",
+            "title": "Task completed: t1",
+            "summary": "Author the fixture file",
+            "createdAt": 1798738915277,
+            "dedupKey": "completed:t1:1:6275cb6a-8a48-44aa-820c-395e289d6bbe"
+          },
+          {
+            "id": "ntf_9fe92a9d-cef3-49d2-adcf-299171b0a0fb",
+            "type": "approval_required",
+            "entityId": "desktop-e2e-team",
+            "title": "Plan awaiting approval",
+            "summary": "Review the staged plan for team \"desktop-e2e-team\" before work starts.",
+            "createdAt": 1798738907204,
+            "dedupKey": "approval:plan:desktop-e2e-team:0"
+          }
+        ],
+        "unreadNotifications": 2
+      }
+    },
+    {
+      "label": "integration-queue",
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/integration-queue?sessionId=<disposable-captain-session>&teamId=desktop-e2e-team",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-store",
+      "schema": null,
+      "body": {
+        "enabled": false,
+        "generatedAtMs": 1798738916736,
+        "items": []
+      }
+    },
+    {
+      "label": "insights",
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/insights?sessionId=<disposable-captain-session>&teamId=desktop-e2e-team",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-store",
+      "schema": "agent-teams-insights-response",
+      "body": {
+        "schema": "agent-teams-insights-response",
+        "version": 1,
+        "generatedAtMs": 1798738916742,
+        "teamId": "desktop-e2e-team",
+        "archived": false,
+        "readOnly": true,
+        "advisoryOnly": true,
+        "report": {
+          "schema": "agent-teams-insights",
+          "version": 1,
+          "generatedAtMs": 1798738916742,
+          "readOnly": true,
+          "advisoryOnly": true,
+          "config": {
+            "minSamples": 5
+          },
+          "summary": {
+            "snapshotsSeen": 1,
+            "snapshotsIncluded": 1,
+            "excluded": {
+              "stagedOrEmpty": 0,
+              "inFlight": 0,
+              "malformed": 0,
+              "duplicateTeam": 0
+            },
+            "outcomes": {
+              "completed": 1,
+              "failed": 0,
+              "cancelled": 0,
+              "incomplete": 0
+            },
+            "runs": 1,
+            "completionRate": null,
+            "tasks": {
+              "total": 1,
+              "completed": 1,
+              "failed": 0,
+              "cancelled": 0,
+              "open": 0
+            },
+            "taskCompletionRate": null,
+            "wallMs": {
+              "totalMs": 11761,
+              "meanMs": null,
+              "medianMs": null
+            },
+            "retries": {
+              "traceRetryEvents": 0,
+              "snapshotRetrySignals": 0,
+              "observedRetrySignals": 0,
+              "retriesPerRun": null
+            },
+            "approvals": {
+              "approved": 0,
+              "denied": 0,
+              "expired": 0,
+              "pending": 0,
+              "other": 0
+            },
+            "failureKinds": [],
+            "tokens": {
+              "requestCount": 0,
+              "actualRequestCount": 0,
+              "estimatedRequestCount": 0,
+              "totalTokens": 0,
+              "tokensByCategory": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "tokensFromActual": 0,
+              "tokensFromEstimate": 0,
+              "unpricedTokens": 0,
+              "pricedTokens": 0,
+              "cost": {
+                "kind": "rate_card_estimate",
+                "isBilled": false,
+                "currency": "USD",
+                "valueUsd": null,
+                "exactUsd": null,
+                "ratesConfigured": false,
+                "complete": false,
+                "lowerBound": false,
+                "incompleteReasons": [
+                  "no_explicit_rates"
+                ],
+                "unpricedTokens": 0,
+                "pricedTokens": 0,
+                "estimatedRequestCount": 0,
+                "actualRequestCount": 0
+              }
+            },
+            "evidence": {
+              "trace": {
+                "seen": 0,
+                "countedForIncludedRuns": 0,
+                "ignoredUnmatchedOrExcluded": 0,
+                "rejected": 0,
+                "runsWithoutTrace": 1
+              },
+              "usage": {
+                "provided": false,
+                "requestsSeen": 0,
+                "requestsIncluded": 0,
+                "ignoredUnmatchedOrExcluded": 0,
+                "rejected": 0,
+                "duplicateRequests": 0,
+                "runsWithoutUsage": 1,
+                "roleAttributedRequests": 0,
+                "roleUnattributedRequests": 0
+              }
+            }
+          },
+          "cohorts": {
+            "templates": [
+              {
+                "template": "custom",
+                "meetsMinSamples": false,
+                "runs": 1,
+                "outcomes": {
+                  "completed": 1,
+                  "failed": 0,
+                  "cancelled": 0,
+                  "incomplete": 0
+                },
+                "completionRate": null,
+                "tasks": {
+                  "total": 1,
+                  "completed": 1,
+                  "failed": 0,
+                  "cancelled": 0,
+                  "open": 0
+                },
+                "taskCompletionRate": null,
+                "wallMs": {
+                  "totalMs": 11761,
+                  "meanMs": null,
+                  "medianMs": null
+                },
+                "retries": {
+                  "traceRetryEvents": 0,
+                  "snapshotRetrySignals": 0,
+                  "observedRetrySignals": 0,
+                  "retriesPerRun": null
+                },
+                "approvals": {
+                  "approved": 0,
+                  "denied": 0,
+                  "expired": 0,
+                  "pending": 0,
+                  "other": 0
+                },
+                "failureKinds": [],
+                "tokens": {
+                  "requestCount": 0,
+                  "actualRequestCount": 0,
+                  "estimatedRequestCount": 0,
+                  "totalTokens": 0,
+                  "tokensByCategory": {
+                    "input": 0,
+                    "output": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  },
+                  "tokensFromActual": 0,
+                  "tokensFromEstimate": 0,
+                  "unpricedTokens": 0,
+                  "pricedTokens": 0,
+                  "cost": {
+                    "kind": "rate_card_estimate",
+                    "isBilled": false,
+                    "currency": "USD",
+                    "valueUsd": null,
+                    "exactUsd": null,
+                    "ratesConfigured": false,
+                    "complete": false,
+                    "lowerBound": false,
+                    "incompleteReasons": [
+                      "no_explicit_rates"
+                    ],
+                    "unpricedTokens": 0,
+                    "pricedTokens": 0,
+                    "estimatedRequestCount": 0,
+                    "actualRequestCount": 0
+                  }
+                },
+                "caveats": [
+                  "small_samples",
+                  "missing_trace_evidence",
+                  "missing_usage_evidence",
+                  "cost_incomplete_or_unpriced"
+                ]
+              }
+            ],
+            "roles": [
+              {
+                "role": "coder",
+                "meetsMinSamples": false,
+                "runs": 1,
+                "outcomes": {
+                  "completed": 1,
+                  "failed": 0,
+                  "cancelled": 0,
+                  "incomplete": 0
+                },
+                "completionRate": null,
+                "tasks": {
+                  "total": 1,
+                  "completed": 1,
+                  "failed": 0,
+                  "cancelled": 0,
+                  "open": 0
+                },
+                "taskCompletionRate": null,
+                "wallMs": {
+                  "totalMs": 11761,
+                  "meanMs": null,
+                  "medianMs": null
+                },
+                "retries": {
+                  "traceRetryEvents": 0,
+                  "snapshotRetrySignals": 0,
+                  "observedRetrySignals": 0,
+                  "retriesPerRun": null
+                },
+                "approvals": {
+                  "approved": 0,
+                  "denied": 0,
+                  "expired": 0,
+                  "pending": 0,
+                  "other": 0
+                },
+                "failureKinds": [],
+                "tokens": {
+                  "requestCount": 0,
+                  "actualRequestCount": 0,
+                  "estimatedRequestCount": 0,
+                  "totalTokens": 0,
+                  "tokensByCategory": {
+                    "input": 0,
+                    "output": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  },
+                  "tokensFromActual": 0,
+                  "tokensFromEstimate": 0,
+                  "unpricedTokens": 0,
+                  "pricedTokens": 0,
+                  "cost": {
+                    "kind": "rate_card_estimate",
+                    "isBilled": false,
+                    "currency": "USD",
+                    "valueUsd": null,
+                    "exactUsd": null,
+                    "ratesConfigured": false,
+                    "complete": false,
+                    "lowerBound": false,
+                    "incompleteReasons": [
+                      "no_explicit_rates"
+                    ],
+                    "unpricedTokens": 0,
+                    "pricedTokens": 0,
+                    "estimatedRequestCount": 0,
+                    "actualRequestCount": 0
+                  }
+                },
+                "members": {
+                  "observations": 1,
+                  "idle": 1,
+                  "working": 0,
+                  "removed": 0
+                },
+                "usageAttribution": {
+                  "attributedRequests": 0,
+                  "unattributedTeamRequests": 0
+                },
+                "caveats": [
+                  "small_samples",
+                  "missing_trace_evidence",
+                  "missing_usage_evidence",
+                  "cost_incomplete_or_unpriced",
+                  "role_usage_attributed_only"
+                ]
+              }
+            ],
+            "models": [
+              {
+                "model": "deepseek-flash",
+                "meetsMinSamples": false,
+                "runs": 1,
+                "outcomes": {
+                  "completed": 1,
+                  "failed": 0,
+                  "cancelled": 0,
+                  "incomplete": 0
+                },
+                "completionRate": null,
+                "tasks": {
+                  "total": 1,
+                  "completed": 1,
+                  "failed": 0,
+                  "cancelled": 0,
+                  "open": 0
+                },
+                "taskCompletionRate": null,
+                "wallMs": {
+                  "totalMs": 11761,
+                  "meanMs": null,
+                  "medianMs": null
+                },
+                "retries": {
+                  "traceRetryEvents": 0,
+                  "snapshotRetrySignals": 0,
+                  "observedRetrySignals": 0,
+                  "retriesPerRun": null
+                },
+                "approvals": {
+                  "approved": 0,
+                  "denied": 0,
+                  "expired": 0,
+                  "pending": 0,
+                  "other": 0
+                },
+                "failureKinds": [],
+                "tokens": {
+                  "requestCount": 0,
+                  "actualRequestCount": 0,
+                  "estimatedRequestCount": 0,
+                  "totalTokens": 0,
+                  "tokensByCategory": {
+                    "input": 0,
+                    "output": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  },
+                  "tokensFromActual": 0,
+                  "tokensFromEstimate": 0,
+                  "unpricedTokens": 0,
+                  "pricedTokens": 0,
+                  "cost": {
+                    "kind": "rate_card_estimate",
+                    "isBilled": false,
+                    "currency": "USD",
+                    "valueUsd": null,
+                    "exactUsd": null,
+                    "ratesConfigured": false,
+                    "complete": false,
+                    "lowerBound": false,
+                    "incompleteReasons": [
+                      "no_explicit_rates"
+                    ],
+                    "unpricedTokens": 0,
+                    "pricedTokens": 0,
+                    "estimatedRequestCount": 0,
+                    "actualRequestCount": 0
+                  }
+                },
+                "caveats": [
+                  "small_samples",
+                  "missing_trace_evidence",
+                  "missing_usage_evidence",
+                  "cost_incomplete_or_unpriced"
+                ]
+              }
+            ]
+          },
+          "runs": [
+            {
+              "runId": "run-2a3964fb02b4cf42",
+              "template": "custom",
+              "origin": "live",
+              "outcome": "completed",
+              "success": true,
+              "wallMs": 11761,
+              "timestampSkew": false,
+              "tasks": {
+                "total": 1,
+                "completed": 1,
+                "failed": 0,
+                "cancelled": 0,
+                "open": 0
+              },
+              "retries": {
+                "traceRetryEvents": 0,
+                "snapshotRetrySignals": 0,
+                "observedRetrySignals": 0,
+                "retriesPerRun": null
+              },
+              "approvals": {
+                "approved": 0,
+                "denied": 0,
+                "expired": 0,
+                "pending": 0,
+                "other": 0
+              },
+              "failureKinds": [],
+              "tokens": {
+                "requestCount": 0,
+                "actualRequestCount": 0,
+                "estimatedRequestCount": 0,
+                "totalTokens": 0,
+                "tokensByCategory": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0
+                },
+                "tokensFromActual": 0,
+                "tokensFromEstimate": 0,
+                "unpricedTokens": 0,
+                "pricedTokens": 0,
+                "cost": {
+                  "kind": "rate_card_estimate",
+                  "isBilled": false,
+                  "currency": "USD",
+                  "valueUsd": null,
+                  "exactUsd": null,
+                  "ratesConfigured": false,
+                  "complete": false,
+                  "lowerBound": false,
+                  "incompleteReasons": [
+                    "no_explicit_rates"
+                  ],
+                  "unpricedTokens": 0,
+                  "pricedTokens": 0,
+                  "estimatedRequestCount": 0,
+                  "actualRequestCount": 0
+                }
+              },
+              "traceEventCount": 0,
+              "usageRequestCount": 0,
+              "caveats": [
+                "missing_trace_evidence",
+                "missing_usage_evidence",
+                "cost_incomplete_or_unpriced"
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [
+            {
+              "code": "small_samples",
+              "message": "One or more cohorts are below minSamples. Their raw counts and token totals are shown, but derived rates and ranking means are withheld."
+            },
+            {
+              "code": "missing_trace_evidence",
+              "message": "Some included runs have no trace events. Trace stores are optional and may rotate, so retry, approval and failure-kind counts can be undercounts."
+            },
+            {
+              "code": "missing_usage_evidence",
+              "message": "Some or all included runs have no usage-ledger requests. Token and cost totals cover recorded requests only."
+            },
+            {
+              "code": "cost_incomplete_or_unpriced",
+              "message": "Cost evidence is incomplete or unpriced: it is a non-billed USD rate-card estimate and may be only a lower bound. Missing model/category rates or estimated usage are labeled per scope."
+            },
+            {
+              "code": "cohorts_overlap_not_additive",
+              "message": "Role and model cohorts overlap: the same run, tasks or tokens can appear in several cohorts. Do not sum cohort figures across dimensions."
+            },
+            {
+              "code": "observational_not_causal",
+              "message": "Cohort comparisons are observational over self-selected, often small samples and may be confounded by task difficulty, team mix, models or gate policy. They do not establish causation."
+            }
+          ]
+        },
+        "evidence": {
+          "tracing": {
+            "enabled": false,
+            "recordsScanned": 0,
+            "recordsUsed": 0,
+            "truncated": false
+          },
+          "usage": {
+            "enabled": false,
+            "requestsUsed": 0,
+            "costNotice": null
+          },
+          "ratesConfigured": false
+        }
+      }
+    },
+    {
+      "label": "observability",
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/observability?sessionId=<disposable-captain-session>&teamId=desktop-e2e-team",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-store",
+      "schema": "agent-teams-runtime-observability",
+      "body": {
+        "schema": "agent-teams-runtime-observability",
+        "version": 1,
+        "generatedAtMs": 1798738916754,
+        "teamId": "desktop-e2e-team",
+        "stateRoot": "<disposable-root>\\workspace\\.agent-teams",
+        "status": {
+          "tracing": {
+            "enabled": false,
+            "dir": "traces"
+          },
+          "budgets": {
+            "enabled": false,
+            "projectId": "default",
+            "pollIntervalMs": 2000,
+            "running": false,
+            "lastPollAtMs": null,
+            "lastPollError": null,
+            "evaluations": {}
+          },
+          "diagnostics": [],
+          "notices": []
+        },
+        "traces": {
+          "enabled": false,
+          "records": [],
+          "nextCursor": null,
+          "hasMore": false,
+          "diagnostics": {
+            "segmentsScanned": 0,
+            "linesScanned": 0,
+            "corruptLines": 0,
+            "oversizeLines": 0,
+            "outOfOrderLines": 0
+          }
+        },
+        "budget": {
+          "enabled": false
+        }
+      }
+    },
+    {
+      "label": "security-audit-verify",
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/security/audit/verify?sessionId=<disposable-captain-session>&teamId=desktop-e2e-team",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "cacheControl": "no-store",
+      "schema": "agent-teams-security-audit-verification",
+      "body": {
+        "schema": "agent-teams-security-audit-verification",
+        "version": 1,
+        "generatedAtMs": 1798738916761,
+        "ok": true,
+        "status": "intact",
+        "algorithm": "sha256",
+        "verification": {
+          "ok": true,
+          "status": "intact",
+          "algorithm": "sha256",
+          "segments": 1,
+          "records": 24,
+          "chained": 24,
+          "unchained": 0,
+          "head": {
+            "seq": 24,
+            "hash": "d772024345de0b6541115d1ca316b7da175c707c7b09a0633d30128598bcdf00"
+          },
+          "dropped": null,
+          "anchorHead": {
+            "seq": 24,
+            "hash": "d772024345de0b6541115d1ca316b7da175c707c7b09a0633d30128598bcdf00"
+          },
+          "issues": [],
+          "note": "SHA-256 hash chain plus a local head anchor: edits, reordering, forged records and suffix truncation within retained data are detected. The anchor is an ordinary local file with the same filesystem permissions as the segments; it is not WORM or remote-attested, so an attacker who can rewrite both segments and anchor consistently can forge a self-consistent history. Rotation intentionally drops the oldest segment; its boundary is checked against the anchor."
+        }
+      }
+    }
+  ],
+  "guiViewsObserved": {
+    "renderer": "real packaged Desktop AgentTeams Team workspace sidebar (screenshots 01-03)",
+    "authenticatedRouteReadsAreNotGuiViews": true,
+    "v04FeaturePanelsExercised": false
+  },
+  "gitAfterRollback": [],
+  "finishedAt": "2026-12-31T17:41:56.866Z"
+}

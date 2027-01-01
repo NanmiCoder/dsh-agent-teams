@@ -22,6 +22,8 @@ export const linkDirectory = (target, path) => {
 };
 
 export const runtimeScenarios = ['lifecycle', 'fallback', 'failure', 'captain-idle-wakeup', 'progressive-entry', 'web-approval', 'protocol-compatibility', 'stability'];
+/** Hosts whose default model transport is PTC; older registry users opt in explicitly. */
+export const ptcRuntimeScenarios = ['ptc-default'];
 
 /** The direct fixture link cannot prove that a user's plugin install is accepted. */
 export async function runPluginInstallation({ version, pluginVersion, artifact, runtime, report, command, environment }) {
@@ -45,7 +47,9 @@ for (const scenario of selectedScenarios) {
     if (linkWorkspacePackages) linkDirectory(join(runtime, 'node_modules/@deepseek-ai'), join(profile, 'node_modules/@deepseek-ai'));
     linkDirectory(join(runtime, 'node_modules/@nanmicoder/dsh-agent-teams'), join(profile, 'node_modules/@nanmicoder/dsh-agent-teams'));
     json(join(profile, 'package.json'), { name: 'runtime-test-profile', version: '0.0.0', private: true, type: 'module', dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless', '@nanmicoder/dsh-agent-teams'], patchReload: 'startup' } } });
-    copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/harness-runtime-llm.mjs'), join(profile, 'fixture-llm.mjs'));
+    // Opt-in only: the default-registry PTC regression uses real run_code
+    // programs and never mounts or overrides a tool registry in this profile.
+    copyFileSync(join(dirname(fileURLToPath(import.meta.url)), scenario === 'ptc-default' ? 'fixtures/harness-runtime-ptc-llm.mjs' : 'fixtures/harness-runtime-llm.mjs'), join(profile, 'fixture-llm.mjs'));
     writeFileSync(join(profile, 'cordis.patch.yml'), `- id: llm-deepseek\n  disabled: true\n- id: llm-pi-ai\n  disabled: true\n- id: agent-default-model\n  config:\n    provider: runtime-lab\n    model: fixture-model\n- insert:\n    - id: runtime-lab-fixture\n      name: './fixture-llm.mjs'\n`);
     if (scenario === 'lifecycle')
         // Regression for #163/#164: rename the delegation tool so no global
@@ -192,6 +196,40 @@ ${hasAuthToken ? `    - id: runtime-lab-auth-token
         assertions.byteAuditSnapshot = byteAudit?.before?.ok === true && byteAudit.before.deliverable === true
             && byteAudit?.after?.ok === false && byteAudit.after.deliverable === false && byteAudit.after.stale === true && byteAudit.hostBytesRead === 0;
         runs.push({ scenario, passed: Object.values(assertions).every(Boolean), assertions, evidence, exit: { code: result.code, signal: result.signal, timedOut: result.timedOut } });
+        continue;
+    }
+    if (scenario === 'ptc-default') {
+        // Default PTC transport: only run_code is exposed to the model; every business
+        // operation travels through the real tools SDK. The fixture never swaps registries.
+        const statePath = join(workspace, '.agent-teams/runtime-lab/team.json');
+        const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : undefined;
+        const inboxPath = join(workspace, '.agent-teams/runtime-lab/inbox/captain.jsonl');
+        const inbox = existsSync(inboxPath) ? readFileSync(inboxPath, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+        const requests = trace.filter(x => x.event === 'request' && x.purpose === undefined);
+        const memberRequests = requests.filter(x => x.isMember);
+        const captainRequests = requests.filter(x => !x.isMember);
+        const snapshots = trace.filter(x => x.event === 'request-snapshot' && x.purpose === undefined);
+        const responses = trace.filter(x => x.event === 'response');
+        const expected = [['alpha', 't1'], ['beta', 't2']];
+        const members = expected.map(([name]) => state?.members?.find(m => m.name === name));
+        const memberIds = members.map(m => m?.id);
+        const tasks = expected.map(([, taskId]) => state?.tasks?.find(t => t.id === taskId));
+        const taskDone = (task, [name, taskId]) => task?.status === 'completed' && task.assignee === name && task.attempt === 1 && task.output === `PTC_MEMBER_TASK_DONE:${name}:${taskId}` && typeof task.attemptId === 'string' && task.attemptId.length > 0;
+        const actionFor = (member, name) => responses.filter(r => r.isMember && r.member === member && r.action?.name === name).at(-1)?.action?.args;
+        const assertions = {
+            exit0: result.code === 0 && !result.timedOut,
+            productMarker: result.stdout.includes('AGENTTEAMS_PTC_PRODUCT_TURN_OK'),
+            defaultTransport: trace.some(x => x.event === 'fixture-activated' && x.transport === 'ptc-default'),
+            onlyRunCodeExposed: requests.length > 0 && requests.every(x => x.toolNames.length === 1 && x.toolNames[0] === 'run_code') && snapshots.length === 3 && snapshots.every(x => x.tools?.length === 1 && x.tools[0].name === 'run_code'),
+            distinctRealMemberSessions: Boolean(state && members.every(Boolean) && memberIds.every(id => typeof id === 'string' && id.length > 0) && new Set([state.captainSessionId, ...memberIds]).size === 3 && memberRequests.length > 0 && memberRequests.every(x => memberIds.includes(x.sessionId)) && memberIds.every(id => memberRequests.some(x => x.sessionId === id))),
+            captainUsedProgrammaticTools: captainRequests.some(x => x.called.includes('agent_teams_status')),
+            membersClaimedWork: members.every((m, i) => actionFor(m?.name, 'agent_teams_claim_task')?.task_id === expected[i][1]),
+            membersCompletedTasks: tasks.every((task, i) => taskDone(task, expected[i])) && new Set(tasks.map(t => t.attemptId)).size === 2 && members.every((m, i) => actionFor(m?.name, 'agent_teams_update_task')?.status === 'completed' && actionFor(m?.name, 'agent_teams_update_task')?.attempt_id === tasks[i]?.attemptId),
+            eachMemberReportedOnce: expected.every(([name, taskId], i) => { const marker = `PTC_MEMBER_REPORT_OK:${name}:${taskId}`; return responses.filter(r => r.isMember && r.action?.name === 'agent_teams_send_message').length === 2 && responses.filter(r => r.isMember && r.member === name && r.action?.name === 'agent_teams_send_message').length === 1 && actionFor(name, 'agent_teams_send_message')?.to === 'captain' && actionFor(name, 'agent_teams_send_message')?.content === marker && inbox.length === 2 && inbox.some(m => m.id && m.from === name && m.to === 'captain' && m.content === marker && m.sourceTaskId === taskId && m.sourceAttemptId === tasks[i]?.attemptId && m.sourceTaskStatus === 'completed' && Number.isFinite(m.deliveredAt) && Number.isFinite(m.readAt)); }),
+            captainSawBothReports: captainRequests.some(x => x.called.includes('agent_teams_status') && expected.every(([name, taskId]) => x.userText.includes(`PTC_MEMBER_REPORT_OK:${name}:${taskId}`))),
+        };
+        if (state) json(join(report, scenario, 'team-evidence.json'), state);
+        runs.push({ scenario, passed: Object.values(assertions).every(Boolean), assertions, requests: requests.length, memberRequests: memberRequests.length, exit: { code: result.code, signal: result.signal, timedOut: result.timedOut } });
         continue;
     }
     const statePath = join(workspace, '.agent-teams/runtime-lab/team.json'), state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : undefined;

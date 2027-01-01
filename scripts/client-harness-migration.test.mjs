@@ -30,7 +30,8 @@ function loadClient(modules) {
   const ctx = {
     get: key => key === 'modules' ? modules : undefined,
     effect: setup => disposers.push(setup()),
-    locale: { register: () => noop, bind: () => key => key },
+    locale: { register: () => noop, bind: () => key => key, getSnapshot: () => ({ active: 'vi' }), subscribe: () => noop },
+    sessions: { list: { subscribe: () => noop, getSnapshot: () => ({ current: undefined, byId: {}, ids: [] }) } },
     inject: (_, setup) => setup(ctx),
     sidebarRight: {},
     sidebarRightTabs: { register: () => noop },
@@ -53,11 +54,24 @@ test('Harness renders every CSS module from metadata without touching the isolat
   assert.deepEqual(Object.keys(sheets).sort(), files.map(name => 'src/client/' + name).sort())
   assert.match(sheets['src/client/AgentTeamsCard.module.css'].text(), /_chatEntry img\{[^}]*width:20px/)
   assert.equal(tags.size, 0)
-  assert.deepEqual(slots.filter(({ name }) => /^(sidebar\.(?!right\.)|conversation\.input\.)/.test(name)), [])
+  // 0.1.35 restores the discoverable launchers removed in 0.1.34: a global
+  // Teams sidebar entry and the composer toggle. Both must stay registered
+  // beside the right-sidebar workspace, including for sessions with no team.
+  assert.ok(slots.some(slot => slot.name === 'sidebar.panellist' && slot.id === 'agent-teams-console' && slot.order === 20))
+  assert.ok(slots.some(slot => slot.name === 'conversation.input.left' && slot.id === 'agent-teams-toggle' && slot.order === 40))
+  // The visual team-template picker lives beside the composer toggle and is
+  // available without an existing team, just like the console/workspace entries.
+  assert.ok(slots.some(slot => slot.name === 'conversation.input.left' && slot.id === 'agent-teams-templates' && slot.order === 41))
   assert.ok(slots.some(slot => slot.id === 'agent-teams-entry'))
   assert.ok(slots.some(slot => slot.id === 'agent-teams-summary'))
   slots.find(slot => slot.name === 'sidebar.right.pane.tab').inject().openConsole()
   assert.deepEqual(panels, ['agent-teams-console'])
+  // Inserting a template draft from the console returns to the conversation
+  // (layout.selectPanel(null)) so the filled composer is visible and editable.
+  const consolePanel = slots.find(slot => slot.name === 'main' && slot.key === 'agent-teams-console')
+  assert.equal(typeof consolePanel?.inject().showConversation, 'function')
+  assert.equal(consolePanel.inject().showConversation(), true)
+  assert.deepEqual(panels, ['agent-teams-console', null])
   assert.deepEqual(sources.map(source => source.id), ['agent-teams'])
   dispose()
 })

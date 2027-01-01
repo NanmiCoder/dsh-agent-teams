@@ -1,0 +1,594 @@
+{
+  "status": "passed",
+  "assertions": [
+    {
+      "name": "exactly one selected-agent control region on mount",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "control region announces the selected agent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "English heading is localized",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "live working state is shown after server snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "message textarea has a programmatic label",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "message hint is linked via aria-describedby",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "placeholder and empty composer are correct",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "send disabled for empty draft",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "stop is available and declares a collapsed dialog",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "retry availability and eligible count mirror the server snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "mount and rendering issue GETs only, zero POSTs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "snapshot GET uses documented route and scoped query",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "receipts, hidden attempt ids and host prose never reach DOM",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "send enabled for non-empty draft after snapshot is ready",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "send shows Sending… and is disabled while in flight",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "draft and pending note remain visible while awaiting server confirmation",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "other selected-agent actions are disabled while one action is pending",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "no optimistic delivered feedback before confirmation",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "send makes one POST to documented message route",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "message payload has exact scope, content and generated stable-format requestId",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "delivered state comes from actual response with status semantics",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "accepted message clears draft and unlocks controls",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "network error says outcome unknown and explains stable same-key retry",
+      "passed": true,
+      "detail": "Network error: no confirmation from the server was received. The action may have taken effect; refresh the state before retrying. No confirmation was received. Sending again reuses the same request ID, so the server will not deliver it twice."
+    },
+    {
+      "name": "network failure renders a safe localized alert, not a raw browser exception",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "ambiguous failure keeps draft and does not claim delivery",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "one mutation recorded for the failed network attempt",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "same intent after ambiguous failure reuses the exact requestId and content",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "queued replay reports pending delivery and no duplicate send",
+      "passed": true,
+      "detail": "Message queued safely for alice; delivery is pending. This is a replay of the same request; nothing was sent twice."
+    },
+    {
+      "name": "accepted queued message clears draft",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "malformed success is refused as unknown outcome; same-key retry explained; raw receipt hidden",
+      "passed": true,
+      "detail": "The server returned an unrecognized response, so the outcome cannot be confirmed. Refresh the state before deciding what to do next. No confirmation was received. Sending again reuses the same request ID, so the server will not deliver it twice."
+    },
+    {
+      "name": "malformed response produces no success claim or optimistic clear",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "accepted new intent after ambiguous invalid response uses a fresh request id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "retry network failure is honest and explains same-key replay",
+      "passed": true,
+      "detail": "Network error: no confirmation from the server was received. The action may have taken effect; refresh the state before retrying. No confirmation was received. Retrying again reuses the same request ID, so tasks are not reset twice."
+    },
+    {
+      "name": "retry failure renders alert and never claims tasks restarted",
+      "passed": true,
+      "detail": "6"
+    },
+    {
+      "name": "retry POST has exact payload and reuses requestId after ambiguous network failure",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "partial retry result reports exact requeued, started, queued and skipped counts",
+      "passed": true,
+      "detail": "Requeued 2 tasks for alice. 1 started immediately. 1 task is queued and waiting for the scheduler. 1 task was not reset."
+    },
+    {
+      "name": "opening stop confirmation allocates no mutation and sends no request",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "keyboard opens one modal dialog with accessible title",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "dialog explains selective impact and lists only unfinished tasks",
+      "passed": true,
+      "detail": "Stop alice?\n×\n\nalice is working. Stop only this agent? This interrupts the working turn and cancels 2 unfinished tasks. Other agents and completed results are kept.\n\nUnfinished tasks that will be cancelled\n\nt2\nPatch guarded merge\nt7\nVerify worktree isolation\n\nThe team stays in its current state. Other agents and completed results are untouched.\n\nCancel\nStop this agent"
+    },
+    {
+      "name": "expanded state and explicit Cancel/Confirm actions are exposed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "confirmation lists alice unfinished tasks only, not completed work or bob work",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "stop POST targets alice with exact documented payload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "partial interrupt failure shows safe cancellation count and same-stop recovery guidance; no raw host details",
+      "passed": true,
+      "detail": "The stop did not fully finish: 2 tasks were cancelled, but the live turn could not be interrupted. Confirm the same stop again to finish cleanup; do not repeat other actions. Confirm again to finish the same stop request. Tasks are not cancelled twice."
+    },
+    {
+      "name": "failed stop leaves dialog open for explicit retry, never closes as success",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "in-flight stop dialog is modal-busy: both actions disabled, Stopping… shown",
+      "passed": true,
+      "detail": "{'confirmDisabled': True, 'cancelDisabled': True, 'confirmText': 'Stopping…', 'title': 'Stop alice?'}"
+    },
+    {
+      "name": "retry of same stop intent reuses requestId and remains scoped to the same member",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "successful response is reported honestly: cancelled/discarded counts, not interrupted, notified",
+      "passed": true,
+      "detail": "Stop request applied for alice: cancelled 2 unfinished tasks. No live turn was interrupted. A stop notice was sent. Discarded 2 unread messages."
+    },
+    {
+      "name": "dialog closes only after confirmed successful response",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Cancel dismisses without sending or leaving stale success",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "new stop intent after cancellation/completion uses a fresh request id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "new stop intent reports its own fully interrupted result",
+      "passed": true,
+      "detail": "Stop request applied for alice: cancelled 2 unfinished tasks. The live turn was interrupted. A stop notice was sent. Discarded 2 unread messages."
+    },
+    {
+      "name": "failed refresh is visibly stale with safe localized alert and retry action",
+      "passed": true,
+      "detail": "Could not refresh the latest state. Network error: no confirmation from the server was received. The action may have taken effect; refresh the state before retrying.\n\nTry again"
+    },
+    {
+      "name": "last confirmed result stays visible when a background refresh fails; it is not replaced by an optimistic state",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "explicit Try again offered for stale snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "malformed refresh is rejected safely, raw payload not rendered",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "explicit retry returns to ready and removes stale alert",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "every visible interactive control has a non-empty accessible name or label",
+      "passed": true,
+      "detail": "[]"
+    },
+    {
+      "name": "textarea is labelled and buttons expose names for screen readers",
+      "passed": true,
+      "detail": "[{'tag': 'BUTTON', 'name': 'EN', 'label': '', 'disabled': False}, {'tag': 'BUTTON', 'name': '中文', 'label': '', 'disabled': False}, {'tag': 'TEXTAREA', 'name': 'Message alice', 'label': 'Message alice', 'disabled': False}, {'tag': 'BUTTON', 'name': 'Send message', 'label': '', 'disabled': True}, {'tag': 'BUTTON', 'name': 'Stop agent…', 'label': '', 'disabled': False}, {'tag': 'BUTTON', 'name': 'Retry agent', 'label': '', 'disabled': False}]"
+    },
+    {
+      "name": "Chinese heading, live state and document lang update",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Chinese message/stop/retry actions are translated",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Chinese retry count copy is localized and preserves server count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Chinese composer label and placeholder are translated",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "retained Chinese feedback pluralizes and joins clauses correctly",
+      "passed": true,
+      "detail": "已对 alice 执行停止操作：取消 2 项未完成任务。 已中断实时运行。 已发送停用通知。 已丢弃 2 条未读消息。"
+    },
+    {
+      "name": "Chinese message round-trips actual content and shows server-confirmed Chinese delivery",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "390px layout has no horizontal overflow",
+      "passed": true,
+      "detail": "{'vw': 390, 'docW': 390, 'bodyW': 390, 'out': [{'sel': '[data-agent-controls]', 'left': 25, 'right': 365, 'width': 340, 'height': 355.25, 'visible': True}, {'sel': '[data-agent-control=send]', 'left': 36, 'right': 141, 'width': 105, 'height': 29, 'visible': True}, {'sel': '[data-agent-control=stop]', 'left': 36, 'right': 354, 'width': 318, 'height': 29, 'visible': True}, {'sel': '[data-agent-control=retry]', 'left': 36, 'right': 354, 'width': 318, 'height': 29, 'visible': True}, {'sel': '[data-a"
+    },
+    {
+      "name": "selected-agent controls fit and remain visible at 390px",
+      "passed": true,
+      "detail": "[{'sel': '[data-agent-controls]', 'left': 25, 'right': 365, 'width': 340, 'height': 355.25, 'visible': True}, {'sel': '[data-agent-control=send]', 'left': 36, 'right': 141, 'width': 105, 'height': 29, 'visible': True}, {'sel': '[data-agent-control=stop]', 'left': 36, 'right': 354, 'width': 318, 'height': 29, 'visible': True}, {'sel': '[data-agent-control=retry]', 'left': 36, 'right': 354, 'width': 318, 'height': 29, 'visible': True}, {'sel': '[data-agent-message-input]', 'left': 36, 'right': 354"
+    },
+    {
+      "name": "Chinese stop modal fits within 390×844 viewport without horizontal overflow",
+      "passed": true,
+      "detail": "{'left': 12, 'right': 378, 'top': 287.828125, 'bottom': 556.171875, 'width': 366, 'height': 268.34375, 'vw': 390, 'vh': 844, 'docW': 390, 'buttons': [{'text': '×', 'left': 348, 'right': 378, 'top': 287.828125, 'bottom': 317.828125}, {'text': '取消', 'left': 238, 'right': 286, 'top': 527.171875, 'bottom': 556.171875}, {'text': '停止此成员', 'left': 294, 'right': 378, 'top': 527.171875, 'bottom': 556.171875}]}"
+    },
+    {
+      "name": "all modal actions including close fit the narrow viewport",
+      "passed": true,
+      "detail": "[{'text': '×', 'left': 348, 'right': 378, 'top': 287.828125, 'bottom': 317.828125}, {'text': '取消', 'left': 238, 'right': 286, 'top': 527.171875, 'bottom': 556.171875}, {'text': '停止此成员', 'left': 294, 'right': 378, 'top': 527.171875, 'bottom': 556.171875}]"
+    },
+    {
+      "name": "Escape closes stop dialog without mutation or leaked request",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "English restores after Chinese on narrow layout",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "English narrow layout has no horizontal overflow",
+      "passed": true,
+      "detail": "{'vw': 390, 'docW': 390}"
+    },
+    {
+      "name": "final mutation ledger has exactly the 11 explicitly clicked actions in order: five English message attempts, two retry attempts, three stop confirmations, one Chinese message",
+      "passed": true,
+      "detail": "['/plugins/dsh-agent-teams/message', '/plugins/dsh-agent-teams/message', '/plugins/dsh-agent-teams/message', '/plugins/dsh-agent-teams/message', '/plugins/dsh-agent-teams/message', '/plugins/dsh-agent-teams/retry-member', '/plugins/dsh-agent-teams/retry-member', '/plugins/dsh-agent-teams/stop-member', '/plugins/dsh-agent-teams/stop-member', '/plugins/dsh-agent-teams/stop-member', '/plugins/dsh-agent-teams/message']"
+    },
+    {
+      "name": "all mutations stay scoped to the demo session, team and selected member alice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "every action carries a ui-* requestId; stop intents cover failure retry then fresh intent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "built client never contacted a real backend: all API traffic intercepted by deterministic mock",
+      "passed": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console errors or uncaught page exceptions in the real browser run",
+      "passed": true,
+      "detail": "[]"
+    }
+  ],
+  "passed": 76,
+  "failed": 0,
+  "failures": [],
+  "screenshots": [
+    {
+      "file": "01-initial-en-desktop.png",
+      "description": "Initial ready state in English, desktop 1360px; read-only GET populates live status and availability."
+    },
+    {
+      "file": "02-message-pending.png",
+      "description": "Message in flight: Sending…, disabled textarea and buttons, visible pending status, no success claim."
+    },
+    {
+      "file": "03-message-delivered.png",
+      "description": "Server-confirmed delivered message; chat composer and stop/retry controls enabled again."
+    },
+    {
+      "file": "04-message-network-ambiguous.png",
+      "description": "Ambiguous network failure: explicit no-confirmation alert, retry guidance, original draft retained, no success state."
+    },
+    {
+      "file": "05-message-queued-replay.png",
+      "description": "Replay acknowledged by server: queued (not delivered), same-request replay disclosed."
+    },
+    {
+      "file": "06-message-delivered-new-intent.png",
+      "description": "New intent delivered successfully after malformed response; fresh key, cleared draft and confirmed result."
+    },
+    {
+      "file": "07-retry-network-ambiguous.png",
+      "description": "Retry network ambiguity: safe alert, no optimistic success; retry button available with same intent."
+    },
+    {
+      "file": "08-retry-partial-result.png",
+      "description": "Partial retry outcome: 2 requeued, 1 started immediately, 1 waiting, 1 skipped — derived from server fields only."
+    },
+    {
+      "file": "09-stop-confirmation-en.png",
+      "description": "Keyboard-opened stop confirmation for alice only, listing her two unfinished tasks and explicit scope."
+    },
+    {
+      "file": "10-stop-partial-failure.png",
+      "description": "Stop partially failed: dialog stays open, shows 2 cancelled tasks + interrupt failure, asks to confirm the same stop; no optimistic success."
+    },
+    {
+      "file": "11-stop-pending.png",
+      "description": "Second confirmation in flight: Stopping…, dialog buttons disabled, no duplicate submission possible."
+    },
+    {
+      "file": "12-stop-partial-result.png",
+      "description": "Confirmed stop result reports server truth: 2 tasks cancelled, live turn not interrupted, notice sent, unread messages discarded."
+    },
+    {
+      "file": "13-refresh-stale.png",
+      "description": "Background refresh failed: stale state announced, last confirmed stop result retained; controls derived from last sanitized snapshot plus explicit Try again."
+    },
+    {
+      "file": "14-zh-desktop.png",
+      "description": "Chinese localization in the live inspector at desktop width; retained confirmed stop feedback translated."
+    },
+    {
+      "file": "15-zh-delivered.png",
+      "description": "Chinese delivered confirmation after a real message round trip with preserved UTF-8 content."
+    },
+    {
+      "file": "16-zh-mobile-390.png",
+      "description": "Chinese member inspector at 390×844; controls stack without horizontal overflow."
+    },
+    {
+      "file": "17-zh-mobile-stop-dialog.png",
+      "description": "Chinese stop confirmation on 390px mobile: dialog, task list, scope and actions all inside viewport."
+    },
+    {
+      "file": "18-en-mobile-390.png",
+      "description": "English member inspector at 390×844 after live language switching."
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "realBackendRequests": [],
+  "mutations": [
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/message",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "to": "alice",
+        "content": "Please verify the migration guardrails.",
+        "requestId": "ui-message-39528d3b-2ecc-433e-afa2-187b75ef593f"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/message",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "to": "alice",
+        "content": "Check only the guarded merge path.",
+        "requestId": "ui-message-31587302-80c8-424b-a8f3-279484bc6988"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/message",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "to": "alice",
+        "content": "Check only the guarded merge path.",
+        "requestId": "ui-message-31587302-80c8-424b-a8f3-279484bc6988"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/message",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "to": "alice",
+        "content": "Use a fresh request after a definitive rejection.",
+        "requestId": "ui-message-5cc633cf-a5fd-475c-afd9-043cfe84c5c9"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/message",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "to": "alice",
+        "content": "Use a fresh request after a definitive rejection.",
+        "requestId": "ui-message-5cc633cf-a5fd-475c-afd9-043cfe84c5c9"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/retry-member",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "memberName": "alice",
+        "requestId": "ui-retry-6f484445-9962-49a9-8c31-3ff0bcff1bf6"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/retry-member",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "memberName": "alice",
+        "requestId": "ui-retry-6f484445-9962-49a9-8c31-3ff0bcff1bf6"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/stop-member",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "memberName": "alice",
+        "requestId": "ui-stop-d7e6f43c-51e5-4adf-82bc-a5a99a64321b"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/stop-member",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "memberName": "alice",
+        "requestId": "ui-stop-d7e6f43c-51e5-4adf-82bc-a5a99a64321b"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/stop-member",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "memberName": "alice",
+        "requestId": "ui-stop-df7d40d1-b423-4aab-94b6-13bcd54f18db"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/plugins/dsh-agent-teams/message",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "to": "alice",
+        "content": "请检查受保护的合并流程，并报告结果。",
+        "requestId": "ui-message-90aa223b-0b98-4e38-a636-b79f760f30a8"
+      }
+    }
+  ],
+  "environment": {
+    "browser": "system Google Chrome headless (Playwright)",
+    "builtModules": [
+      "lib/client/AgentControls.js",
+      "lib/client/agent-controls.js",
+      "lib/client/locales.js",
+      "lib/client/ThemeTokens.module.css",
+      "src/client/MemberInspector.module.css"
+    ],
+    "mode": "standalone harness; fetch mocked in page; production bundle separately built"
+  }
+}

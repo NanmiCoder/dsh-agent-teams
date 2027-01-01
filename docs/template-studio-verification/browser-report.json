@@ -1,0 +1,3107 @@
+{
+  "ok": true,
+  "generatedAt": "2026-12-30T12:05:02+00:00",
+  "clientArtifact": {
+    "path": "lib/client.js",
+    "bytes": 767702
+  },
+  "harness": {
+    "note": "Temporary esbuild/tsdown IIFE testbed around the compiled lib/client modules; host Modal replaced by a role=dialog shim; API routes intercepted with an in-process fake matching docs/template-library-contract.md shapes. Not the installed desktop DSH shell.",
+    "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+  },
+  "checksPassed": 171,
+  "assertions": [
+    {
+      "name": "overview renders with English locale",
+      "passed": true
+    },
+    {
+      "name": "composer starts empty and Send is disabled",
+      "passed": true
+    },
+    {
+      "name": "template trigger is an accessible dialog opener",
+      "passed": true
+    },
+    {
+      "name": "save-team trigger is visible for the live team",
+      "passed": true
+    },
+    {
+      "name": "no API requests before opening the studio",
+      "passed": true,
+      "detail": [
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": {
+            "name": "Release Train Crew",
+            "goal": "Coordinate a staged release with an auditable verification trail.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "id": "release-train-crew",
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": {
+            "name": "Release Train Crew",
+            "goal": "Coordinate a staged release with an auditable verification trail.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "id": "release-train-crew",
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+          "body": null
+        },
+        {
+          "method": "PUT",
+          "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+          "body": {
+            "name": "Release Train Crew",
+            "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": {
+            "name": "Release Train Crew (copy)",
+            "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Draft only: shorten verification.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates/builtin-research/duplicate",
+          "body": {}
+        },
+        {
+          "method": "DELETE",
+          "path": "/plugins/dsh-agent-teams/templates/research-copy",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates/snapshot",
+          "body": {
+            "sessionId": "captain-session-demo",
+            "teamId": "team-release-readiness",
+            "name": "Release Readiness Snapshot",
+            "goal": "Reusable release verification configuration saved from the live crew."
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        }
+      ]
+    },
+    {
+      "name": "trigger reports expanded while dialog is open",
+      "passed": true
+    },
+    {
+      "name": "dialog exposes modal semantics and an accessible name",
+      "passed": true,
+      "detail": "Draft a team from a template"
+    },
+    {
+      "name": "quick tab: two tabs expose the tab pattern",
+      "passed": true,
+      "detail": [
+        {
+          "id": "quick",
+          "selected": "true",
+          "tabIndex": 0,
+          "controls": ":r0:-panel-quick",
+          "role": "tab"
+        },
+        {
+          "id": "library",
+          "selected": "false",
+          "tabIndex": -1,
+          "controls": ":r0:-panel-library",
+          "role": "tab"
+        }
+      ]
+    },
+    {
+      "name": "quick tab: exactly the selected tab is active",
+      "passed": true,
+      "detail": [
+        {
+          "id": "quick",
+          "selected": "true",
+          "tabIndex": 0,
+          "controls": ":r0:-panel-quick",
+          "role": "tab"
+        },
+        {
+          "id": "library",
+          "selected": "false",
+          "tabIndex": -1,
+          "controls": ":r0:-panel-library",
+          "role": "tab"
+        }
+      ]
+    },
+    {
+      "name": "quick tab: selected tab controls the visible tabpanel",
+      "passed": true,
+      "detail": {
+        "controls": ":r0:-panel-quick",
+        "panelId": ":r0:-panel-quick"
+      }
+    },
+    {
+      "name": "quick start is the initial panel and library is not mounted",
+      "passed": true
+    },
+    {
+      "name": "quick desktop: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "quick desktop: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 300,
+        "right": 1060,
+        "bottom": 936,
+        "width": 760,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 758,
+        "clientWidth": 758,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "quick desktop: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 300,
+        "right": 1060,
+        "bottom": 936,
+        "width": 760,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 758,
+        "clientWidth": 758,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "quick desktop: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 300,
+        "right": 1060,
+        "bottom": 936,
+        "width": 760,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 758,
+        "clientWidth": 758,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "quick desktop: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "quick desktop: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "quick start keeps its original built-in starters",
+      "passed": true
+    },
+    {
+      "name": "Escape closes the quick dialog and restores aria-expanded",
+      "passed": true
+    },
+    {
+      "name": "ArrowRight moves from Quick start to My templates",
+      "passed": true
+    },
+    {
+      "name": "keyboard focus follows the activated tab",
+      "passed": true,
+      "detail": "<button type=\"button\" role=\"tab\" id=\":r0:-tab-library\" aria-selected=\"true\" aria-controls=\":r0:-panel-library\" tabindex=\"0\" class=\"AE70aa_tab\" data-template-tab"
+    },
+    {
+      "name": "library tab: two tabs expose the tab pattern",
+      "passed": true,
+      "detail": [
+        {
+          "id": "quick",
+          "selected": "false",
+          "tabIndex": -1,
+          "controls": ":r0:-panel-quick",
+          "role": "tab"
+        },
+        {
+          "id": "library",
+          "selected": "true",
+          "tabIndex": 0,
+          "controls": ":r0:-panel-library",
+          "role": "tab"
+        }
+      ]
+    },
+    {
+      "name": "library tab: exactly the selected tab is active",
+      "passed": true,
+      "detail": [
+        {
+          "id": "quick",
+          "selected": "false",
+          "tabIndex": -1,
+          "controls": ":r0:-panel-quick",
+          "role": "tab"
+        },
+        {
+          "id": "library",
+          "selected": "true",
+          "tabIndex": 0,
+          "controls": ":r0:-panel-library",
+          "role": "tab"
+        }
+      ]
+    },
+    {
+      "name": "library tab: selected tab controls the visible tabpanel",
+      "passed": true,
+      "detail": {
+        "controls": ":r0:-panel-library",
+        "panelId": ":r0:-panel-library"
+      }
+    },
+    {
+      "name": "library mounted a single list request and nothing else",
+      "passed": true,
+      "detail": [
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": {
+            "name": "Release Train Crew",
+            "goal": "Coordinate a staged release with an auditable verification trail.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "id": "release-train-crew",
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": {
+            "name": "Release Train Crew",
+            "goal": "Coordinate a staged release with an auditable verification trail.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "id": "release-train-crew",
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+          "body": null
+        },
+        {
+          "method": "PUT",
+          "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+          "body": {
+            "name": "Release Train Crew",
+            "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": {
+            "name": "Release Train Crew (copy)",
+            "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Draft only: shorten verification.",
+            "taskPlanning": "seed",
+            "members": [
+              {
+                "name": "Ada Lin",
+                "role": "Release captain"
+              },
+              {
+                "name": "Marco Ruiz",
+                "role": "Verification engineer"
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "subject": "Implement the release verification checklist",
+                "assignee": "Ada Lin",
+                "dependencies": [],
+                "verify": "Run the checklist against a staging build and attach the evidence.",
+                "inScope": [
+                  "Add smoke-test steps for each release gate",
+                  "Document rollback checks"
+                ],
+                "kind": "implementation"
+              },
+              {
+                "id": "t2",
+                "subject": "Independently review the verification checklist",
+                "assignee": "Marco Ruiz",
+                "dependencies": [
+                  "t1"
+                ],
+                "objective": "Confirm the checklist covers every release gate and rollback path.",
+                "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+                "reviewedTaskId": "t1",
+                "kind": "review"
+              }
+            ],
+            "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+            "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+            "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+            "fallback": {
+              "provider": "deepseek",
+              "model": "deepseek-chat"
+            },
+            "reviewPolicy": {
+              "requirementsMinRounds": 1,
+              "requirementsMaxRounds": 3,
+              "codeMaxRounds": 2,
+              "maxRepairAttempts": 1,
+              "requiredReviewers": [
+                "security-reviewer",
+                "release-manager"
+              ]
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates/builtin-research/duplicate",
+          "body": {}
+        },
+        {
+          "method": "DELETE",
+          "path": "/plugins/dsh-agent-teams/templates/research-copy",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates/snapshot",
+          "body": {
+            "sessionId": "captain-session-demo",
+            "teamId": "team-release-readiness",
+            "name": "Release Readiness Snapshot",
+            "goal": "Reusable release verification configuration saved from the live crew."
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        },
+        {
+          "method": "GET",
+          "path": "/plugins/dsh-agent-teams/templates",
+          "body": null
+        }
+      ]
+    },
+    {
+      "name": "three built-ins render in server order as read-only cards",
+      "passed": true
+    },
+    {
+      "name": "custom group is honestly empty before any template is saved",
+      "passed": true
+    },
+    {
+      "name": "builtin builtin-research is locked: no Edit/Delete, accessible Use and Duplicate",
+      "passed": true
+    },
+    {
+      "name": "builtin builtin-code-delivery is locked: no Edit/Delete, accessible Use and Duplicate",
+      "passed": true
+    },
+    {
+      "name": "builtin builtin-qa-review is locked: no Edit/Delete, accessible Use and Duplicate",
+      "passed": true
+    },
+    {
+      "name": "loading the library never mutates the backend",
+      "passed": true
+    },
+    {
+      "name": "library desktop: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "library desktop: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 79.0625,
+        "left": 220,
+        "right": 1140,
+        "bottom": 880.9375,
+        "width": 920,
+        "height": 801.875,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "library desktop: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 79.0625,
+        "left": 220,
+        "right": 1140,
+        "bottom": 880.9375,
+        "width": 920,
+        "height": 801.875,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "library desktop: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 79.0625,
+        "left": 220,
+        "right": 1140,
+        "bottom": 880.9375,
+        "width": 920,
+        "height": 801.875,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "library desktop: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "library desktop: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "search narrows built-ins by name/goal/id",
+      "passed": true,
+      "detail": [
+        "builtin-qa-review"
+      ]
+    },
+    {
+      "name": "no-results state is visible and separate from an empty library",
+      "passed": true
+    },
+    {
+      "name": "clear search restores all built-ins and clears the search box",
+      "passed": true
+    },
+    {
+      "name": "search and clear issued no backend writes",
+      "passed": true
+    },
+    {
+      "name": "Use draft closes the dialog and fills the controlled composer",
+      "passed": true
+    },
+    {
+      "name": "React composer state receives the inserted draft (survives rerender check)",
+      "passed": true,
+      "detail": {
+        "reactLength": 789,
+        "domLength": 789
+      }
+    },
+    {
+      "name": "built-in draft includes goal, roster, template basis and approval guardrail",
+      "passed": true
+    },
+    {
+      "name": "insertion text contains no executable AgentTeams tool names",
+      "passed": true
+    },
+    {
+      "name": "Send remains disabled: insertion only drafts",
+      "passed": true
+    },
+    {
+      "name": "built-in insertion sends zero requests and mutates nothing",
+      "passed": true
+    },
+    {
+      "name": "New opens a fresh create editor and focuses its name",
+      "passed": true
+    },
+    {
+      "name": "editing a fresh draft reveals Revert and counts as unsaved",
+      "passed": true
+    },
+    {
+      "name": "Escape on a dirty draft keeps the dialog open and asks before discarding",
+      "passed": true
+    },
+    {
+      "name": "discard prompt moves focus to Keep editing",
+      "passed": true
+    },
+    {
+      "name": "Keep editing preserves the draft",
+      "passed": true
+    },
+    {
+      "name": "Confirm discard returns to the list without saving",
+      "passed": true
+    },
+    {
+      "name": "no backend writes were issued by the discard flow",
+      "passed": true
+    },
+    {
+      "name": "empty submit shows an error summary and notice but stays in the editor",
+      "passed": true
+    },
+    {
+      "name": "error summary lists required name, goal and member issues",
+      "passed": true,
+      "detail": "Fix 3 validation issues before saving\nEnter a template name.\nEnter a team goal.\nEnter a member name."
+    },
+    {
+      "name": "error summary receives focus for keyboard and screen-reader users",
+      "passed": true
+    },
+    {
+      "name": "invalid controls expose aria-invalid=true",
+      "passed": true
+    },
+    {
+      "name": "client validation made no POST and left the library unchanged",
+      "passed": true
+    },
+    {
+      "name": "editor validation desktop: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "editor validation desktop: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 220,
+        "right": 1140,
+        "bottom": 936,
+        "width": 920,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "editor validation desktop: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 220,
+        "right": 1140,
+        "bottom": 936,
+        "width": 920,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "editor validation desktop: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 220,
+        "right": 1140,
+        "bottom": 936,
+        "width": 920,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "editor validation desktop: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "editor validation desktop: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "typing clears stale validation state",
+      "passed": true
+    },
+    {
+      "name": "seed planning reveals the task graph section; Instructions stays open for editing",
+      "passed": true
+    },
+    {
+      "name": "roster shows two editable members and enables reorder/remove",
+      "passed": true
+    },
+    {
+      "name": "new seeded task defaults to t1 and the first member",
+      "passed": true
+    },
+    {
+      "name": "choosing Implementation auto-opens its quality-gate fields",
+      "passed": true
+    },
+    {
+      "name": "second task gets a fresh id and can be assigned to another member",
+      "passed": true
+    },
+    {
+      "name": "choosing Review opens the reviewed-task and acceptance gate fields",
+      "passed": true
+    },
+    {
+      "name": "edited form still offers Revert and no longer shows validation errors",
+      "passed": true
+    },
+    {
+      "name": "create filled desktop: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "create filled desktop: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 220,
+        "right": 1140,
+        "bottom": 936,
+        "width": 920,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "create filled desktop: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 220,
+        "right": 1140,
+        "bottom": 936,
+        "width": 920,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "create filled desktop: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 24,
+        "left": 220,
+        "right": 1140,
+        "bottom": 936,
+        "width": 920,
+        "height": 912,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 918,
+        "clientWidth": 918,
+        "docScrollWidth": 1360,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "create filled desktop: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "create filled desktop: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "server failure shows the localized honest error and keeps the draft intact",
+      "passed": true,
+      "detail": "Reading or writing the template store failed. Try again shortly."
+    },
+    {
+      "name": "failed create sent exactly one POST and changed no stored template",
+      "passed": true
+    },
+    {
+      "name": "retry after failure creates the template and announces name/version",
+      "passed": true,
+      "detail": "Created “Release Train Crew” (v1)."
+    },
+    {
+      "name": "create issued one POST /templates after the failed attempt",
+      "passed": true,
+      "detail": [
+        "POST /plugins/dsh-agent-teams/templates"
+      ]
+    },
+    {
+      "name": "create payload carries the trimmed identity and optional description/protocol/instructions/fallback",
+      "passed": true,
+      "detail": {
+        "id": "release-train-crew",
+        "name": "Release Train Crew",
+        "goal": "Coordinate a staged release with an auditable verification trail.",
+        "taskPlanning": "seed",
+        "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+        "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+        "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+        "fallback": {
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        }
+      }
+    },
+    {
+      "name": "create payload carries the two trimmed roster members",
+      "passed": true,
+      "detail": [
+        {
+          "name": "Ada Lin",
+          "role": "Release captain"
+        },
+        {
+          "name": "Marco Ruiz",
+          "role": "Verification engineer"
+        }
+      ]
+    },
+    {
+      "name": "create payload carries normalized review policy integers and reviewer list",
+      "passed": true,
+      "detail": {
+        "requirementsMinRounds": 1,
+        "requirementsMaxRounds": 3,
+        "codeMaxRounds": 2,
+        "maxRepairAttempts": 1,
+        "requiredReviewers": [
+          "security-reviewer",
+          "release-manager"
+        ]
+      }
+    },
+    {
+      "name": "create payload carries two seeded tasks with normalized lists/dependency/kind",
+      "passed": true,
+      "detail": [
+        {
+          "id": "t1",
+          "subject": "Implement the release verification checklist",
+          "assignee": "Ada Lin",
+          "dependencies": [],
+          "verify": "Run the checklist against a staging build and attach the evidence.",
+          "inScope": [
+            "Add smoke-test steps for each release gate",
+            "Document rollback checks"
+          ],
+          "kind": "implementation"
+        },
+        {
+          "id": "t2",
+          "subject": "Independently review the verification checklist",
+          "assignee": "Marco Ruiz",
+          "dependencies": [
+            "t1"
+          ],
+          "objective": "Confirm the checklist covers every release gate and rollback path.",
+          "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+          "reviewedTaskId": "t1",
+          "kind": "review"
+        }
+      ]
+    },
+    {
+      "name": "backend stores the new custom template at v1 as a manual template",
+      "passed": true
+    },
+    {
+      "name": "successful save switches the editor into edit mode for the stored id",
+      "passed": true
+    },
+    {
+      "name": "editing sends GET preflight followed by PUT and confirms v2",
+      "passed": true,
+      "detail": {
+        "requests": [
+          [
+            "GET",
+            "/plugins/dsh-agent-teams/templates/release-train-crew"
+          ],
+          [
+            "PUT",
+            "/plugins/dsh-agent-teams/templates/release-train-crew"
+          ]
+        ],
+        "notice": "Saved “Release Train Crew” as v2."
+      }
+    },
+    {
+      "name": "update payload replaces the definition without resending a mutable id",
+      "passed": true
+    },
+    {
+      "name": "backend version advances to v2 with the changed goal and preserved createdAt",
+      "passed": true
+    },
+    {
+      "name": "stale save stops before PUT and explains edited-vs-latest versions",
+      "passed": true,
+      "detail": {
+        "notice": "This template changed elsewhere (you edited v2, the latest is v3). Your edits are kept here; load the latest version or save your edits as a copy.",
+        "requests": [
+          [
+            "GET",
+            "/plugins/dsh-agent-teams/templates/release-train-crew"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "stale banner offers Load latest and Save as copy while Save is disabled",
+      "passed": true
+    },
+    {
+      "name": "conflicting draft and newer server version are both kept",
+      "passed": true
+    },
+    {
+      "name": "Save as copy switches to create mode without touching the newer original",
+      "passed": true
+    },
+    {
+      "name": "saving the copy POSTs a new template with no id and confirms v1",
+      "passed": true,
+      "detail": {
+        "notice": "Created “Release Train Crew (copy)” (v1).",
+        "body": {
+          "name": "Release Train Crew (copy)",
+          "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Draft only: shorten verification.",
+          "taskPlanning": "seed",
+          "members": [
+            {
+              "name": "Ada Lin",
+              "role": "Release captain"
+            },
+            {
+              "name": "Marco Ruiz",
+              "role": "Verification engineer"
+            }
+          ],
+          "tasks": [
+            {
+              "id": "t1",
+              "subject": "Implement the release verification checklist",
+              "assignee": "Ada Lin",
+              "dependencies": [],
+              "verify": "Run the checklist against a staging build and attach the evidence.",
+              "inScope": [
+                "Add smoke-test steps for each release gate",
+                "Document rollback checks"
+              ],
+              "kind": "implementation"
+            },
+            {
+              "id": "t2",
+              "subject": "Independently review the verification checklist",
+              "assignee": "Marco Ruiz",
+              "dependencies": [
+                "t1"
+              ],
+              "objective": "Confirm the checklist covers every release gate and rollback path.",
+              "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+              "reviewedTaskId": "t1",
+              "kind": "review"
+            }
+          ],
+          "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+          "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+          "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+          "fallback": {
+            "provider": "deepseek",
+            "model": "deepseek-chat"
+          },
+          "reviewPolicy": {
+            "requirementsMinRounds": 1,
+            "requirementsMaxRounds": 3,
+            "codeMaxRounds": 2,
+            "maxRepairAttempts": 1,
+            "requiredReviewers": [
+              "security-reviewer",
+              "release-manager"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "copy is separate v1 with the unsaved goal; original stays v3 with AI goal",
+      "passed": true
+    },
+    {
+      "name": "copy editor edits the new stored id",
+      "passed": true
+    },
+    {
+      "name": "list shows original at v3 and copy at v1 as custom editable rows",
+      "passed": true
+    },
+    {
+      "name": "custom Use draft fills the controlled composer with the latest v3 template",
+      "passed": true
+    },
+    {
+      "name": "custom draft includes both roles, protocol, execution instructions and seeded task lines",
+      "passed": true,
+      "detail": "/agent-teams Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Require rollback evidence before approval.\n\nPlan an AgentTeams crew from the suggestions below. Check the current team state first: if a team already exists, continue it without recreating members; otherwise prepare only the approval-required staged plan and stop for my review. Do not approve, spawn, or start anything before I confirm.\n\nUse team template “Release Train Crew” (release-train-crew · v3) to organize this work.\n\nSuggested roster (2 agents):\n1. Ada Lin — Release captain\n2. Marco Ruiz — Verification engineer\n\nCollaboration protocol:\nShare evidence links for every release gate; record open risks at each handoff.\n\nExecution instructions:\nPrefer small, verifiable steps and stop before any production change.\n\nSeeded tasks (coordinate in dependency order):\n- [t1] Implement the release verification checklist → Ada Lin\n- [t2] Independently review the verification checklist → Marco Ruiz (depends on: t1)\n\nYou may refine roles and task dependencies while planning. Keep the plan minimal and wait for my explicit approval."
+    },
+    {
+      "name": "custom draft never contains executable AgentTeams tool names",
+      "passed": true
+    },
+    {
+      "name": "custom insertion sends zero requests, alters no template, and leaves Send disabled",
+      "passed": true
+    },
+    {
+      "name": "composer clears back to React state empty",
+      "passed": true
+    },
+    {
+      "name": "Duplicate POSTs the built-in id/duplicate route and opens the new custom copy",
+      "passed": true,
+      "detail": [
+        [
+          "POST",
+          "/plugins/dsh-agent-teams/templates/builtin-research/duplicate",
+          {}
+        ]
+      ]
+    },
+    {
+      "name": "duplicated built-in becomes editable v1 with the copied definition",
+      "passed": true
+    },
+    {
+      "name": "Delete first opens an inline confirmation and does not call DELETE yet",
+      "passed": true
+    },
+    {
+      "name": "Cancel deletion keeps the copy and the editor open",
+      "passed": true
+    },
+    {
+      "name": "Confirmed deletion calls DELETE once, removes only the copy, and announces it",
+      "passed": true,
+      "detail": "Deleted “Research Team (copy)”. Teams already created from it are not affected."
+    },
+    {
+      "name": "template created by the captain AI out of band appears on window focus without reload",
+      "passed": true,
+      "detail": [
+        [
+          "GET",
+          "/plugins/dsh-agent-teams/templates"
+        ]
+      ]
+    },
+    {
+      "name": "manual Refresh fetches and shows another AI-created template; the first stays listed",
+      "passed": true
+    },
+    {
+      "name": "AI-originated templates are ordinary editable custom templates, not built-ins",
+      "passed": true
+    },
+    {
+      "name": "library Close dismisses the clean dialog",
+      "passed": true
+    },
+    {
+      "name": "Save team opens a separate modal with the live team prefilled",
+      "passed": true
+    },
+    {
+      "name": "save-team dialog explains what is saved and warns that redaction is best-effort",
+      "passed": true
+    },
+    {
+      "name": "opening Save team makes no API request and changes nothing",
+      "passed": true
+    },
+    {
+      "name": "save-team form desktop: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "save-team form desktop: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 206.53125,
+        "left": 370,
+        "right": 990,
+        "bottom": 753.46875,
+        "width": 620,
+        "height": 546.9375,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 618,
+        "clientWidth": 618,
+        "docScrollWidth": 1360,
+        "label": "Save team as template"
+      }
+    },
+    {
+      "name": "save-team form desktop: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 206.53125,
+        "left": 370,
+        "right": 990,
+        "bottom": 753.46875,
+        "width": 620,
+        "height": 546.9375,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 618,
+        "clientWidth": 618,
+        "docScrollWidth": 1360,
+        "label": "Save team as template"
+      }
+    },
+    {
+      "name": "save-team form desktop: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 206.53125,
+        "left": 370,
+        "right": 990,
+        "bottom": 753.46875,
+        "width": 620,
+        "height": 546.9375,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 618,
+        "clientWidth": 618,
+        "docScrollWidth": 1360,
+        "label": "Save team as template"
+      }
+    },
+    {
+      "name": "save-team form desktop: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "save-team form desktop: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "Save team POSTs exactly the snapshot contract with trimmed name and goal",
+      "passed": true,
+      "detail": [
+        {
+          "method": "POST",
+          "path": "/plugins/dsh-agent-teams/templates/snapshot",
+          "body": {
+            "sessionId": "captain-session-demo",
+            "teamId": "team-release-readiness",
+            "name": "Release Readiness Snapshot",
+            "goal": "Reusable release verification configuration saved from the live crew."
+          }
+        }
+      ]
+    },
+    {
+      "name": "success status announces the saved snapshot and where to find it",
+      "passed": true,
+      "detail": "Template saved\n\nRelease Readiness Snapshot · v1 is now in My templates.\n\nOpen a template picker and switch to My templates to edit it or insert it into the composer. It will not start a team by itself."
+    },
+    {
+      "name": "Done replaces the form footer; success is read-only until Done",
+      "passed": true
+    },
+    {
+      "name": "backend snapshot is an editable v1 custom template with captured roster/tasks/settings",
+      "passed": true
+    },
+    {
+      "name": "save-team success desktop: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "save-team success desktop: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 336.359375,
+        "left": 370,
+        "right": 990,
+        "bottom": 623.640625,
+        "width": 620,
+        "height": 287.28125,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 618,
+        "clientWidth": 618,
+        "docScrollWidth": 1360,
+        "label": "Save team as template"
+      }
+    },
+    {
+      "name": "save-team success desktop: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 336.359375,
+        "left": 370,
+        "right": 990,
+        "bottom": 623.640625,
+        "width": 620,
+        "height": 287.28125,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 618,
+        "clientWidth": 618,
+        "docScrollWidth": 1360,
+        "label": "Save team as template"
+      }
+    },
+    {
+      "name": "save-team success desktop: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 336.359375,
+        "left": 370,
+        "right": 990,
+        "bottom": 623.640625,
+        "width": 620,
+        "height": 287.28125,
+        "vw": 1360,
+        "vh": 960,
+        "scrollWidth": 618,
+        "clientWidth": 618,
+        "docScrollWidth": 1360,
+        "label": "Save team as template"
+      }
+    },
+    {
+      "name": "save-team success desktop: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "Done closes the save-team modal and restores aria-expanded",
+      "passed": true
+    },
+    {
+      "name": "reopening the library fetches and displays the team snapshot as a custom template",
+      "passed": true,
+      "detail": [
+        [
+          "GET",
+          "/plugins/dsh-agent-teams/templates"
+        ],
+        [
+          "GET",
+          "/plugins/dsh-agent-teams/templates"
+        ]
+      ]
+    },
+    {
+      "name": "snapshot card shows saved roster count, planning mode and id, with Use/Edit/Duplicate",
+      "passed": true,
+      "detail": "Saved from a team\nv1\n2026-12-30\nRelease Readiness Snapshot\n\nReusable release verification configuration saved from the live crew.\n\nMembers: 3 · Seed task graph from template · release-readiness-snapshot\n\nUse draft\nEdit\nDuplicate"
+    },
+    {
+      "name": "searching for snapshot returns only the saved team template",
+      "passed": true
+    },
+    {
+      "name": "clearing snapshot search restores all eight templates (3 built-in + 5 custom/snapshot)",
+      "passed": true
+    },
+    {
+      "name": "language switch localizes the live UI (Chinese triggers)",
+      "passed": true
+    },
+    {
+      "name": "Chinese dialog uses localized title and quick tab labels",
+      "passed": true
+    },
+    {
+      "name": "zh quick tab: two tabs expose the tab pattern",
+      "passed": true,
+      "detail": [
+        {
+          "id": "quick",
+          "selected": "true",
+          "tabIndex": 0,
+          "controls": ":r0:-panel-quick",
+          "role": "tab"
+        },
+        {
+          "id": "library",
+          "selected": "false",
+          "tabIndex": -1,
+          "controls": ":r0:-panel-library",
+          "role": "tab"
+        }
+      ]
+    },
+    {
+      "name": "zh quick tab: exactly the selected tab is active",
+      "passed": true,
+      "detail": [
+        {
+          "id": "quick",
+          "selected": "true",
+          "tabIndex": 0,
+          "controls": ":r0:-panel-quick",
+          "role": "tab"
+        },
+        {
+          "id": "library",
+          "selected": "false",
+          "tabIndex": -1,
+          "controls": ":r0:-panel-library",
+          "role": "tab"
+        }
+      ]
+    },
+    {
+      "name": "zh quick tab: selected tab controls the visible tabpanel",
+      "passed": true,
+      "detail": {
+        "controls": ":r0:-panel-quick",
+        "panelId": ":r0:-panel-quick"
+      }
+    },
+    {
+      "name": "zh quick desktop: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "library toolbar and footer are localized in Chinese",
+      "passed": true
+    },
+    {
+      "name": "library zh mobile: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "library zh mobile: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "从模板起草团队"
+      }
+    },
+    {
+      "name": "library zh mobile: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "从模板起草团队"
+      }
+    },
+    {
+      "name": "library zh mobile: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "从模板起草团队"
+      }
+    },
+    {
+      "name": "library zh mobile: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "library zh mobile: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "mobile library keeps all rows and actions available",
+      "passed": true
+    },
+    {
+      "name": "editor zh mobile: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "editor zh mobile: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "从模板起草团队"
+      }
+    },
+    {
+      "name": "editor zh mobile: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "从模板起草团队"
+      }
+    },
+    {
+      "name": "editor zh mobile: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "从模板起草团队"
+      }
+    },
+    {
+      "name": "editor zh mobile: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "editor zh mobile: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "mobile edit loads the full latest template in Chinese",
+      "passed": true
+    },
+    {
+      "name": "mobile seeded task editor is present and closed quality gates stay usable",
+      "passed": true
+    },
+    {
+      "name": "Escape on an unchanged edit closes without a spurious discard prompt",
+      "passed": true
+    },
+    {
+      "name": "English mobile quick dialog is localized and intact",
+      "passed": true
+    },
+    {
+      "name": "quick en mobile: dialog exists",
+      "passed": true
+    },
+    {
+      "name": "quick en mobile: dialog fits viewport",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "quick en mobile: page has no horizontal overflow",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "quick en mobile: dialog content does not overflow horizontally",
+      "passed": true,
+      "detail": {
+        "top": 12,
+        "left": 12,
+        "right": 378,
+        "bottom": 832,
+        "width": 366,
+        "height": 820,
+        "vw": 390,
+        "vh": 844,
+        "scrollWidth": 364,
+        "clientWidth": 364,
+        "docScrollWidth": 390,
+        "label": "Draft a team from a template"
+      }
+    },
+    {
+      "name": "quick en mobile: visible controls stay inside dialog width",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "quick en mobile: every visible form control has a label",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "no uncaught page errors during the whole browser session",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "no unexpected browser console errors during the whole session",
+      "passed": true,
+      "detail": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ]
+    },
+    {
+      "name": "only console error is the browser logging the deliberately injected 500 response",
+      "passed": true,
+      "detail": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ]
+    },
+    {
+      "name": "no failed network requests",
+      "passed": true,
+      "detail": []
+    }
+  ],
+  "observations": {
+    "quick desktop geometry": {
+      "top": 24,
+      "left": 300,
+      "right": 1060,
+      "bottom": 936,
+      "width": 760,
+      "height": 912,
+      "vw": 1360,
+      "vh": 960,
+      "scrollWidth": 758,
+      "clientWidth": 758,
+      "docScrollWidth": 1360,
+      "label": "Draft a team from a template"
+    },
+    "initial library rows": [
+      {
+        "id": "builtin-research",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "Research Team"
+      },
+      {
+        "id": "builtin-code-delivery",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "Code Delivery Team"
+      },
+      {
+        "id": "builtin-qa-review",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "QA Review Team"
+      }
+    ],
+    "library desktop geometry": {
+      "top": 79.0625,
+      "left": 220,
+      "right": 1140,
+      "bottom": 880.9375,
+      "width": 920,
+      "height": 801.875,
+      "vw": 1360,
+      "vh": 960,
+      "scrollWidth": 918,
+      "clientWidth": 918,
+      "docScrollWidth": 1360,
+      "label": "Draft a team from a template"
+    },
+    "builtin inserted draft": "/agent-teams Investigate open questions and deliver an evidence-backed brief with sources and uncertainties.\n\nPlan an AgentTeams crew from the suggestions below. Check the current team state first: if a team already exists, continue it without recreating members; otherwise prepare only the approval-required staged plan and stop for my review. Do not approve, spawn, or start anything before I confirm.\n\nUse team template “Research Team” (builtin-research · v1) to organize this work.\n\nSuggested roster (3 agents):\n1. Rina — Research lead\n2. Omar — Evidence analyst\n3. Mei — Critical reviewer\n\nCollaboration protocol:\nShare primary sources; separate facts from inference.\n\nYou may refine roles and task dependencies while planning. Keep the plan minimal and wait for my explicit approval.",
+    "empty submit validation summary": "Fix 3 validation issues before saving\nEnter a template name.\nEnter a team goal.\nEnter a member name.",
+    "editor validation desktop geometry": {
+      "top": 24,
+      "left": 220,
+      "right": 1140,
+      "bottom": 936,
+      "width": 920,
+      "height": 912,
+      "vw": 1360,
+      "vh": 960,
+      "scrollWidth": 918,
+      "clientWidth": 918,
+      "docScrollWidth": 1360,
+      "label": "Draft a team from a template"
+    },
+    "create filled desktop geometry": {
+      "top": 24,
+      "left": 220,
+      "right": 1140,
+      "bottom": 936,
+      "width": 920,
+      "height": 912,
+      "vw": 1360,
+      "vh": 960,
+      "scrollWidth": 918,
+      "clientWidth": 918,
+      "docScrollWidth": 1360,
+      "label": "Draft a team from a template"
+    },
+    "created template POST payload": {
+      "name": "Release Train Crew",
+      "goal": "Coordinate a staged release with an auditable verification trail.",
+      "taskPlanning": "seed",
+      "members": [
+        {
+          "name": "Ada Lin",
+          "role": "Release captain"
+        },
+        {
+          "name": "Marco Ruiz",
+          "role": "Verification engineer"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t1",
+          "subject": "Implement the release verification checklist",
+          "assignee": "Ada Lin",
+          "dependencies": [],
+          "verify": "Run the checklist against a staging build and attach the evidence.",
+          "inScope": [
+            "Add smoke-test steps for each release gate",
+            "Document rollback checks"
+          ],
+          "kind": "implementation"
+        },
+        {
+          "id": "t2",
+          "subject": "Independently review the verification checklist",
+          "assignee": "Marco Ruiz",
+          "dependencies": [
+            "t1"
+          ],
+          "objective": "Confirm the checklist covers every release gate and rollback path.",
+          "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+          "reviewedTaskId": "t1",
+          "kind": "review"
+        }
+      ],
+      "id": "release-train-crew",
+      "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+      "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+      "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+      "fallback": {
+        "provider": "deepseek",
+        "model": "deepseek-chat"
+      },
+      "reviewPolicy": {
+        "requirementsMinRounds": 1,
+        "requirementsMaxRounds": 3,
+        "codeMaxRounds": 2,
+        "maxRepairAttempts": 1,
+        "requiredReviewers": [
+          "security-reviewer",
+          "release-manager"
+        ]
+      }
+    },
+    "failed create payload": {
+      "name": "Release Train Crew",
+      "goal": "Coordinate a staged release with an auditable verification trail.",
+      "taskPlanning": "seed",
+      "members": [
+        {
+          "name": "Ada Lin",
+          "role": "Release captain"
+        },
+        {
+          "name": "Marco Ruiz",
+          "role": "Verification engineer"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t1",
+          "subject": "Implement the release verification checklist",
+          "assignee": "Ada Lin",
+          "dependencies": [],
+          "verify": "Run the checklist against a staging build and attach the evidence.",
+          "inScope": [
+            "Add smoke-test steps for each release gate",
+            "Document rollback checks"
+          ],
+          "kind": "implementation"
+        },
+        {
+          "id": "t2",
+          "subject": "Independently review the verification checklist",
+          "assignee": "Marco Ruiz",
+          "dependencies": [
+            "t1"
+          ],
+          "objective": "Confirm the checklist covers every release gate and rollback path.",
+          "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+          "reviewedTaskId": "t1",
+          "kind": "review"
+        }
+      ],
+      "id": "release-train-crew",
+      "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+      "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+      "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+      "fallback": {
+        "provider": "deepseek",
+        "model": "deepseek-chat"
+      },
+      "reviewPolicy": {
+        "requirementsMinRounds": 1,
+        "requirementsMaxRounds": 3,
+        "codeMaxRounds": 2,
+        "maxRepairAttempts": 1,
+        "requiredReviewers": [
+          "security-reviewer",
+          "release-manager"
+        ]
+      }
+    },
+    "edit PUT payload": {
+      "name": "Release Train Crew",
+      "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate.",
+      "taskPlanning": "seed",
+      "members": [
+        {
+          "name": "Ada Lin",
+          "role": "Release captain"
+        },
+        {
+          "name": "Marco Ruiz",
+          "role": "Verification engineer"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t1",
+          "subject": "Implement the release verification checklist",
+          "assignee": "Ada Lin",
+          "dependencies": [],
+          "verify": "Run the checklist against a staging build and attach the evidence.",
+          "inScope": [
+            "Add smoke-test steps for each release gate",
+            "Document rollback checks"
+          ],
+          "kind": "implementation"
+        },
+        {
+          "id": "t2",
+          "subject": "Independently review the verification checklist",
+          "assignee": "Marco Ruiz",
+          "dependencies": [
+            "t1"
+          ],
+          "objective": "Confirm the checklist covers every release gate and rollback path.",
+          "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+          "reviewedTaskId": "t1",
+          "kind": "review"
+        }
+      ],
+      "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+      "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+      "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+      "fallback": {
+        "provider": "deepseek",
+        "model": "deepseek-chat"
+      },
+      "reviewPolicy": {
+        "requirementsMinRounds": 1,
+        "requirementsMaxRounds": 3,
+        "codeMaxRounds": 2,
+        "maxRepairAttempts": 1,
+        "requiredReviewers": [
+          "security-reviewer",
+          "release-manager"
+        ]
+      }
+    },
+    "version conflict state": {
+      "notice": "This template changed elsewhere (you edited v2, the latest is v3). Your edits are kept here; load the latest version or save your edits as a copy.",
+      "draft": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Draft only: shorten verification.",
+      "serverGoal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Require rollback evidence before approval."
+    },
+    "created copy payload": {
+      "name": "Release Train Crew (copy)",
+      "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Draft only: shorten verification.",
+      "taskPlanning": "seed",
+      "members": [
+        {
+          "name": "Ada Lin",
+          "role": "Release captain"
+        },
+        {
+          "name": "Marco Ruiz",
+          "role": "Verification engineer"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t1",
+          "subject": "Implement the release verification checklist",
+          "assignee": "Ada Lin",
+          "dependencies": [],
+          "verify": "Run the checklist against a staging build and attach the evidence.",
+          "inScope": [
+            "Add smoke-test steps for each release gate",
+            "Document rollback checks"
+          ],
+          "kind": "implementation"
+        },
+        {
+          "id": "t2",
+          "subject": "Independently review the verification checklist",
+          "assignee": "Marco Ruiz",
+          "dependencies": [
+            "t1"
+          ],
+          "objective": "Confirm the checklist covers every release gate and rollback path.",
+          "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+          "reviewedTaskId": "t1",
+          "kind": "review"
+        }
+      ],
+      "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+      "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+      "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+      "fallback": {
+        "provider": "deepseek",
+        "model": "deepseek-chat"
+      },
+      "reviewPolicy": {
+        "requirementsMinRounds": 1,
+        "requirementsMaxRounds": 3,
+        "codeMaxRounds": 2,
+        "maxRepairAttempts": 1,
+        "requiredReviewers": [
+          "security-reviewer",
+          "release-manager"
+        ]
+      }
+    },
+    "after create/edit/copy rows": [
+      {
+        "id": "builtin-research",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "Research Team"
+      },
+      {
+        "id": "builtin-code-delivery",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "Code Delivery Team"
+      },
+      {
+        "id": "builtin-qa-review",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "QA Review Team"
+      },
+      {
+        "id": "release-train-crew",
+        "kind": "custom",
+        "badge": "custom",
+        "version": "v3",
+        "name": "Release Train Crew"
+      },
+      {
+        "id": "release-train-crew-copy",
+        "kind": "custom",
+        "badge": "custom",
+        "version": "v1",
+        "name": "Release Train Crew (copy)"
+      }
+    ],
+    "custom inserted draft": "/agent-teams Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Require rollback evidence before approval.\n\nPlan an AgentTeams crew from the suggestions below. Check the current team state first: if a team already exists, continue it without recreating members; otherwise prepare only the approval-required staged plan and stop for my review. Do not approve, spawn, or start anything before I confirm.\n\nUse team template “Release Train Crew” (release-train-crew · v3) to organize this work.\n\nSuggested roster (2 agents):\n1. Ada Lin — Release captain\n2. Marco Ruiz — Verification engineer\n\nCollaboration protocol:\nShare evidence links for every release gate; record open risks at each handoff.\n\nExecution instructions:\nPrefer small, verifiable steps and stop before any production change.\n\nSeeded tasks (coordinate in dependency order):\n- [t1] Implement the release verification checklist → Ada Lin\n- [t2] Independently review the verification checklist → Marco Ruiz (depends on: t1)\n\nYou may refine roles and task dependencies while planning. Keep the plan minimal and wait for my explicit approval.",
+    "list after AI-created templates": [
+      {
+        "id": "builtin-research",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "Research Team"
+      },
+      {
+        "id": "builtin-code-delivery",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "Code Delivery Team"
+      },
+      {
+        "id": "builtin-qa-review",
+        "kind": "builtin",
+        "badge": "builtin",
+        "version": "v1",
+        "name": "QA Review Team"
+      },
+      {
+        "id": "release-train-crew",
+        "kind": "custom",
+        "badge": "custom",
+        "version": "v3",
+        "name": "Release Train Crew"
+      },
+      {
+        "id": "release-train-crew-copy",
+        "kind": "custom",
+        "badge": "custom",
+        "version": "v1",
+        "name": "Release Train Crew (copy)"
+      },
+      {
+        "id": "ai-incident-triage",
+        "kind": "custom",
+        "badge": "custom",
+        "version": "v1",
+        "name": "Incident Triage Squad"
+      },
+      {
+        "id": "ai-release-scribe",
+        "kind": "custom",
+        "badge": "custom",
+        "version": "v1",
+        "name": "Release Notes Scribe"
+      }
+    ],
+    "save-team form desktop geometry": {
+      "top": 206.53125,
+      "left": 370,
+      "right": 990,
+      "bottom": 753.46875,
+      "width": 620,
+      "height": 546.9375,
+      "vw": 1360,
+      "vh": 960,
+      "scrollWidth": 618,
+      "clientWidth": 618,
+      "docScrollWidth": 1360,
+      "label": "Save team as template"
+    },
+    "save-team success text": "Template saved\n\nRelease Readiness Snapshot · v1 is now in My templates.\n\nOpen a template picker and switch to My templates to edit it or insert it into the composer. It will not start a team by itself.",
+    "snapshot POST payload": {
+      "sessionId": "captain-session-demo",
+      "teamId": "team-release-readiness",
+      "name": "Release Readiness Snapshot",
+      "goal": "Reusable release verification configuration saved from the live crew."
+    },
+    "save-team success desktop geometry": {
+      "top": 336.359375,
+      "left": 370,
+      "right": 990,
+      "bottom": 623.640625,
+      "width": 620,
+      "height": 287.28125,
+      "vw": 1360,
+      "vh": 960,
+      "scrollWidth": 618,
+      "clientWidth": 618,
+      "docScrollWidth": 1360,
+      "label": "Save team as template"
+    },
+    "debug reopen": {
+      "requests": [
+        [
+          "GET",
+          "/plugins/dsh-agent-teams/templates"
+        ],
+        [
+          "GET",
+          "/plugins/dsh-agent-teams/templates"
+        ]
+      ],
+      "rows": [
+        {
+          "id": "builtin-research",
+          "kind": "builtin",
+          "badge": "builtin",
+          "version": "v1",
+          "name": "Research Team",
+          "text": "Built-in\nv1\n2026-12-30\nBuilt-in templates are read-only. Duplicate one to customize it.\nResearch Team\n\nInvestigate open questions and deliver an evidence-backed brief with sources and uncertainties.\n\nMembers: 3 · Captain plans tasks · builtin-research\n\nUse draft\nDuplicate"
+        },
+        {
+          "id": "builtin-code-delivery",
+          "kind": "builtin",
+          "badge": "builtin",
+          "version": "v1",
+          "name": "Code Delivery Team",
+          "text": "Built-in\nv1\n2026-12-30\nBuilt-in templates are read-only. Duplicate one to customize it.\nCode Delivery Team\n\nAgree acceptance criteria, implement the change, then get independent review and verification before shipping.\n\nMembers: 4 · Seed task graph from template · builtin-code-delivery\n\nUse draft\nDuplicate"
+        },
+        {
+          "id": "builtin-qa-review",
+          "kind": "builtin",
+          "badge": "builtin",
+          "version": "v1",
+          "name": "QA Review Team",
+          "text": "Built-in\nv1\n2026-12-30\nBuilt-in templates are read-only. Duplicate one to customize it.\nQA Review Team\n\nPlan risk-based tests, combine automation with exploratory checks, and give a clear release recommendation.\n\nMembers: 2 · Captain plans tasks · builtin-qa-review\n\nUse draft\nDuplicate"
+        },
+        {
+          "id": "release-train-crew",
+          "kind": "custom",
+          "badge": "custom",
+          "version": "v3",
+          "name": "Release Train Crew",
+          "text": "Custom\nv3\n2026-12-30\nRelease Train Crew\n\nCoordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Require rollback evidence before approval.\n\nMembers: 2 · Seed task graph from template · release-train-crew\n\nUse draft\nEdit\nDuplicate"
+        },
+        {
+          "id": "release-train-crew-copy",
+          "kind": "custom",
+          "badge": "custom",
+          "version": "v1",
+          "name": "Release Train Crew (copy)",
+          "text": "Custom\nv1\n2026-12-30\nRelease Train Crew (copy)\n\nCoordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Draft only: shorten verification.\n\nMembers: 2 · Seed task graph from template · release-train-crew-copy\n\nUse draft\nEdit\nDuplicate"
+        },
+        {
+          "id": "ai-incident-triage",
+          "kind": "custom",
+          "badge": "custom",
+          "version": "v1",
+          "name": "Incident Triage Squad",
+          "text": "Custom\nv1\n2026-12-30\nIncident Triage Squad\n\nTriage a production incident, separate symptoms from causes, and produce a recovery checklist.\n\nMembers: 3 · Seed task graph from template · ai-incident-triage\n\nUse draft\nEdit\nDuplicate"
+        },
+        {
+          "id": "ai-release-scribe",
+          "kind": "custom",
+          "badge": "custom",
+          "version": "v1",
+          "name": "Release Notes Scribe",
+          "text": "Custom\nv1\n2026-12-30\nRelease Notes Scribe\n\nTurn validated release evidence into concise, accurate release notes for customers.\n\nMembers: 2 · Captain plans tasks · ai-release-scribe\n\nUse draft\nEdit\nDuplicate"
+        },
+        {
+          "id": "release-readiness-snapshot",
+          "kind": "snapshot",
+          "badge": "custom",
+          "version": "v1",
+          "name": "Release Readiness Snapshot",
+          "text": "Saved from a team\nv1\n2026-12-30\nRelease Readiness Snapshot\n\nReusable release verification configuration saved from the live crew.\n\nMembers: 3 · Seed task graph from template · release-readiness-snapshot\n\nUse draft\nEdit\nDuplicate"
+        }
+      ],
+      "snapCount": 1,
+      "snapKind": "snapshot",
+      "snapText": "Saved from a team\nv1\n2026-12-30\nRelease Readiness Snapshot\n\nReusable release verification configuration saved from the live crew.\n\nMembers: 3 · Seed task graph from template · release-readiness-snapshot\n\nUse draft\nEdit\nDuplicate",
+      "notice": null
+    },
+    "library zh mobile geometry": {
+      "top": 12,
+      "left": 12,
+      "right": 378,
+      "bottom": 832,
+      "width": 366,
+      "height": 820,
+      "vw": 390,
+      "vh": 844,
+      "scrollWidth": 364,
+      "clientWidth": 364,
+      "docScrollWidth": 390,
+      "label": "从模板起草团队"
+    },
+    "editor zh mobile geometry": {
+      "top": 12,
+      "left": 12,
+      "right": 378,
+      "bottom": 832,
+      "width": 366,
+      "height": 820,
+      "vw": 390,
+      "vh": 844,
+      "scrollWidth": 364,
+      "clientWidth": 364,
+      "docScrollWidth": 390,
+      "label": "从模板起草团队"
+    },
+    "quick en mobile geometry": {
+      "top": 12,
+      "left": 12,
+      "right": 378,
+      "bottom": 832,
+      "width": 366,
+      "height": 820,
+      "vw": 390,
+      "vh": 844,
+      "scrollWidth": 364,
+      "clientWidth": 364,
+      "docScrollWidth": 390,
+      "label": "Draft a team from a template"
+    }
+  },
+  "screenshots": [
+    "01-overview-en.png",
+    "02-quick-start-en.png",
+    "03-library-builtin-en.png",
+    "04-composer-builtin-en.png",
+    "05-discard-guard-en.png",
+    "06-validation-errors-en.png",
+    "07-create-filled-en.png",
+    "08-save-error-en.png",
+    "09-template-created-en.png",
+    "10-version-conflict-en.png",
+    "11-copy-created-en.png",
+    "12-composer-custom-en.png",
+    "13-ai-templates-en.png",
+    "14-save-team-form-en.png",
+    "15-save-team-success-en.png",
+    "16-library-snapshot-en.png",
+    "17-library-zh-mobile.png",
+    "18-editor-zh-mobile.png",
+    "19-task-editor-zh-mobile.png",
+    "20-quick-start-en-mobile.png"
+  ],
+  "apiRequests": [
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "POST",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": {
+        "name": "Release Train Crew",
+        "goal": "Coordinate a staged release with an auditable verification trail.",
+        "taskPlanning": "seed",
+        "members": [
+          {
+            "name": "Ada Lin",
+            "role": "Release captain"
+          },
+          {
+            "name": "Marco Ruiz",
+            "role": "Verification engineer"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "t1",
+            "subject": "Implement the release verification checklist",
+            "assignee": "Ada Lin",
+            "dependencies": [],
+            "verify": "Run the checklist against a staging build and attach the evidence.",
+            "inScope": [
+              "Add smoke-test steps for each release gate",
+              "Document rollback checks"
+            ],
+            "kind": "implementation"
+          },
+          {
+            "id": "t2",
+            "subject": "Independently review the verification checklist",
+            "assignee": "Marco Ruiz",
+            "dependencies": [
+              "t1"
+            ],
+            "objective": "Confirm the checklist covers every release gate and rollback path.",
+            "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+            "reviewedTaskId": "t1",
+            "kind": "review"
+          }
+        ],
+        "id": "release-train-crew",
+        "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+        "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+        "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+        "fallback": {
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        },
+        "reviewPolicy": {
+          "requirementsMinRounds": 1,
+          "requirementsMaxRounds": 3,
+          "codeMaxRounds": 2,
+          "maxRepairAttempts": 1,
+          "requiredReviewers": [
+            "security-reviewer",
+            "release-manager"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": {
+        "name": "Release Train Crew",
+        "goal": "Coordinate a staged release with an auditable verification trail.",
+        "taskPlanning": "seed",
+        "members": [
+          {
+            "name": "Ada Lin",
+            "role": "Release captain"
+          },
+          {
+            "name": "Marco Ruiz",
+            "role": "Verification engineer"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "t1",
+            "subject": "Implement the release verification checklist",
+            "assignee": "Ada Lin",
+            "dependencies": [],
+            "verify": "Run the checklist against a staging build and attach the evidence.",
+            "inScope": [
+              "Add smoke-test steps for each release gate",
+              "Document rollback checks"
+            ],
+            "kind": "implementation"
+          },
+          {
+            "id": "t2",
+            "subject": "Independently review the verification checklist",
+            "assignee": "Marco Ruiz",
+            "dependencies": [
+              "t1"
+            ],
+            "objective": "Confirm the checklist covers every release gate and rollback path.",
+            "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+            "reviewedTaskId": "t1",
+            "kind": "review"
+          }
+        ],
+        "id": "release-train-crew",
+        "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+        "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+        "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+        "fallback": {
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        },
+        "reviewPolicy": {
+          "requirementsMinRounds": 1,
+          "requirementsMaxRounds": 3,
+          "codeMaxRounds": 2,
+          "maxRepairAttempts": 1,
+          "requiredReviewers": [
+            "security-reviewer",
+            "release-manager"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+      "body": null
+    },
+    {
+      "method": "PUT",
+      "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+      "body": {
+        "name": "Release Train Crew",
+        "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate.",
+        "taskPlanning": "seed",
+        "members": [
+          {
+            "name": "Ada Lin",
+            "role": "Release captain"
+          },
+          {
+            "name": "Marco Ruiz",
+            "role": "Verification engineer"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "t1",
+            "subject": "Implement the release verification checklist",
+            "assignee": "Ada Lin",
+            "dependencies": [],
+            "verify": "Run the checklist against a staging build and attach the evidence.",
+            "inScope": [
+              "Add smoke-test steps for each release gate",
+              "Document rollback checks"
+            ],
+            "kind": "implementation"
+          },
+          {
+            "id": "t2",
+            "subject": "Independently review the verification checklist",
+            "assignee": "Marco Ruiz",
+            "dependencies": [
+              "t1"
+            ],
+            "objective": "Confirm the checklist covers every release gate and rollback path.",
+            "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+            "reviewedTaskId": "t1",
+            "kind": "review"
+          }
+        ],
+        "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+        "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+        "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+        "fallback": {
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        },
+        "reviewPolicy": {
+          "requirementsMinRounds": 1,
+          "requirementsMaxRounds": 3,
+          "codeMaxRounds": 2,
+          "maxRepairAttempts": 1,
+          "requiredReviewers": [
+            "security-reviewer",
+            "release-manager"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates/release-train-crew",
+      "body": null
+    },
+    {
+      "method": "POST",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": {
+        "name": "Release Train Crew (copy)",
+        "goal": "Coordinate a staged release with an auditable verification trail. Validate rollback evidence for each gate. Draft only: shorten verification.",
+        "taskPlanning": "seed",
+        "members": [
+          {
+            "name": "Ada Lin",
+            "role": "Release captain"
+          },
+          {
+            "name": "Marco Ruiz",
+            "role": "Verification engineer"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "t1",
+            "subject": "Implement the release verification checklist",
+            "assignee": "Ada Lin",
+            "dependencies": [],
+            "verify": "Run the checklist against a staging build and attach the evidence.",
+            "inScope": [
+              "Add smoke-test steps for each release gate",
+              "Document rollback checks"
+            ],
+            "kind": "implementation"
+          },
+          {
+            "id": "t2",
+            "subject": "Independently review the verification checklist",
+            "assignee": "Marco Ruiz",
+            "dependencies": [
+              "t1"
+            ],
+            "objective": "Confirm the checklist covers every release gate and rollback path.",
+            "acceptance": "Reviewer signs off with no unresolved blocking findings.",
+            "reviewedTaskId": "t1",
+            "kind": "review"
+          }
+        ],
+        "description": "Reusable release engineering crew with seeded implementation and independent review gates.",
+        "protocol": "Share evidence links for every release gate; record open risks at each handoff.",
+        "executionPrompt": "Prefer small, verifiable steps and stop before any production change.",
+        "fallback": {
+          "provider": "deepseek",
+          "model": "deepseek-chat"
+        },
+        "reviewPolicy": {
+          "requirementsMinRounds": 1,
+          "requirementsMaxRounds": 3,
+          "codeMaxRounds": 2,
+          "maxRepairAttempts": 1,
+          "requiredReviewers": [
+            "security-reviewer",
+            "release-manager"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "POST",
+      "path": "/plugins/dsh-agent-teams/templates/builtin-research/duplicate",
+      "body": {}
+    },
+    {
+      "method": "DELETE",
+      "path": "/plugins/dsh-agent-teams/templates/research-copy",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "POST",
+      "path": "/plugins/dsh-agent-teams/templates/snapshot",
+      "body": {
+        "sessionId": "captain-session-demo",
+        "teamId": "team-release-readiness",
+        "name": "Release Readiness Snapshot",
+        "goal": "Reusable release verification configuration saved from the live crew."
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/plugins/dsh-agent-teams/templates",
+      "body": null
+    }
+  ],
+  "backendFinal": [
+    {
+      "id": "builtin-research",
+      "name": "Research Team",
+      "version": 1,
+      "builtin": true,
+      "readOnly": true,
+      "source": null,
+      "members": 3,
+      "tasks": 0
+    },
+    {
+      "id": "builtin-code-delivery",
+      "name": "Code Delivery Team",
+      "version": 1,
+      "builtin": true,
+      "readOnly": true,
+      "source": null,
+      "members": 4,
+      "tasks": 5
+    },
+    {
+      "id": "builtin-qa-review",
+      "name": "QA Review Team",
+      "version": 1,
+      "builtin": true,
+      "readOnly": true,
+      "source": null,
+      "members": 2,
+      "tasks": 0
+    },
+    {
+      "id": "release-train-crew",
+      "name": "Release Train Crew",
+      "version": 3,
+      "builtin": false,
+      "readOnly": false,
+      "source": "manual",
+      "members": 2,
+      "tasks": 2
+    },
+    {
+      "id": "release-train-crew-copy",
+      "name": "Release Train Crew (copy)",
+      "version": 1,
+      "builtin": false,
+      "readOnly": false,
+      "source": "manual",
+      "members": 2,
+      "tasks": 2
+    },
+    {
+      "id": "ai-incident-triage",
+      "name": "Incident Triage Squad",
+      "version": 1,
+      "builtin": false,
+      "readOnly": false,
+      "source": "manual",
+      "members": 3,
+      "tasks": 1
+    },
+    {
+      "id": "ai-release-scribe",
+      "name": "Release Notes Scribe",
+      "version": 1,
+      "builtin": false,
+      "readOnly": false,
+      "source": "manual",
+      "members": 2,
+      "tasks": 0
+    },
+    {
+      "id": "release-readiness-snapshot",
+      "name": "Release Readiness Snapshot",
+      "version": 1,
+      "builtin": false,
+      "readOnly": false,
+      "source": "snapshot",
+      "members": 3,
+      "tasks": 2
+    }
+  ]
+}

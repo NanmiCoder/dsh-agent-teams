@@ -1,6 +1,7 @@
-/** Terminal member failures, composed with Harness's actual retry plugin. */
+/** Terminal member failures and bounded delivery retries, composed with Harness's actual retry plugin. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { realpathSync } from 'node:fs'
 import fsPromises, { mkdtemp, rm } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -17,16 +18,22 @@ const deliveryHarness = process.argv.includes('--delivery-harness')
 const modernHarness = deliveryHarness || process.argv.includes('--modern-harness')
 const hostQueue = Symbol.for(deliveryHarness ? 'dsh.subagent.deliverPrompt' : 'dsh.subagent.queuePrompt')
 
-async function eventually(predicate) {
-  for (let i = 0; i < 100; i++) {
+async function eventually(predicate, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs
+  while (true) {
     if (await predicate()) return
+    if (Date.now() >= deadline) break
     await delay(10)
   }
   assert.fail('terminal failure did not settle')
 }
 
-async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = false, rejectDelivery = false, nativeRecovery = false, rejectContinuation = false } = {}) {
-  const workspace = await mkdtemp(join(tmpdir(), 'dsh-member-failure-'))
+async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = false, rejectDelivery = false, nativeRecovery = false, rejectContinuation = false, retryPolicy } = {}) {
+  // Hosted Windows TEMP may be a different case or an 8.3 alias. The runtime
+  // canonicalizes child.session.header.cwd before deriving its state root, so
+  // the fixture must address the same canonical workspace in its reads and
+  // path-keyed filesystem hooks.
+  const workspace = realpathSync.native(await mkdtemp(join(tmpdir(), 'dsh-member-failure-')))
   const pendingFailures = []
   let settleOnCleanup = () => {}
   t.after(async () => {
@@ -111,9 +118,9 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
     }
   }
   const scheduler = installTeamScheduler(ctx, { stateDir: '.agent-teams' })
-  const runtime = installMemberSelectionRuntime(ctx, '.agent-teams', (workspace, teamId, memberName) => (
-    scheduler.kickMember(workspace, teamId, memberName)
-  ))
+  const runtime = installMemberSelectionRuntime(ctx, '.agent-teams', (workspace, teamId) => (
+    scheduler.kickTeam(workspace, teamId)
+  ), retryPolicy)
   const dispose = await runtime.withPending(captain.id, 'agent-teams:team:worker', {
     provider: 'fake', model: 'primary', ...fallback ? { fallback } : {},
   }, () => setup({
@@ -142,6 +149,7 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
     agent: child, turn: 1, step: 0, provider: 'fake', failure: { ...failure, code }, retryPolicy: policy, signal,
   })
   const memberError = (value, next = async () => undefined) => listeners.get('agent/request-error')?.(value, next) ?? next()
+  const memberFinish = (value, next = async () => undefined) => listeners.get('agent/request-finish')?.(value, next) ?? next()
   const settleSilently = () => {
     // The real driver settles after emitting agent/error. Deliberately omit
     // agent/status so recovery cannot depend on that edge reaching the plugin.
@@ -150,7 +158,7 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
   }
   settleOnCleanup = settleSilently
   return {
-    stateRoot, steers, deliveries, warnings, listeners, child, sessionEvents, memberError, payload, settleSilently, recovery, dispose,
+    stateRoot, steers, deliveries, warnings, listeners, child, sessionEvents, memberError, memberFinish, payload, settleSilently, recovery, dispose,
     turnEvent(type, data) {
       pendingFailures.push(listeners.get('session/event')?.(child.session, { type, data }))
     },
@@ -159,8 +167,10 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
     unread: () => readUnreadMailbox(stateRoot, 'team', 'captain'),
     retry: (policy, code) => { const value = payload(policy, code); return retryHandler(value, () => memberError(value)) },
     terminal({ settle = true, turn = 1 } = {}) {
-      pendingFailures.push(listeners.get('agent/error')?.({ agent: child, turn, step: 0, error: new LlmError(failure.message, failure.code) }))
+      const recording = listeners.get('agent/error')?.({ agent: child, turn, step: 0, error: new LlmError(failure.message, failure.code) })
+      pendingFailures.push(recording)
       if (settle) settleSilently()
+      return recording
     },
   }
 }
@@ -225,6 +235,50 @@ await test('native fallback continues once with default effort and reports a lat
   assert.equal((await h.state()).tasks[0].attemptId, 'a1')
 })
 
+await test('request-finish recovers a failed member once and delegates successful attempts', async t => {
+  const h = await fixture(t, { fallback: { provider: 'backup', model: 'backup-model' } })
+  const finish = reason => ({ agent: h.child, turn: 1, step: 0, reason, signal: new AbortController().signal })
+  let delegated = 0
+  const next = async () => { delegated++; return undefined }
+  // A successful attempt must delegate untouched and never consume the fallback.
+  assert.equal(await h.memberFinish(finish({ kind: 'completed' }), next), undefined)
+  assert.equal(delegated, 1)
+  // An aborted attempt (its turn signal is aborted) delegates without switching.
+  const abort = new AbortController()
+  abort.abort()
+  assert.equal(await h.memberFinish({
+    ...finish({ kind: 'aborted', failure: { code: 'AUTH', message: 'cancelled' } }), signal: abort.signal,
+  }, next), undefined)
+  assert.equal(delegated, 2)
+  // A failed attempt switches to the configured fallback and asks the host to retry.
+  assert.deepEqual(await h.memberFinish(finish({ kind: 'error', failure: { code: 'AUTH', message: 'denied' } }), next), { kind: 'retry' })
+  assert.equal((await h.state()).members[0].fallbackActive, true)
+  // Later failures (or the legacy event for the same attempt) never switch again.
+  assert.equal(await h.memberFinish(finish({ kind: 'error', failure: { code: 'RATE_LIMIT', message: 'slow down' } }), next), undefined)
+  assert.equal(await h.memberError(h.payload(undefined, 'AUTH'), next), undefined)
+  assert.equal(delegated, 4)
+  assert.equal((await h.state()).tasks[0].status, 'in_progress')
+})
+
+await test('request-finish switches a native-model member to its fallback and continues in a new turn', async t => {
+  const fallback = { provider: 'backup', model: 'backup-model' }
+  const h = await fixture(t, { fallback, nativeRecovery: true })
+  const payload = {
+    agent: h.child, turn: 1, step: 0,
+    reason: { kind: 'error', failure: { code: 'AUTH', message: 'denied' } },
+    signal: new AbortController().signal,
+  }
+  assert.equal(await h.memberFinish(payload), undefined)
+  assert.deepEqual(h.recovery[0], { selection: { provider: 'fake', model: 'primary' } })
+  assert.deepEqual(h.recovery[1], { selection: fallback })
+  assert.deepEqual(h.recovery[2], {
+    cause: { kind: 'hook', reason: 'agent-teams/model-fallback' }, options: { keepInbox: true },
+  })
+  assert.match(h.recovery[3].continuation.content[0].text, /Continue the current work/)
+  assert.equal((await h.state()).members[0].fallbackActive, true)
+  assert.equal((await h.state()).tasks[0].status, 'in_progress')
+})
+
 await test('disposed setup cannot resume fallback after the team lock is released', async t => {
   const h = await fixture(t, { fallback: { provider: 'backup', model: 'backup-model' }, nativeRecovery: true })
   const entered = Promise.withResolvers()
@@ -253,11 +307,18 @@ for (const cancel of ['turn', 'setup']) {
     const abort = new AbortController()
     const staged = Promise.withResolvers()
     const release = Promise.withResolvers()
-    const target = join(h.stateRoot, 'team', 'team.json')
+    const target = realpathSync.native(join(h.stateRoot, 'team', 'team.json'))
     const writeFile = fsPromises.writeFile
     fsPromises.writeFile = async (file, ...args) => {
       await writeFile(file, ...args)
-      if (typeof file === 'string' && file.startsWith(target + '.') && file.endsWith('.tmp')) {
+      // Compare the file that was actually written by its canonical path, not
+      // the caller's spelling. This keeps interception tied to the expected
+      // team.json temp file even if a host/runtime passes a path alias here.
+      let written
+      if (typeof file === 'string') {
+        try { written = realpathSync.native(file) } catch {}
+      }
+      if (written !== undefined && written.startsWith(target + '.') && written.endsWith('.tmp')) {
         staged.resolve()
         await release.promise
       }
@@ -465,4 +526,59 @@ await test('a removed member whose turn dies with agent/error still records a se
   assert.equal(after.tasks[0].output, 'already landed')
   assert.equal(h.deliveries.length, 0)
   assert.match((await h.mailbox())[0].content, /No open attempt was owned; no task state was changed/)
+})
+
+await test('configured runtime policy retries a final transient error once, then reports exhaustion', async t => {
+  // Keep the parked window comfortably wider than a busy Windows event loop.
+  // The retry is allowed to claim the task as soon as retryAfter is due, so
+  // an assertion against the live record must not race a very short backoff.
+  const retryBackoffMs = 500
+  const retryPolicy = { maxRetries: 1, baseDelayMs: retryBackoffMs, maxDelayMs: retryBackoffMs }
+  const h = await fixture(t, { retryPolicy })
+  const before = Date.now()
+  await h.terminal()
+  const pending = (await h.state()).tasks[0]
+  assert.equal(pending.retryCount, 1)
+  assert.equal(pending.status, 'pending')
+  assert.equal(pending.assignee, 'worker')
+  assert.equal(pending.attempt, 1)
+  assert.equal(pending.attemptId, undefined, 'the terminal error released the old attempt id')
+  assert.equal(pending.retryCode, 'STREAM_CLOSED')
+  assert.match(pending.retryReason, /SSE stream ended without \[DONE\]/)
+  assert.ok(pending.retryAfter >= before + retryBackoffMs, 'backoff is persisted before scheduling')
+  assert.equal((await h.state()).members[0].status, 'idle')
+  assert.equal(h.deliveries.length, 0, 'no retry is dispatched before its due time')
+  assert.equal((await h.mailbox()).length, 0)
+  assert.equal(h.steers.length, 0, 'a retryable failure is not reported as terminal')
+  await eventually(() => h.deliveries.length === 1, 5000)
+  assert.ok(Date.now() >= pending.retryAfter)
+  const dispatched = h.deliveries[0]
+  assert.equal(dispatched.id, h.child.id, 'the same live member session receives the retry')
+  const retryPrompt = Array.isArray(dispatched.content)
+    ? dispatched.content.map(block => block.text ?? '').join('\n')
+    : dispatched.content
+  assert.match(retryPrompt, /Automatic retry 1 \(STREAM_CLOSED\)/)
+  assert.ok(retryPrompt.includes('Task: t1'))
+  const retried = (await h.state()).tasks[0]
+  assert.equal(retried.attempt, 2)
+  assert.equal(retried.status, 'claimed')
+  assert.notEqual(retried.attemptId, 'a1')
+  assert.equal(retried.retryCount, 1)
+  assert.equal(retried.retryAfter, undefined)
+  assert.equal((await h.state()).members[0].status, 'working')
+  // A fresh turn fails terminally; the retry budget lives on the durable task,
+  // so it is not replenished by a new turn or by scheduler re-entry.
+  h.child.status = 'running'
+  h.terminal({ turn: 2 })
+  await eventually(async () => (await h.state()).tasks[0].status === 'failed' && (await h.mailbox()).length === 1)
+  const failed = (await h.state()).tasks[0]
+  assert.equal(failed.attempt, 2)
+  assert.equal(failed.attemptId, retried.attemptId)
+  assert.equal(failed.retryCount, 1)
+  assert.equal(failed.retryAfter, undefined)
+  assert.match(failed.output, /STREAM_CLOSED/)
+  assert.match((await h.mailbox())[0].content, /STREAM_CLOSED/)
+  await delay(70)
+  assert.equal(h.deliveries.length, 1, 'exhaustion schedules no third attempt')
+  assert.equal(h.warnings.length, 0)
 })

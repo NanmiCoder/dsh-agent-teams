@@ -1,0 +1,26 @@
+✔ withTeamLock serializes same-team supervision work but does not block another team (122.4502ms)
+✔ concurrent distinct edits with one expected revision have exactly one winner and no lost update (26.1459ms)
+✔ concurrent retries of one request id both resolve from one committed receipt and mutate once (14.169ms)
+✔ forced worker termination after a committed pause intent leaves durable state a fresh process can finalize and resume (140.5591ms)
+✔ a corrupted team record fails closed and is not overwritten by a supervision mutation (69.7074ms)
+✔ installed plugin serves authenticated supervision state and actions through its owner-only captain tool (249.8853ms)
+✔ the real scheduler skips a paused member, keeps serving others, and releases durable mail after resume (68.2567ms)
+✔ installed runtime gates downstream work on explicit review, archives overridden output and messages a paused member without waking it (110.9189ms)
+✔ installed runtime drains and reassigns a live assignee once, rejects replays of other edits, and revokes with a recorded reason (71.4823ms)
+✔ message_member steers a running assigned member without pausing the team or rotating its attempt (50.6019ms)
+✔ member pause is durable, CAS-guarded, idempotent and resumes with explicit wake intent (59.8699ms)
+✔ partial runtime control re-admits only members that were admitted when paused (28.826ms)
+✔ live DAG editing is CAS-guarded, validates dependencies, preserves active/terminal results and wakes only ready assignees (64.5273ms)
+✔ halted and staged teams refuse new execution mutations; message audit is metadata-only and deduplicated (20.1987ms)
+✔ completed results can be edited or accepted only through review; rework archives evidence and invalidates the old attempt (51.9216ms)
+✔ reassign and revoke revoke the old capability, carry progress, quarantine failed drains and finalize idempotently (48.595ms)
+✔ pause retry clears both member error records, and unknown teams fail with typed errors (24.9877ms)
+✔ members being handed off are neither assignable nor woken until their drain succeeds (35.897ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 978.5038

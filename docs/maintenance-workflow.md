@@ -104,37 +104,24 @@ node scripts/harness-runtime-verify.mjs \
 
 ## CI 的可检查证据
 
-[verify.yml](../.github/workflows/verify.yml) 同时用于 PR、main 和发布前的可复用工作流：
+本 fork 使用 [fork-ci.yml](../.github/workflows/fork-ci.yml)（**Fork CI**）。上游的 `verify.yml` 与 `publish.yml` 已从本 fork 移除：fork CI 恢复了跨平台静态检查、安装策略测试和产物校验，但仍不运行上游的真实宿主矩阵，也不会在 tag 推送或手动触发时发布 npm、创建 GitHub Release、打 tag 或部署。
 
 | 阶段 | 实际检查 | 留下的证据 |
 | --- | --- | --- |
-| Ubuntu / Windows 静态检查 | Node 24、pnpm 10.33.0、frozen lockfile、typecheck、build、verify | 两个平台各自的任务日志 |
-| Ubuntu 打包 | `pnpm pack --out` 生成真实 tgz，只生成一份候选 | `agent-teams-candidate` artifact 与文件 SHA-256 |
-| 清单内全部真实宿主 | 从清单生成 matrix，每个精确宿主安装同一 tgz、检查闭包并运行产品入口 | 各宿主 `result.json`、闭包清单、fixture traces 与 stdout/stderr |
-| 汇总门禁 | 所有任务成功；每份报告的宿主、插件版本、摘要与候选一致 | `Complete compatibility gate` |
+| Ubuntu 静态检查与打包 | Node 24、pnpm 10.33.0、frozen lockfile；重建前运行 `node scripts/git-artifacts.mjs` 检查已提交产物；随后执行 typecheck、build、完整 `pnpm verify`（含离线校验、全部专项验证、契约与回归）、Harness 运行时平台/fixture 测试和覆盖率门禁 | Actions 运行日志 |
+| Windows 静态检查与候选包 | `windows-latest`，Git for Windows `core.autocrlf=true`，Node 24、pnpm 10.33.0、frozen lockfile；重建前检查已提交产物，执行 typecheck、build、完整 `pnpm verify`、相同的 Harness 平台/fixture 测试和覆盖率门禁；另用 pnpm 12.15.0 执行严格 shebang 校验的候选打包（不用于上传） | Actions 运行日志 |
+| 桌面安装策略 | 在 Ubuntu 与 Windows 上独立安装 DSH Desktop 使用的 pnpm 11.28.5（`--ignore-scripts`），运行 `scripts/check-install-channel.test.mjs`，验证新发布版本回退与就绪判断；不混入构建工具链 | Actions 运行日志 |
+| 打包 | `pnpm pack --out` 生成真实 tgz，核对 tarball 含 `package/package.json`、`package/lib/index.js`、`package/lib/client.js` 且不含 `node_modules`，并生成 SHA-256 | 名为 `dsh-agent-teams-fork-<commit-sha>` 的 artifact（tgz 与 sha256），保留 14 天 |
 
-runner 为 `scripts/harness-runtime-verify.mjs --host-version <exact> --artifact <tgz> --report-dir <directory>`。模型适配器使用可重复 fixture，宿主 CLI、profile、插件、工具、子代理和会话是真实实现。当前运行十个场景：正常生命周期及冷恢复、fallback 及冷恢复、最终失败、队长 idle 唤醒、渐进入口、Web 审批、协议兼容和稳定性。测试同时检查队员执行、忙/闲消息、顺序和推理力度；改变这些能力时需增加会准确变红的场景。
+上游 `verify.yml` 曾通过 `scripts/harness-runtime-verify.mjs` 在 Ubuntu/Windows 上对精确宿主矩阵执行真实 CLI、profile、插件与模型 fixture 验证，并上传各宿主报告。Fork CI 不包含这个真实宿主矩阵；相关脚本仍保留在仓库中供按需手动核查。需要真实宿主兼容性结论时，应由发布负责人在获批后单独运行并归档证据。真实模型 API、原生 Desktop 交互和用户数据迁移仍不能被上述单元/集成检查替代；跳过、不适用和失败应分别记录，不能统一写“全部通过”。
 
-CI 仅上传报告、日志和 fixture 状态，不上传 runtime 的 node_modules、缓存、隔离 HOME 或整份 profile 存储。报告保留 14 天；发布维护者应将关键版本、摘要、结果和限制归档到发布记录，不能只留下会过期的临时目录。
+## 发布与产物
 
-当前候选自动矩阵包括全部 14 个目标的 Ubuntu runtime，以及 `0.2.1-rc.2`、`0.2.1-rc.3`、`0.2.2-rc.1`、`0.2.2-rc.2`、`0.2.2-rc.5` 的 Windows runtime，共 19 个宿主/平台目标。真实模型 API、原生 Desktop 交互和用户数据迁移仍需要额外证据。UI 改动按 Ego Lite 规则验证真实宿主挂载和交互；有凭据的 provider 验证记录结果，不在仓库保存凭据。跳过、不适用和失败应分别记录，不能统一写“全部通过”。
+本 fork 不自动发布，也不在 CI 中创建 tag、GitHub Release 或部署。上游 `publish.yml` 已移除，原 npm OIDC trusted publishing / GitHub Release 流程不适用于本 fork。任何 npm 发布、版本 tag 或 GitHub Release 必须得到维护者的单独明确批准，并在获批后另行执行；在此之前只通过 Fork CI 的 workflow artifact 分发构建包。
 
-## 发布同一份验收产物
-
-[publish.yml](../.github/workflows/publish.yml) 只发布通过完整 Verify 的候选 tgz。发布 job 下载该归档，重新核验 SHA-256 和版本，再通过现有 npm OIDC trusted publishing 发布该文件。
-
-如果已实装验证主分支 Verify 生成的归档，从 `main` 手动运行 Publish Package，填写 `version`、`verified_run_id` 和实装归档的 `candidate_sha256`。工作流要求 Verify 与发布提交一致，并确认完整兼容性门禁成功。npm 发布成功后，GitHub Release 使用同一提交创建标签。
-
-- 新的预发布插件版本（alpha / beta / rc）首次发布进入项目的 `next` 渠道；已验收的 RC 产物可经维护者明确决定，用 `npm dist-tag add` 将同一不可变版本提升为 `latest`，不重新打包。
-- 无后缀插件首次发布及 RC 产物提升到 `latest` 时，全部支持目标须通过同一候选包的验证。固定开发基线须为有完整 Ubuntu 和 Windows 验收的 RC 或正式宿主。当前开发基线为 `0.2.1-rc.2`，普通用户推荐宿主为 `0.2.2-rc.5`。
-- 发版 tag 必须等于 `v<package.version>`，GitHub prerelease 标志与插件版本后缀一致；将 RC 提升到 npm `latest` 不会改变其 GitHub 预发布身份。稳定发布前查询 npm 当前 latest，拒绝倒退。
-- 准备 PR、版本或产物不表示已经发布。发布后读取 registry 的版本、integrity 与 dist-tag，并从 registry 再安装精确版本做消费者复验，记录与候选是否一致。
-- **已发布不等于桌面端 npm 入口已就绪。** 桌面端实际观察到 pnpm 11.28.5；默认 `minimumReleaseAge=1440` 分钟可能把 `@latest` 解析为旧版。精确版本、tgz 和 pnpm 10 的成功不能代替这个入口。CI 在 Ubuntu/Windows 用真实 pnpm 11 和临时 registry 验证“新发布回退旧版 / 满等待期选择新版 / registry 错误不能报成功”。
-- 正式发布后用 `node scripts/check-install-channel.mjs --pnpm-cli <pnpm-11.28.5/bin/pnpm.mjs> --registry https://registry.npmjs.org --expected-version <本次版本>` 检查默认等待期下实际选择；大陆镜像再跑一次。返回 1 表示选择的版本不是本次发布，不能宣称 npm 桌面安装已就绪；网络或工具异常同样不能算通过。该探针只验证包管理器解析，实际宿主加载仍由 runtime/桌面验证承担。
-- 首日 npm 渠道未就绪时，在 Release 中明确状态，提供已验收的 `github:NanmiCoder/dsh-agent-teams` 入口（需要 GitHub 网络），或等待 npm 版本满 24 小时。不要让用户逐次改版本例外，也不要关闭全局等待期或兼容检查。插件还没安装时无法替宿主改变这些策略。
-- 回退分别处理 npm dist-tag、用户 profile/锁文件和数据；保留不可变版本及 Git 历史。不通过删除或重指向 Git tag 来冒充 npm 回滚。
-
-当前 GitHub workflow 的 OIDC 写权限只授予 publish job；PR 和验收任务仅有仓库读取权限，无须真实模型密钥。新增的 GitHub artifact actions 固定到已审阅的 commit：upload `ea165f8d65b6e75b540449e92b4886f43607fa02`、download `d3f86a106a0bac45b974a628896c90dbdf5c8093`。下载 action 对摘要不符只发 warning，因此本工作流另外对候选文件做强制 SHA-256 校验。
+- **安装 CI 产物**：从成功的 Fork CI 运行下载 `dsh-agent-teams-fork-<commit-sha>` artifact，解压后核对 `sha256sum -c dsh-agent-teams-fork.tgz.sha256`（Windows 可用 `Get-FileHash .\dsh-agent-teams-fork.tgz -Algorithm SHA256` 比对），再在 DSH Desktop 的 **Plugins → Add plugin** 选择该 tgz。详见 [FORK_NOTES.md](../FORK_NOTES.md#ci-and-release-artifacts)。
+- **安全边界**：Fork CI 仅有 `contents: read` 权限，checkout 设置 `persist-credentials: false`，不读取仓库 secrets，不执行发布、打 tag、Release 或部署命令。工作流将 artifact action 固定到已审阅的 commit：upload `ea165f8d65b6e75b540449e92b4886f43607fa02`（v4.6.2）。
+- **本地候选包不是已发布版本**：CI 通过只表示该次构建和检查成功。若未来另行获批发布，应沿用上游的版本、SHA-256 复核与 npm registry 安装复验要求并记录结果，不能仅凭 CI 通过就宣称已发布。真实模型 API、原生 Desktop 交互和用户数据迁移仍需要单独的宿主验证证据。
 
 ## Issue 与 PR 的结束条件
 

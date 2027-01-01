@@ -5,6 +5,7 @@ import { acknowledgeMailbox, CAPTAIN_KEY, discardMailboxMessages, findTeamByCapt
 import type { TeamMessage, TeamState } from './types.ts'
 import { findOwnSessionEvent, successfulSubagentSettlement } from './harness-compat.ts'
 import { leadIdentityOfAsync, sessionLeadsTeamAsync } from './lineage.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 
 const PREFIX = 'AgentTeams inbox receipt: '
 
@@ -20,7 +21,8 @@ export function isCurrentMail(team: TeamState, message: TeamMessage): boolean {
 
 /** Include structured provenance even in the status-tool fallback presentation. */
 export function mailboxContent(message: TeamMessage): string {
-  return (message.sourceTaskId === undefined ? ''
+  const thread = message.threadId === undefined ? '' : `[Thread ${message.threadId}, message ${message.threadMessageId ?? message.id}${message.replyTo === undefined ? '' : `, reply_to ${message.replyTo}`}]\n`
+  return thread + (message.sourceTaskId === undefined ? ''
     : `[Source task ${message.sourceTaskId}, attempt_id ${message.sourceAttemptId}${message.sourceTaskStatus === undefined ? '' : `, status=${message.sourceTaskStatus}`}]\n`) + message.content
 }
 
@@ -74,7 +76,7 @@ export function installMailboxAdmission(ctx: Context, stateDir: string): void {
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
     if (decision.kind !== 'enter') return decision
-    const root = join(payload.agent.session.header.cwd ?? process.cwd(), stateDir)
+    const root = join(canonicalTeamWorkspace(payload.agent.session.header.cwd ?? process.cwd()), stateDir)
     // The native runtime also wakes a parent when a background activation
     // settles. A successfully delivered Team report already carries that
     // result. Keep abnormal endings and missing reports as fallback signals.

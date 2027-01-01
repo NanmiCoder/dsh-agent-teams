@@ -1,15 +1,15 @@
 /**
  * Member inspector drawer: active vs initial model, native DSH telemetry
  * (tokens, context pressure, timing, live retries), manual compaction,
- * task reassignment, directional messages, and direct human steering.
+ * task reassignment, directional messages, and idempotent selected-agent
+ * messaging, stop and retry controls with honest delivery state.
  * @module dsh-agent-teams/client/member-inspector
  */
 
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   ACTIVITY_COMPACT_URL,
-  ACTIVITY_MESSAGE_URL,
   ACTIVITY_REASSIGN_URL,
   requestActivityRefresh,
   type ActivityMember,
@@ -24,6 +24,18 @@ import {
   totalTokensOf,
 } from './team-running.ts'
 import { memberArtUrl } from './artwork.ts'
+import { MemberControls } from './MemberControls.tsx'
+import { AgentControls, useAgentControls } from './AgentControls.tsx'
+import { MemberOperations, type RuntimeOperationsController } from './RuntimeOperations.tsx'
+import { agentDeliveryLocaleKey } from './agent-controls.ts'
+import {
+  memberLatestError,
+  memberLiveStatus,
+  memberRuntimeTiming,
+  redactSensitiveText,
+} from './member-observability.ts'
+import { FallbackPolicyEditor } from './FallbackPolicyEditor.tsx'
+import type { FetchLike } from './fallback-policy-view.ts'
 import theme from './ThemeTokens.module.css'
 import css from './MemberInspector.module.css'
 
@@ -50,6 +62,8 @@ export function MemberInspector({
   onNavigate,
   onOpenSidePane,
   onRefresh,
+  operations,
+  fetchImpl,
   t,
 }: {
   readonly team: ActivityTeam
@@ -60,16 +74,21 @@ export function MemberInspector({
   readonly onNavigate: (parentId: SessionId, childId: SessionId) => void
   readonly onOpenSidePane?: (parentId: SessionId, childId: SessionId) => void
   readonly onRefresh?: () => void
+  /** Shared team-scoped operations poller; omitted in read-only embeds. */
+  readonly operations?: RuntimeOperationsController
+  /** Optional authenticated fetch seam for the live fallback policy editor. */
+  readonly fetchImpl?: FetchLike
   readonly t: AgentTeamsTranslate
 }) {
-  const [steerText, setSteerText] = useState('')
-  const [sending, setSending] = useState(false)
   const [compacting, setCompacting] = useState(false)
   const [reassigningTaskId, setReassigningTaskId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
 
   const editable = !readOnly && !historic && team.phase === 'running' && team.halted !== true
+  // Read-only/historic snapshots never query or mutate live agent controls.
+  const agentControlsActive = readOnly !== true && historic !== true
+  const agentControls = useAgentControls(team, member.name, agentControlsActive, onRefresh)
   const activeRoute = member.provider && member.model
     ? `${member.provider}/${member.model}`
     : (member.model ?? '')
@@ -80,8 +99,11 @@ export function MemberInspector({
   const totalTokens = totalTokensOf(member.telemetry)
   const pressurePct = contextPressurePercent(member.telemetry)
   const pressure = member.telemetry?.contextPressure
-  const stats = member.telemetry?.stats
   const retry = member.telemetry?.retry
+  const live = memberLiveStatus(team, member, historic === true)
+  const timing = memberRuntimeTiming(member)
+  const latestError = memberLatestError(team, member)
+  const retryReason = retry?.reason ? redactSensitiveText(retry.reason, 180) : ''
   const ownedTasks = team.tasks.filter((task) => task.assignee === member.name)
   const otherMembers = team.members.filter((candidate) => candidate.status !== 'removed' && candidate.name !== member.name)
   const memberMessages = (team.messages ?? []).filter(
@@ -106,7 +128,7 @@ export function MemberInspector({
       setFeedback(t('inspector.compacted'))
       notifyRefresh()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(redactSensitiveText(err instanceof Error ? err.message : String(err)))
     } finally {
       setCompacting(false)
     }
@@ -126,35 +148,9 @@ export function MemberInspector({
       })
       notifyRefresh()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(redactSensitiveText(err instanceof Error ? err.message : String(err)))
     } finally {
       setReassigningTaskId(null)
-    }
-  }
-
-  const handleSteer = async (event: FormEvent): Promise<void> => {
-    event.preventDefault()
-    const content = steerText.trim()
-    if (content === '' || sending) return
-    setSending(true)
-    setError('')
-    setFeedback('')
-    try {
-      const result = await postMemberAction(ACTIVITY_MESSAGE_URL, {
-        sessionId: team.captainSessionId,
-        teamId: team.teamId,
-        to: member.name,
-        content,
-      })
-      setSteerText('')
-      setFeedback(result['selectiveWake'] === true
-        ? t('inspector.steerSelective', { name: member.name })
-        : t('inspector.steerSent', { name: member.name }))
-      notifyRefresh()
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setSending(false)
     }
   }
 
@@ -205,6 +201,14 @@ export function MemberInspector({
       </header>
 
       <div className={css.metaGrid}>
+        <div className={css.metaCard} data-inspector-live={live.kind} data-live-tone={live.tone} aria-live="polite">
+          <span className={css.metaLabel}>{t('inspector.live')}</span>
+          <span className={`${css.metaValue} ${css.liveValue}`}>
+            <i className={css.liveDot} data-tone={live.tone} aria-hidden />
+            {t(live.labelKey)}
+          </span>
+        </div>
+
         <div className={css.metaCard}>
           <span className={css.metaLabel}>{t('inspector.model')}</span>
           <span className={css.metaValue}>
@@ -248,35 +252,53 @@ export function MemberInspector({
           </div>
         )}
 
-        {stats !== undefined && (
+        {timing !== undefined && (
           <div className={css.metaCard} data-inspector-timing>
             <span className={css.metaLabel}>{t('inspector.timing')}</span>
             <span className={css.metaValue}>
-              {t('inspector.timingDetail', {
-                turns: stats.turns,
-                llm: formatDurationMs(stats.llmMs),
-                tool: formatDurationMs(stats.toolMs),
+              {t(timing.turns === 1 ? 'inspector.timingDetail.one' : 'inspector.timingDetail', {
+                turns: timing.turns,
+                llm: formatDurationMs(timing.llmMs),
+                tool: formatDurationMs(timing.toolMs),
               })}
             </span>
+            <span className={css.metaHint}>{t('inspector.timingNote')}</span>
           </div>
         )}
       </div>
 
-      {retry?.active === true && (
+      {retry?.active === true && live.kind === 'retrying' && (
         <div className={css.retryBanner} role="status" data-inspector-retry>
           {t('inspector.retrying', { attempt: retry.attempt ?? 1 })}
-          {retry.reason ? ` (${retry.reason})` : ''}
+          {retryReason !== '' ? ` (${retryReason})` : ''}
         </div>
       )}
 
-      {(member.lastError || member.spawnError) && (
-        <div className={css.errorBanner} role="alert" data-inspector-error>
-          {t('inspector.lastError', { message: member.lastError ?? member.spawnError ?? '' })}
+      {latestError !== undefined && (
+        <div className={css.errorBanner} role="alert" data-inspector-error data-error-source={latestError.source}>
+          {t('inspector.lastError', { message: latestError.message })}
         </div>
       )}
 
-      {error !== '' && <div className={css.errorBanner} role="alert">{error}</div>}
+      {error !== '' && <div className={css.errorBanner} role="alert" data-inspector-action-error>{error}</div>}
       {feedback !== '' && <div className={css.statusNote} role="status">{feedback}</div>}
+
+      <FallbackPolicyEditor team={team} member={member} active={agentControlsActive} t={t} {...(fetchImpl === undefined ? {} : { fetchImpl })} />
+
+      {agentControlsActive && <AgentControls team={team} memberName={member.name} controller={agentControls} t={t} onRefresh={onRefresh} />}
+
+      {operations !== undefined && (
+        <MemberOperations
+          member={member}
+          sessionId={team.captainSessionId}
+          teamId={team.teamId}
+          controller={operations}
+          onRefresh={onRefresh}
+          t={t}
+        />
+      )}
+
+      <MemberControls team={team} historic={historic === true} readOnly={readOnly === true} onRefresh={onRefresh} t={t} />
 
       {ownedTasks.length > 0 && (
         <div>
@@ -315,11 +337,17 @@ export function MemberInspector({
           <div className={css.msgList}>
             {memberMessages.slice().reverse().slice(0, 20).map((msg) => {
               const sent = msg.from === member.name
+              const deliveryState = sent ? agentControls.deliveryFor(msg.id) : undefined
               return (
                 <div key={msg.id} className={css.msgItem} data-dir={sent ? 'sent' : 'received'}>
                   <div className={css.msgMeta}>
                     <span>{sent ? `→ ${msg.to}` : `← ${msg.from}`}</span>
-                    <span>{new Date(msg.ts).toLocaleTimeString()}</span>
+                    <span className={css.msgMetaRight}>
+                      {deliveryState !== undefined && (
+                        <span className={css.msgDelivery} data-msg-delivery={deliveryState}>{t(agentDeliveryLocaleKey(deliveryState))}</span>
+                      )}
+                      <span>{new Date(msg.ts).toLocaleTimeString()}</span>
+                    </span>
                   </div>
                   <div className={css.msgBody}>{msg.content}</div>
                 </div>
@@ -329,20 +357,6 @@ export function MemberInspector({
         )}
       </div>
 
-      {editable && (
-        <form className={css.steerForm} onSubmit={(event) => { void handleSteer(event) }}>
-          <input
-            type="text"
-            value={steerText}
-            disabled={sending}
-            placeholder={t('inspector.steerPlaceholder', { name: member.name })}
-            onChange={(event) => { setSteerText(event.target.value) }}
-          />
-          <button type="submit" className={css.btn} disabled={sending || steerText.trim() === ''}>
-            {sending ? t('inspector.steerSending') : t('inspector.steerSend')}
-          </button>
-        </form>
-      )}
     </section>
   )
 }

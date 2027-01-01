@@ -1,0 +1,190 @@
+name: Fork CI
+
+# Fork-safe CI: builds, tests, and uploads an installable tarball as an artifact.
+# It never publishes to npm and never creates tags, releases, or deployments.
+# v0.3 suites (security, templates, per-agent controls, budgets, worktrees, recovery, operations/controls UI)
+# are part of `pnpm verify` through `pnpm verify:v03`. v0.4 suites (traces, usage ledger, control center,
+# fallback policy, observability, hardened security, integration queue, rollback journal, insights and UI)
+# are part of it through `pnpm verify:v04` (19 explicit suites, including degraded state-write consistency and the packaged Desktop template draft regression); the coverage gate also auto-discovers them.
+# Timeouts allow for those suites and the coverage rerun on hosted runners.
+on:
+  push:
+    branches: [main, 'fix/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-test-package:
+    name: Build, verify, and pack fork tarball
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          npm install --global pnpm@10.33.0
+          pnpm --version
+          pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Verify committed Git installation artifacts before rebuilding
+        run: node scripts/git-artifacts.mjs
+
+      - name: Build
+        run: pnpm build
+
+      - name: Verify the full repository gate (includes pnpm verify:v03 and pnpm verify:v04)
+        run: pnpm verify
+
+      - name: Verify the v0.4 suites explicitly
+        run: pnpm verify:v04
+
+      - name: Verify Harness runtime platform and fixture regressions
+        run: |
+          set -euo pipefail
+          node --test scripts/harness-runtime-platform.test.mjs
+          node --test scripts/fixtures/harness-model-case.test.mjs scripts/fixtures/harness-complex-case.test.mjs scripts/fixtures/harness-benchmark-scope.test.mjs
+
+      - name: Run coverage gate over all test files
+        run: pnpm verify:coverage
+
+      - name: Pack and checksum the installable tarball
+        run: |
+          set -euo pipefail
+          TARBALL="$RUNNER_TEMP/dsh-agent-teams-fork.tgz"
+          pnpm pack --out "$TARBALL"
+          tar -tzf "$TARBALL" > "$RUNNER_TEMP/tarball-files.txt"
+          grep -qxF 'package/lib/index.js' "$RUNNER_TEMP/tarball-files.txt"
+          grep -qxF 'package/lib/client.js' "$RUNNER_TEMP/tarball-files.txt"
+          grep -qxF 'package/package.json' "$RUNNER_TEMP/tarball-files.txt"
+          if grep -q '/node_modules/' "$RUNNER_TEMP/tarball-files.txt"; then
+            echo 'Refusing to package node_modules' >&2
+            exit 1
+          fi
+          (cd "$RUNNER_TEMP" && sha256sum dsh-agent-teams-fork.tgz > dsh-agent-teams-fork.tgz.sha256)
+          cat "$RUNNER_TEMP/dsh-agent-teams-fork.tgz.sha256"
+
+      - name: Upload fork package artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2; reviewed upload source
+        with:
+          name: dsh-agent-teams-fork-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/dsh-agent-teams-fork.tgz
+            ${{ runner.temp }}/dsh-agent-teams-fork.tgz.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  windows-static:
+    name: Static checks and package (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Exercise default Git for Windows line endings
+        run: git config --global core.autocrlf true
+
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          npm install --global pnpm@10.33.0
+          pnpm --version
+          pnpm install --frozen-lockfile
+
+      - name: Typecheck and check committed artifacts before rebuilding
+        run: |
+          set -euo pipefail
+          pnpm typecheck
+          node scripts/git-artifacts.mjs
+
+      - name: Build and verify on Windows (includes pnpm verify:v03 and pnpm verify:v04)
+        run: |
+          set -euo pipefail
+          pnpm build
+          pnpm verify
+
+      - name: Verify the v0.4 suites explicitly on Windows
+        run: pnpm verify:v04
+
+      - name: Verify Harness runtime platform and fixture regressions
+        run: |
+          set -euo pipefail
+          node --test scripts/harness-runtime-platform.test.mjs
+          node --test scripts/fixtures/harness-model-case.test.mjs scripts/fixtures/harness-complex-case.test.mjs scripts/fixtures/harness-benchmark-scope.test.mjs
+
+      - name: Run coverage gate over all test files
+        run: pnpm verify:coverage
+
+      - name: Pack with strict shebang validation
+        run: |
+          set -euo pipefail
+          npx --yes pnpm@12.15.0 pack --out "$RUNNER_TEMP/windows-fork.tgz"
+          tar --list --file "$(cygpath -u "$RUNNER_TEMP/windows-fork.tgz")" > /dev/null
+
+  desktop-install-policy:
+    name: Desktop package selection policy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install the observed desktop package manager separately
+        run: npm install --prefix "$RUNNER_TEMP/desktop-pnpm" --ignore-scripts pnpm@11.28.5
+
+      - name: Verify fresh-release fallback and readiness detection
+        env:
+          DESKTOP_PNPM_CLI: ${{ runner.temp }}/desktop-pnpm/node_modules/pnpm/bin/pnpm.mjs
+        run: node --test scripts/check-install-channel.test.mjs

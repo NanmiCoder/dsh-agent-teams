@@ -1,0 +1,1803 @@
+{
+  "schema": "agent-teams.dashboard-v05.browser-evidence.v1",
+  "target": "SYNTHETIC local browser harness: file-based React page with in-page mock fetch/Notification. This is NOT the real DSH Desktop, not a real host API server, and not the Windows OS notification system.",
+  "startedAt": "2027-01-01T14:07:31.154Z",
+  "finishedAt": "2027-01-01T14:08:14.158Z",
+  "environment": {
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "platform": "Win32",
+    "url": "file:///E:/Projeccctt/dsh-agent-teams/.tmp-t14-browser/index.html",
+    "vw": 1280,
+    "vh": 900,
+    "browser": "Google Chrome headless (CDP)",
+    "transport": "Chrome DevTools Protocol over loopback 127.0.0.1:9333",
+    "source": "src/client/*.tsx compiled with .tmp-t14-browser/tsdown.harness.config.ts",
+    "nativeBridge": "MockNotification in harness; real browser permission flow only, no OS toast captured"
+  },
+  "summary": {
+    "assertions": 126,
+    "passed": 126,
+    "failed": 0,
+    "sectionErrors": 0
+  },
+  "assertions": [
+    {
+      "section": "setup and accessibility baseline",
+      "name": "synthetic harness runs from local file, not the DSH Desktop app",
+      "status": "passed",
+      "evidence": "file:///E:/Projeccctt/dsh-agent-teams/.tmp-t14-browser/index.html"
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "viewport is desktop 1280x900",
+      "status": "passed",
+      "evidence": [
+        1280,
+        900
+      ]
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "v0.5 dashboard mounts for team-binh-minh",
+      "status": "passed",
+      "evidence": {
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "url": "file:///E:/Projeccctt/dsh-agent-teams/.tmp-t14-browser/index.html",
+        "title": "AgentTeams v0.5 · Khung mô phỏng giao diện (dữ liệu mẫu)",
+        "viewport": [
+          1280,
+          900
+        ],
+        "rect": {
+          "left": 68,
+          "right": 1212,
+          "top": 106,
+          "bottom": 799.625,
+          "width": 1144
+        },
+        "density": "compact",
+        "team": "team-binh-minh",
+        "dash": "v05",
+        "theme": "light",
+        "h1": "Đội Bình Minh",
+        "headerText": "TỔNG QUAN ĐỘI · E:\\PROJECCCTT\\DSH-AGENT-TEAMS\nĐội Bình Minh\nĐang chạy\nĐã ghim\nteam-binh-minh\ndeepseek/deepseek-chat\n2/5 nhiệm vụ\n40%\n🔔\nThông báo\n7\n⌘\nBảng lệnh\nCtrl K\nKho lưu trữ & Lưu trữ dài hạn\nMật độ: Gọn\nLàm mới\nTIẾN ĐỘ TỔNG THỂ\n40%\n2/5 nhiệm vụ\nTHÀNH VIÊN\n4\n2 · Đang xử lý…\nCẦN BẠN XỬ LÝ\n6\nRủi ro đang mở · 3"
+      }
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "compact density is the default",
+      "status": "passed",
+      "evidence": "compact"
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "hero title is the selected team",
+      "status": "passed",
+      "evidence": "Đội Bình Minh"
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "overview KPIs render actual team values",
+      "status": "passed",
+      "evidence": "TỔNG QUAN ĐỘI · E:\\PROJECCCTT\\DSH-AGENT-TEAMS\nĐội Bình Minh\nĐang chạy\nĐã ghim\nteam-binh-minh\ndeepseek/deepseek-chat\n2/5 nhiệm vụ\n40%\n🔔\nThông báo\n7\n⌘\nBảng lệnh\nCtrl K\nKho lưu trữ & Lưu trữ dài hạn\nMật độ: Gọn\nLàm mới\nTIẾN ĐỘ TỔNG THỂ\n40%\n2/5 nhiệm vụ\nTHÀNH VIÊN\n4\n2 · Đang xử lý…\nCẦN BẠN XỬ LÝ\n6\nRủi ro đang mở · 3"
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "six tabs are exposed with accessible names",
+      "status": "passed",
+      "evidence": [
+        {
+          "id": "at-tab-overview",
+          "selected": "true",
+          "controls": "at-panel-overview",
+          "tabindex": 0,
+          "label": "Tổng quan"
+        },
+        {
+          "id": "at-tab-members",
+          "selected": "false",
+          "controls": "at-panel-members",
+          "tabindex": -1,
+          "label": "Thành viên 4"
+        },
+        {
+          "id": "at-tab-tasks",
+          "selected": "false",
+          "controls": "at-panel-tasks",
+          "tabindex": -1,
+          "label": "Nhiệm vụ 5"
+        },
+        {
+          "id": "at-tab-review",
+          "selected": "false",
+          "controls": "at-panel-review",
+          "tabindex": -1,
+          "label": "Rà soát & Tích hợp 3"
+        },
+        {
+          "id": "at-tab-cost",
+          "selected": "false",
+          "controls": "at-panel-cost",
+          "tabindex": -1,
+          "label": "Chi phí"
+        },
+        {
+          "id": "at-tab-logs",
+          "selected": "false",
+          "controls": "at-panel-logs",
+          "tabindex": -1,
+          "label": "Nhật ký"
+        }
+      ]
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "overview tab is selected with roving tabindex",
+      "status": "passed",
+      "evidence": [
+        {
+          "id": "at-tab-overview",
+          "selected": "true",
+          "controls": "at-panel-overview",
+          "tabindex": 0,
+          "label": "Tổng quan"
+        },
+        {
+          "id": "at-tab-members",
+          "selected": "false",
+          "controls": "at-panel-members",
+          "tabindex": -1,
+          "label": "Thành viên 4"
+        },
+        {
+          "id": "at-tab-tasks",
+          "selected": "false",
+          "controls": "at-panel-tasks",
+          "tabindex": -1,
+          "label": "Nhiệm vụ 5"
+        },
+        {
+          "id": "at-tab-review",
+          "selected": "false",
+          "controls": "at-panel-review",
+          "tabindex": -1,
+          "label": "Rà soát & Tích hợp 3"
+        },
+        {
+          "id": "at-tab-cost",
+          "selected": "false",
+          "controls": "at-panel-cost",
+          "tabindex": -1,
+          "label": "Chi phí"
+        },
+        {
+          "id": "at-tab-logs",
+          "selected": "false",
+          "controls": "at-panel-logs",
+          "tabindex": -1,
+          "label": "Nhật ký"
+        }
+      ]
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "tablist and active tabpanel are wired by ARIA ids",
+      "status": "passed",
+      "evidence": {
+        "label": "Các thẻ",
+        "panelId": "at-panel-overview",
+        "labelledby": "at-tab-overview",
+        "panelTabIndex": 0,
+        "selectedControls": "at-panel-overview"
+      }
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "advanced controls are progressively disclosed and collapsed",
+      "status": "passed",
+      "evidence": {
+        "details": 1,
+        "exists": true,
+        "open": false,
+        "summary": "Điều khiển nâng cao (bảng cũ)"
+      }
+    },
+    {
+      "section": "setup and accessibility baseline",
+      "name": "every dashboard button has an accessible name",
+      "status": "passed",
+      "evidence": {
+        "unnamed": 0
+      }
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "active tabpanel id follows selected tab",
+      "status": "passed",
+      "evidence": "at-panel-members"
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "four members render on the members tab",
+      "status": "passed",
+      "evidence": [
+        "Minh",
+        "An",
+        "Bình",
+        "Chi"
+      ]
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "member error and fallback model are visible",
+      "status": "passed",
+      "evidence": "Chi\nKhông rõ\nĐang dùng mô hình dự phòng\n2\ntester\nopenai/gpt-5-mini\n20.400 token\n\nViệc hiện tại: Kiểm thử hồi quy giao diện 390px\n\n50%\n\nLỗi: Không thể kết nối lại với phiên kiểm thử sau khi tiến trình con dừng bất thường.\n\nMở bản ghi hội thoại"
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "opening a member transcript uses the host callback",
+      "status": "passed",
+      "evidence": "m-tester"
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "ArrowRight moves tab selection and focus",
+      "status": "passed",
+      "evidence": "at-tab-tasks"
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "five tasks render with real state and localized verdicts",
+      "status": "passed",
+      "evidence": [
+        {
+          "id": "t4",
+          "rawOpen": false
+        },
+        {
+          "id": "t5",
+          "rawOpen": false
+        },
+        {
+          "id": "t3",
+          "rawOpen": false
+        },
+        {
+          "id": "t2",
+          "rawOpen": false
+        },
+        {
+          "id": "t1",
+          "rawOpen": false
+        }
+      ]
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "task update meta shows the relative time once",
+      "status": "passed",
+      "evidence": "t1\nHoàn tất\nDựng khung bảng điều khiển thu gọn\nVòng 1\nPhụ trách: Bình\nKết luận: Đạt\nCập nhật 4h\nMô tả"
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "task description is disclosed on demand",
+      "status": "passed",
+      "evidence": "t3\nThất bại\nKiểm thử hồi quy giao diện 390px\nVòng 1\nPhụ trách: Chi\nChờ Dựng khung bảng điều khiển thu gọn, Bản địa hóa thông báo lỗi vòng đời\nCập nhật 35′\nMô tả\n\nẢnh chụp và tương tác bàn phím ở mật độ gọn, chủ đề tối và sáng."
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "review panel shows grouped handoff risks and next steps",
+      "status": "passed",
+      "evidence": "Rà soát & Tích hợp\n\nTrạng thái rà soát, lỗi và bước tích hợp từ bản bàn giao.\n\n2 ghi chú · 1 quyết định · 3 sản phẩm\nCập nhật 21:07 1/1/27\nCần xử lý · 3\nNhiệm vụ thất bại\nt3\n\nKiểm thử hồi quy giao diện thất bại: hai ảnh chụp lệch bố cục ở 390px.\n\nRà soát yêu cầu chỉnh sửa\nt2\n\nCần bổ sung thông báo lỗi tiếng Việt cho mã từ chối xóa.\n\nThành viên gặp lỗi\n\nKiểm thử viên chưa kết nối lại được với phiên làm việc.\n\nBước tiếp theo\nXem lỗi\nt3\n\nSửa lỗi bố cục và chạy lại bộ kiểm thử hồi quy.\n\nTiếp tục đội\nChi\n\nKhởi động lại phiên kiểm thử đã gặp lỗi.\n\nXử lý rà soát\nt2\n\nXem đề xuất chỉnh sửa trước khi hợp nhất.\n\nCòn mở · 2\nt4\nĐang chạy\nTích hợp tìm kiếm toàn cục\nAn\nChờ t1\nt5\nMở\nDuyệt bàn giao và lưu trữ an toàn\nMinh\nChờ t3, t4\nĐã hoàn tất · 1\nt1\nHoàn tất\nDựng khung bảng điều khiển thu gọn\nBình\nKết luận: Đạt\nDữ liệu gốc (JSON)"
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "review handoff task pills and verdicts are localized",
+      "status": "passed",
+      "evidence": "Rà soát & Tích hợp\n\nTrạng thái rà soát, lỗi và bước tích hợp từ bản bàn giao.\n\n2 ghi chú · 1 quyết định · 3 sản phẩm\nCập nhật 21:07 1/1/27\nCần xử lý · 3\nNhiệm vụ thất bại\nt3\n\nKiểm thử hồi quy giao diện thất bại: hai ảnh chụp lệch bố cục ở 390px.\n\nRà soát yêu cầu chỉnh sửa\nt2\n\nCần bổ sung thông báo lỗi tiếng Việt cho mã từ chối xóa.\n\nThành viên gặp lỗi\n\nKiểm thử viên chưa kết nối lại được với phiên làm việc.\n\nBước tiếp theo\nXem lỗi\nt3\n\nSửa lỗi bố cục và chạy lại bộ kiểm thử hồi quy.\n\nTiếp tục đội\nChi\n\nKhởi động lại phiên kiểm thử đã gặp lỗi.\n\nXử lý rà soát\nt2\n\nXem đề xuất chỉnh sửa trước khi hợp nhất.\n\nCòn mở · 2\nt4\nĐang chạy\nTích hợp tìm kiếm toàn cục\nAn\nChờ t1\nt5\nMở\nDuyệt bàn giao và lưu trữ an toàn\nMinh\nChờ t3, t4\nĐã hoàn tất · 1\nt1\nHoàn tất\nDựng khung bảng điều khiển thu gọn\nBình\nKết luận: Đạt\nDữ liệu gốc (JSON)"
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "raw handoff JSON starts collapsed",
+      "status": "passed",
+      "evidence": {
+        "rawOpen": false
+      }
+    },
+    {
+      "section": "members, tasks and review panels",
+      "name": "raw handoff JSON expands to rendered data",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "cost panel, actual-vs-estimate honesty",
+      "name": "report is fetched lazily when the cost tab opens",
+      "status": "passed",
+      "evidence": {
+        "before": 0,
+        "after": 1
+      }
+    },
+    {
+      "section": "cost panel, actual-vs-estimate honesty",
+      "name": "cost panel separates rate-card estimate from unverified actual usage",
+      "status": "passed",
+      "evidence": "Chi phí & Sử dụng\n\nƯớc tính theo bảng giá do người dùng cấu hình; không phải hóa đơn thực tế.\n\nƯớc tính\n\nChỉ là ước tính\n\nKhông phải số tiền bị tính; chỉ là ước tính từ bảng giá.\n$0.42\nUSD\nSố lượt yêu cầu: 38\nToken có giá: 334.000\nToken chưa có giá: 0\nToken đầu vào\t184.000\nToken đầu ra\t42.000\nĐọc bộ nhớ đệm\t96.000\nGhi bộ nhớ đệm\t12.000\nTổng token\t334.000\n\nChi phí ước tính theo bảng giá; chi phí thực tế chưa được xác minh từ nhà cung cấp.\n\nThực tế đã ghi nhận\n\nThực tế đã ghi nhận\n\nKhông phải số tiền bị tính; chỉ là ước tính từ bảng giá.\nChưa xác định\nChưa đầy đủ\nSố lượt yêu cầu: 38\nToken có giá: 0\nToken chưa có giá: 331.300\n\nChưa cấu hình giá\n\nToken đầu vào\t181.500\nToken đầu ra\t41.800\nĐọc bộ nhớ đệm\t96.000\nGhi bộ nhớ đệm\t12.000\nTổng token\t33"
+    },
+    {
+      "section": "cost panel, actual-vs-estimate honesty",
+      "name": "report caveats are visible in Vietnamese",
+      "status": "passed",
+      "evidence": "ấu hình giá\n\nToken đầu vào\t181.500\nToken đầu ra\t41.800\nĐọc bộ nhớ đệm\t96.000\nGhi bộ nhớ đệm\t12.000\nTổng token\t331.300\nLưu ý\nGiá trị ước tính không phải hóa đơn.\nToken bộ nhớ đệm được ước tính theo mức giá đã cấu hình.\nTheo thành viên\nTHÀNH VIÊN\tTOKEN\tCHI PHÍ\nMinh · captain\t100.000\tChưa xác định\nAn · backend-dev\t81.000\tChưa xác định\nBình · reviewer\t47.000\tChưa xác định\nChi · tester\t20.400\tChưa xác định\n\nƯớc tính theo bảng giá do người dùng cấu hình; không phải hóa đơn thực tế.\n\nDữ liệu gốc (JSON)"
+    },
+    {
+      "section": "cost panel, actual-vs-estimate honesty",
+      "name": "raw cost report JSON is collapsed by default",
+      "status": "passed",
+      "evidence": {
+        "exists": true,
+        "open": false,
+        "hasPre": true
+      }
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "first replay page shows 50 of 64 events",
+      "status": "passed",
+      "evidence": "Nhật ký & Phát lại\n\nDòng sự kiện gần đây; nhật ký đầy đủ được thu gọn.\n\nLàm mới\nTất cả\nNhiệm vụ\nLần thực thi\nQuyết định\nVòng đời\nTin nhắn\nVết\nLọc\n\nHiển thị 50/64 sự kiện\n\nNhiệm vụ\nmock.task.recorded\nAn\nt1\n\nCập nhật trạng thái công việc trong kế hoạch đội #1\n\n13:39 1/1/27\nCập nhật 7h\nDữ liệu sự kiện "
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "initial replay request uses offset 0 with bounded limit",
+      "status": "passed",
+      "evidence": {
+        "method": "GET",
+        "path": "/plugins/dsh-agent-teams/shared/replay",
+        "query": {
+          "sessionId": "sess-captain-a",
+          "teamId": "team-binh-minh",
+          "limit": "50",
+          "offset": "0"
+        }
+      }
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "event rows carry semantic kinds",
+      "status": "passed",
+      "evidence": [
+        "task",
+        "attempt",
+        "decision",
+        "lifecycle",
+        "message",
+        "trace",
+        "error"
+      ]
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "all replay kind pills are localized in Vietnamese",
+      "status": "passed",
+      "evidence": [
+        "Nhiệm vụ",
+        "Lần thực thi",
+        "Quyết định",
+        "Vòng đời",
+        "Tin nhắn",
+        "Vết",
+        "Lỗi"
+      ]
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "log filter input and submit action have distinct labels",
+      "status": "passed",
+      "evidence": {
+        "placeholder": "Lọc theo loại hoặc nội dung",
+        "button": "Lọc"
+      }
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "log filter input and action stay on one row at desktop width",
+      "status": "passed",
+      "evidence": {
+        "inputRight": 732.609375,
+        "buttonLeft": 738.609375,
+        "buttonRight": 779.296875,
+        "topDiff": 2.265625,
+        "formWidth": 286.6875,
+        "cardRight": 1212
+      }
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "per-event raw payloads are collapsed by default",
+      "status": "passed",
+      "evidence": {
+        "exists": true,
+        "open": false,
+        "hasPre": true,
+        "summary": "Dữ liệu sự kiện gốc"
+      }
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "recent messages start collapsed",
+      "status": "passed",
+      "evidence": "false"
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "recent messages expand with real sender, recipient and body",
+      "status": "passed",
+      "evidence": "ệu sự kiện gốc\nVết\nmock.trace.recorded\n\nVết gọi công cụ của thành viên trong phiên #48\n\n19:08 1/1/27\nCập nhật 1h\nDữ liệu sự kiện gốc\nLỗi\nmock.error.recorded\nAn\nt4\n\nLỗi kiểm thử giao diện ở chiều rộng 390px #49\n\n19:15 1/1/27\nCập nhật 1h\nDữ liệu sự kiện gốc\nNhiệm vụ\nmock.task.recorded\n\nCập nhật trạng thái công việc trong kế hoạch đội #50\n\n19:22 1/1/27\nCập nhật 1h\nDữ liệu sự kiện gốc\nTải thêm\nChẩn đoán\nTin nhắn gần đây · 3\nĐóng\nChi\n→ Minh\nt3\n•\n\nKiểm thử hồi quy cần chạy lại sau khi sửa bố cục 390px.\n\nCập nhật 30′\nAn\n→ Minh\nt4\n\nTuyến tìm kiếm đã trả về kết quả phân trang; tôi đang nối vào bảng lệnh.\n\nCập nhật 18′\nBình\n→ An\nt2\n\nHợp đồng API ổn; nhớ giữ nguyên mã lỗi khi từ chối xóa.\n\nCập nhật 55′"
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "load more appends the remaining events",
+      "status": "passed",
+      "evidence": "Nhật ký & Phát lại\n\nDòng sự kiện gần đây; nhật ký đầy đủ được thu gọn.\n\nLàm mới\nTất cả\nNhiệm vụ\nLần thực thi\nQuyết định\nVòng đời\nTin nhắn\nVết\nLọc\n\nHiển thị 64/64 sự kiện\n\nNhiệm vụ\nmock.task.recorded\nAn\nt1\n\nCập nhật trạng"
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "load more requests first page at offset 50",
+      "status": "passed",
+      "evidence": [
+        {
+          "sessionId": "sess-captain-a",
+          "teamId": "team-binh-minh",
+          "limit": "50",
+          "offset": "0"
+        },
+        {
+          "sessionId": "sess-captain-a",
+          "teamId": "team-binh-minh",
+          "limit": "50",
+          "offset": "50"
+        }
+      ]
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "kind filter sends kinds=task and renders only task events",
+      "status": "passed",
+      "evidence": {
+        "count": 10,
+        "request": {
+          "sessionId": "sess-captain-a",
+          "teamId": "team-binh-minh",
+          "kinds": "task",
+          "limit": "50",
+          "offset": "0"
+        }
+      }
+    },
+    {
+      "section": "logs, replay paging, filtering and search",
+      "name": "log search sends q to backend replay and shows matching events",
+      "status": "passed",
+      "evidence": {
+        "count": 9,
+        "query": {
+          "sessionId": "sess-captain-a",
+          "teamId": "team-binh-minh",
+          "q": "kiểm thử",
+          "limit": "50",
+          "offset": "0"
+        }
+      }
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "Alt+N opens the notification drawer",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "notifications are grouped into actionable and completed sections",
+      "status": "passed",
+      "evidence": [
+        "CẦN XỬ LÝ · 6",
+        "HOÀN TẤT · 1"
+      ]
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "actionable notifications include the failed task, requested changes and member error",
+      "status": "passed",
+      "evidence": [
+        "memberError",
+        "approval",
+        "teamHalted",
+        "taskFailed",
+        "reviewChanges",
+        "teamPaused",
+        "completed"
+      ]
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "completion digest reports completed team work with all placeholders interpolated",
+      "status": "passed",
+      "evidence": [
+        "Đội Phát Hành đã hoàn tất\nMỚI\n\n2 xong · 0 thất bại · 0 còn mở\n\nXem đội\nĐánh dấu đã đọc\nvừa xong"
+      ]
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "drawer includes per-item actions and mark-all",
+      "status": "passed",
+      "evidence": "Thông báo 7\nĐánh dấu đã đọc\n✕\nThông báo hệ thống Windows\nTùy chọn. Chỉ bật khi bạn đồng ý; cần HTTPS hoặc localhost và quyền của trình duyệt.\n\nĐang tắt — thông báo chỉ hiện trong ứng dụng.\n\nCẦN XỬ LÝ · 6\nĐội Bình Minh: Chi gặp lỗi\nMỚI\n\nMở thành viên để xem chi tiết lỗi và thử lại.\n\nKhông thể kết nối lại với phiên kiểm thử sau khi tiến trình con dừng bất thường.\n\nXem đội\nĐánh dấu đã đọc\nvừa xong\nĐội Thư Viện: chờ duyệt kế hoạch\nMỚI\n\nKế hoạch đã sẵn sàng để bạn xem xét và phê duyệt.\n\nXem đội\nĐánh "
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "native Windows notifications start off and nothing is pushed",
+      "status": "passed",
+      "evidence": {
+        "check": "false",
+        "status": "Đang tắt — thông báo chỉ hiện trong ứng dụng.",
+        "pushed": 0
+      }
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "explicit opt-in requests permission then enables native notifications",
+      "status": "passed",
+      "evidence": {
+        "permission": "granted",
+        "status": "Đang bật — thông báo mới sẽ hiện trên Windows khi trình duyệt cho phép.",
+        "pushed": 0
+      }
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "harness accepted a fresh failed task for notification reconciliation",
+      "status": "passed",
+      "evidence": 6
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "a fresh failure pushes a native notification through the browser bridge",
+      "status": "passed",
+      "evidence": [
+        {
+          "title": "Đội Bình Minh: nhiệm vụ thất bại — Xác minh thông báo gốc trên Windows",
+          "body": "Xem rủi ro trong thẻ Rà soát & Tích hợp.",
+          "tag": "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|taskFailed|t6"
+        }
+      ]
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "the in-app drawer also lists the new actionable failure as unread",
+      "status": "passed",
+      "evidence": "Đội Bình Minh: nhiệm vụ thất bại — Xác minh thông báo gốc trên Windows"
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "mark-all control is present while unread items exist",
+      "status": "passed",
+      "evidence": "Mở thông báo (8 chưa đọc)"
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "mark all read clears drawer and header unread state",
+      "status": "passed",
+      "evidence": {
+        "label": "Mở thông báo (0 chưa đọc)",
+        "markAllExists": false,
+        "hasNewMarker": false,
+        "stored": {
+          "version": 1,
+          "known": {
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|memberError|m-tester": 1798812451459,
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|taskFailed|t6": 1798812461218,
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|taskFailed|t3": 1798812451459,
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|reviewChanges|t2": 1798812451459,
+            "E:\\Projeccctt\\dsh-agent-teams::team-thu-vien|approval|awaiting_review": 1798812451459,
+            "E:\\Projeccctt\\dsh-agent-teams::team-mua-cu|teamHalted": 1798812451459,
+            "E:\\Projeccctt\\dsh-agent-teams::team-mua-cu|teamPaused": 1798812451459
+          },
+          "read": {
+            "E:\\Projeccctt\\dsh-agent-teams::team-phat-hanh|completed|2:2:0:0:1798809451440": true,
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|memberError|m-tester": true,
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|taskFailed|t6": true,
+            "E:\\Projeccctt\\dsh-agent-teams::team-thu-vien|approval|awaiting_review": true,
+            "E:\\Projeccctt\\dsh-agent-teams::team-mua-cu|teamHalted": true,
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|taskFailed|t3": true,
+            "E:\\Projeccctt\\dsh-agent-teams::team-binh-minh|reviewChanges|t2": true,
+            "E:\\Projeccctt\\dsh-agent-teams::team-mua-cu|teamPaused": true
+          },
+          "completions": [
+            {
+              "id": "E:\\Projeccctt\\dsh-agent-teams::team-phat-hanh|completed|2:2:0:0:1798809451440",
+              "rowKey": "E:\\Projeccctt\\dsh-agent-teams::team-phat-hanh",
+              "teamId": "team-phat-hanh",
+              "teamName": "Đội Phát Hành",
+              "workspace": "E:\\Projeccctt\\dsh-agent-teams",
+              "atMs": 1798812451459,
+              "tasks": 2,
+              "total": 2,
+              "failed": 0,
+              "failedSubjects": [],
+              "signature": "2:2:0:0:1798809451440"
+            }
+          ],
+          "signatures": {
+            "E:\\Projeccctt\\dsh-agent-teams::team-phat-hanh": "2:2:0:0:1798809451440"
+          }
+        }
+      }
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "read state is persisted in localStorage",
+      "status": "passed",
+      "evidence": [
+        "version",
+        "known",
+        "read",
+        "completions",
+        "signatures"
+      ]
+    },
+    {
+      "section": "notifications, native opt-in and completion digest",
+      "name": "Escape closes the notification drawer",
+      "status": "passed",
+      "evidence": "drawer removed"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "Ctrl+K opens the palette with focus in the combobox",
+      "status": "passed",
+      "evidence": "combobox"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "empty query lists grouped navigation, lifecycle, display and help commands",
+      "status": "passed",
+      "evidence": {
+        "count": 18,
+        "sample": "Esc\nCHUYỂN ĐỘI\nĐội Bình Minh\nE:\\Projeccctt\\dsh-agent-teams\nĐội Phát Hành\nE:\\Projeccctt\\dsh-agent-teams\nĐội Thư Viện\nE:\\Projeccctt\\dsh-agent-teams\nĐội Mùa Cũ\nE:\\Projeccctt\\dsh-agent-teams\nCHUYỂN THẺ\nTổng quan\nAlt+1\nThành viên\nAlt+2\nNhiệm vụ\nAlt+3\nRà soát & Tích hợp\nAlt+4\nChi phí\nAlt+5\nNhật ký\nAlt+6\nHÀNH ĐỘNG VÒNG ĐỜI\nĐổi tên đội đang chọn\nBỏ ghim đội đang chọn\nLưu trữ đội đang chọn\nChuyển đội vào thùng rác\nMở Kho lưu trữ & Lưu trữ dài hạn\nMở thông báo\nGIAO DIỆN\nChuyển mật độ Gọn / Thoáng\nGọn\nTRỢ GIÚP\nPhím tắt & trợ giúp\n↑↓ di chuyển · Enter chọn · Esc đóng\nTìm trên mọi đội: đội, nhiệm vụ, tin nhắn, lỗi."
+      }
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "combobox exposes active descendant",
+      "status": "passed",
+      "evidence": "at-palette-opt-0"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "ArrowDown moves the active palette option",
+      "status": "passed",
+      "evidence": {
+        "before": "at-palette-opt-0",
+        "after": "at-palette-opt-1"
+      }
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "ArrowUp returns the active palette option",
+      "status": "passed",
+      "evidence": "at-palette-opt-0"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "typing queries the backend global search with session scope",
+      "status": "passed",
+      "evidence": {
+        "method": "GET",
+        "path": "/plugins/dsh-agent-teams/search",
+        "query": {
+          "sessionId": "sess-captain-a",
+          "q": "kiểm thử",
+          "limit": "20"
+        }
+      }
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "global results cover tasks, messages and errors",
+      "status": "passed",
+      "evidence": [
+        {
+          "id": "at-palette-opt-0",
+          "role": "option",
+          "text": "Kiểm thử hồi quy giao diện 390px Nhiệm vụ · Đội Bình Minh · Thất bại ở ảnh chụp bố cục hẹp Kết quả toàn cục"
+        },
+        {
+          "id": "at-palette-opt-1",
+          "role": "option",
+          "text": "Tin nhắn từ Chi tới Minh Tin nhắn · Đội Bình Minh · Kiểm thử hồi quy cần chạy lại sau khi sửa bố cục. Kết quả toàn cục"
+        },
+        {
+          "id": "at-palette-opt-2",
+          "role": "option",
+          "text": "Lỗi kết nối phiên kiểm thử Lỗi · Đội Bình Minh · Không thể kết nối lại với phiên kiểm thử. Kết quả toàn cục"
+        }
+      ]
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "activating a task search result opens the team tasks tab",
+      "status": "passed",
+      "evidence": "true"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "Enter executes the selected command: go to Logs",
+      "status": "passed",
+      "evidence": "at-tab-logs"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "shortcuts dialog lists Ctrl+K, Alt shortcuts and Esc",
+      "status": "passed",
+      "evidence": "Phím tắt\n✕\nCtrl+K — Mở bảng lệnh và tìm kiếm toàn cục\nAlt+1 … Alt+6 — Chuyển nhanh giữa các thẻ\nAlt+D — Đổi mật độ Gọn / Thoáng\nAlt+N — Mở thông báo\nAlt+S — Mở Kho lưu trữ & Lưu trữ dài hạn\nEsc — Đóng hộp thoại hoặc bảng lệnh\n\nTrên macOS, dùng ⌘ thay cho Ctrl.\n\nĐóng"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "Escape closes the shortcuts dialog",
+      "status": "passed",
+      "evidence": "shortcuts removed"
+    },
+    {
+      "section": "command palette, global search and shortcuts help",
+      "name": "Escape closes the command palette",
+      "status": "passed",
+      "evidence": "palette removed"
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "rename dialog is modal, labelled and focuses the prefilled name",
+      "status": "passed",
+      "evidence": {
+        "role": "dialog",
+        "modal": "true",
+        "label": "at-action-title",
+        "title": "Đổi tên đội",
+        "focus": true,
+        "value": "Đội Bình Minh"
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "empty rename is rejected client-side in Vietnamese",
+      "status": "passed",
+      "evidence": "Hãy nhập tên mới."
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "renamed input contains the typed Vietnamese value",
+      "status": "passed",
+      "evidence": "Đội Bình Minh Xanh"
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "backend conflict is mapped to the Vietnamese localized message",
+      "status": "passed",
+      "evidence": "Thao tác thất bại: Dữ liệu đã thay đổi từ lúc bạn xem. Hãy làm mới rồi thử lại."
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "failed rename sends one POST and keeps the dialog open",
+      "status": "passed",
+      "evidence": {
+        "method": "POST",
+        "path": "/plugins/dsh-agent-teams/lifecycle/actions",
+        "query": {},
+        "body": {
+          "name": "Đội Bình Minh Xanh",
+          "teamId": "team-binh-minh",
+          "sessionId": "sess-captain-a",
+          "action": "rename"
+        }
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "successful rename updates the heading and shows confirmation",
+      "status": "passed",
+      "evidence": {
+        "title": "Đội Bình Minh Xanh",
+        "notice": "Đã đổi tên đội.\nBỏ qua"
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "rename POST carries the new name and action",
+      "status": "passed",
+      "evidence": {
+        "method": "POST",
+        "path": "/plugins/dsh-agent-teams/lifecycle/actions",
+        "query": {},
+        "body": {
+          "name": "Đội Bình Minh Xanh",
+          "teamId": "team-binh-minh",
+          "sessionId": "sess-captain-a",
+          "action": "rename"
+        }
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "pinned team offers unpin action",
+      "status": "passed",
+      "evidence": "Đang hoạt động\nĐổi tên\nBỏ ghim\nLưu trữ\nChuyển vào thùng rác"
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "unpin mutation persists and updates action label",
+      "status": "passed",
+      "evidence": {
+        "notice": "Đã bỏ ghim đội.\nBỏ qua",
+        "actions": "Đang hoạt động\nĐổi tên\nGhim\nLưu trữ\nChuyển vào thùng rác"
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "pin mutation restores pinned state",
+      "status": "passed",
+      "evidence": "Đã ghim đội.\nBỏ qua"
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "archive asks for explicit confirmation with consequences",
+      "status": "passed",
+      "evidence": "Lưu trữ đội?\n✕\n\nĐội sẽ được ẩn khỏi danh sách trực tiếp và giữ nguyên dữ liệu. Bạn có thể khôi phục sau.\n\nHủy\nXác nhận"
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "cancelling archive performs no mutation",
+      "status": "passed",
+      "evidence": {
+        "before": 0,
+        "after": 0
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "archive confirmation transitions team to archived and offers restore instead of pin, archive or trash",
+      "status": "passed",
+      "evidence": [
+        {
+          "action": "rename",
+          "text": "Đổi tên"
+        },
+        {
+          "action": "restore",
+          "text": "Khôi phục"
+        }
+      ]
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "restore asks for confirmation with an explicit action button",
+      "status": "passed",
+      "evidence": {
+        "role": "dialog",
+        "text": "Khôi phục\n✕\n\nĐội sẽ trở lại danh sách trực tiếp cùng toàn bộ nhiệm vụ đã ghi.\n\nHủy\nKhôi phục"
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "restore returns archived team to live with its lifecycle actions",
+      "status": "passed",
+      "evidence": "Đã khôi phục đội.\nBỏ qua"
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "trash confirmation explains retention and offers an optional reason",
+      "status": "passed",
+      "evidence": "Chuyển vào thùng rác?\n✕\n\nĐội sẽ rời khỏi danh sách hoạt động và nằm trong thùng rác đến khi được khôi phục hoặc xóa vĩnh viễn theo chính sách lưu giữ.\n\nLý do (không bắt buộc)\nHủy\nXác nhận"
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "trash POST includes the typed reason and leaves restore available",
+      "status": "passed",
+      "evidence": {
+        "body": {
+          "reason": "Đã xong thử nghiệm giao diện.",
+          "teamId": "team-binh-minh",
+          "sessionId": "sess-captain-a",
+          "action": "trash"
+        },
+        "trashActions": [
+          {
+            "action": "restore",
+            "text": "Khôi phục"
+          }
+        ]
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "backend-derived lifecycle reflects trash state and retention deadline",
+      "status": "passed",
+      "evidence": {
+        "state": "trash",
+        "trashReason": "Đã xong thử nghiệm giao diện.",
+        "purgeAfterAt": "2027-01-31T14:07:52.897Z"
+      }
+    },
+    {
+      "section": "lifecycle dialogs: rename, pin, archive, trash and restore",
+      "name": "restore from trash returns to live",
+      "status": "passed",
+      "evidence": {
+        "teamId": "team-binh-minh",
+        "name": "Đội Bình Minh Xanh",
+        "state": "live",
+        "location": "E:\\Projeccctt\\dsh-agent-teams\\team-binh-minh",
+        "pinned": false,
+        "active": false,
+        "activeReasons": [],
+        "generation": 3,
+        "templateId": "software-team",
+        "createdAt": "2026-12-29T14:07:31.440Z",
+        "retentionDays": 30,
+        "bytes": 482000,
+        "files": 24,
+        "directories": 6,
+        "purging": false,
+        "purged": false
+      }
+    },
+    {
+      "section": "active team is protected from archive and trash",
+      "name": "active team archive and trash controls are disabled with visible reason",
+      "status": "passed",
+      "evidence": {
+        "archiveDisabled": true,
+        "trashDisabled": true,
+        "title": "Đội Thư Viện",
+        "refusal": "Không thể thực hiện khi đội đang chạy hoặc đang bận. Hãy tạm dừng hoặc dừng đội trước.\nĐang chờ chủ dự án duyệt kế hoạch",
+        "describedBy": [
+          "at-lifecycle-refusal",
+          "at-lifecycle-refusal"
+        ]
+      }
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "synthetic second trashed team added to mock storage",
+      "status": "passed",
+      "evidence": [
+        "team-binh-minh",
+        "team-phat-hanh",
+        "team-thu-vien",
+        "team-mua-cu",
+        "team-luu-tru-cu"
+      ]
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "storage dialog is a labelled modal",
+      "status": "passed",
+      "evidence": {
+        "role": "dialog",
+        "label": "at-storage-title",
+        "title": "Kho lưu trữ & Lưu trữ dài hạn"
+      }
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "storage totals use the corrected teams count label",
+      "status": "passed",
+      "evidence": [
+        {
+          "label": "Tổng dung lượng",
+          "value": "2,6 MB"
+        },
+        {
+          "label": "Đang hoạt động",
+          "value": "3"
+        },
+        {
+          "label": "Đã lưu trữ",
+          "value": "0"
+        },
+        {
+          "label": "Trong thùng rác",
+          "value": "2"
+        },
+        {
+          "label": "Đã ghim",
+          "value": "0"
+        },
+        {
+          "label": "Số đội",
+          "value": "5"
+        },
+        {
+          "label": "Mục mồ côi",
+          "value": "1"
+        },
+        {
+          "label": "Siêu dữ liệu",
+          "value": "84,0 KB"
+        }
+      ]
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "storage totals expose bytes, orphans and metadata with a compact size label",
+      "status": "passed",
+      "evidence": [
+        {
+          "label": "Tổng dung lượng",
+          "value": "2,6 MB"
+        },
+        {
+          "label": "Đang hoạt động",
+          "value": "3"
+        },
+        {
+          "label": "Đã lưu trữ",
+          "value": "0"
+        },
+        {
+          "label": "Trong thùng rác",
+          "value": "2"
+        },
+        {
+          "label": "Đã ghim",
+          "value": "0"
+        },
+        {
+          "label": "Số đội",
+          "value": "5"
+        },
+        {
+          "label": "Mục mồ côi",
+          "value": "1"
+        },
+        {
+          "label": "Siêu dữ liệu",
+          "value": "84,0 KB"
+        }
+      ]
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "orphan kind badge is localized while preserving its raw identifier",
+      "status": "passed",
+      "evidence": [
+        {
+          "kind": "orphan-directory",
+          "label": "Thư mục mồ côi"
+        }
+      ]
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "storage dashboard lists disk usage, trash rows and retention candidates",
+      "status": "passed",
+      "evidence": "Kho lưu trữ & Lưu trữ dài hạn\n✕\n2,6 MB\nTỔNG DUNG LƯỢNG\n3\nĐANG HOẠT ĐỘNG\n0\nĐÃ LƯU TRỮ\n2\nTRONG THÙNG RÁC\n0\nĐÃ GHIM\n5\nSỐ ĐỘI\n1\nMỤC MỒ CÔI\n84,0 KB\nSIÊU DỮ LIỆU\n\nE:\\Projeccctt\\dsh-agent-teams\n\nDung lượng theo đội · 5\nĐỘI\tDUNG LƯỢNG\tTỆP\t\n\nĐội Bình Minh Xanh\nĐang hoạt động\n\t471 KB\n6 thư mục\n\t24\t\nMở đội\n\n\nĐội Phát Hành\nĐang hoạt động\n\t311 KB\n4 thư mục\n\t15\t\nMở đội\n\n\nĐội Thư Viện\nĐang hoạt động\n\t93,8 KB\n2 thư mục\n\t7\t\nMở đội\n\n\nĐội Mùa Cũ\nThùng rác\nTự động xóa sau 21:07 28/12/26\n\t1,2 MB\n9 thư mục\n\t38\t\nXóa vĩnh viễn…\n\n\nĐội Lưu Trữ Cũ\nThùng rác\nTự động xóa sau 21:07 22/12/26\n\t500 KB\n3 thư mục\n\t12\t\nXóa vĩnh viễn…\nMục mồ côi · 1\n2026-11-đội-cũ-bản-sao\nThư mục mồ côi\n\nThư mục còn sót lại sau lần di chuyển gián đoạn; không thuộc đội nào.\n\n32,0 KB\nDữ liệu dùng chung · 1\nmẫu-dùng-chung.json\n4,0 KB\nChính sách lưu giữ thùng rác\n30 ngày\nMốc hết hạn: 21:07 2/12/26\nSố ngày lưu giữ\nLưu chính sách\nXem trước kết quả dọn dẹp\nXóa vĩnh viễn các đội đủ điều kiện\nĐủ điều kiện theo chính sách (2)\nĐội Mùa Cũ\nThùng rác\n3"
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "storage and retention GET endpoints were requested",
+      "status": "passed",
+      "evidence": 2
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "retention saves reject out-of-range days before calling the backend",
+      "status": "passed",
+      "evidence": "Số ngày không hợp lệ."
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "valid retention save posts integer days and refreshes eligibility",
+      "status": "passed",
+      "evidence": {
+        "body": {
+          "retentionDays": 45,
+          "sessionId": "sess-captain-a",
+          "action": "set_retention"
+        },
+        "feedback": "Đã lưu chính sách lưu giữ."
+      }
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "lowering retention back to 30 days restores both aged candidates",
+      "status": "passed",
+      "evidence": [
+        {
+          "retentionDays": 45,
+          "sessionId": "sess-captain-a",
+          "action": "set_retention"
+        },
+        {
+          "retentionDays": 30,
+          "sessionId": "sess-captain-a",
+          "action": "set_retention"
+        }
+      ]
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "dry-run previews count and bytes without deleting",
+      "status": "passed",
+      "evidence": {
+        "body": {
+          "dryRun": true,
+          "retentionDays": 30,
+          "sessionId": "sess-captain-a",
+          "action": "run_retention"
+        },
+        "feedback": "Xem trước: 2 đội sẽ bị xóa, giải phóng 1,7 MB."
+      }
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "bulk retention requires a second explicit inline confirmation",
+      "status": "passed",
+      "evidence": {
+        "label": "Xóa vĩnh viễn theo chính sách?",
+        "text": "Xóa vĩnh viễn theo chính sách?\nHành động này xóa vĩnh viễn dữ liệu của 2 đội (1,7 MB). Không thể hoàn tác.\nXác nhận\nHủy"
+      }
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "cancelling bulk retention does not delete or call apply",
+      "status": "passed",
+      "evidence": {
+        "beforeCancel": 0
+      }
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "confirmed bulk retention posts dryRun=false confirm=true",
+      "status": "passed",
+      "evidence": {
+        "dryRun": false,
+        "confirm": true,
+        "retentionDays": 30,
+        "sessionId": "sess-captain-a",
+        "action": "run_retention"
+      }
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "confirmed bulk retention purges both eligible trashed teams and reports bytes freed",
+      "status": "passed",
+      "evidence": "Đã xóa 2 đội, giải phóng 1,7 MB."
+    },
+    {
+      "section": "storage dashboard and retention policy",
+      "name": "storage refreshes after purge and removes deleted teams from the table",
+      "status": "passed",
+      "evidence": [
+        {
+          "label": "Tổng dung lượng",
+          "value": "875 KB"
+        },
+        {
+          "label": "Đang hoạt động",
+          "value": "3"
+        },
+        {
+          "label": "Đã lưu trữ",
+          "value": "0"
+        },
+        {
+          "label": "Trong thùng rác",
+          "value": "0"
+        },
+        {
+          "label": "Đã ghim",
+          "value": "0"
+        },
+        {
+          "label": "Số đội",
+          "value": "3"
+        },
+        {
+          "label": "Mục mồ côi",
+          "value": "1"
+        },
+        {
+          "label": "Siêu dữ liệu",
+          "value": "84,0 KB"
+        }
+      ]
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "synthetic trash team added for individual purge",
+      "status": "passed",
+      "evidence": [
+        "team-binh-minh",
+        "team-phat-hanh",
+        "team-thu-vien",
+        "team-mua-cu",
+        "team-luu-tru-cu",
+        "team-cho-xoa"
+      ]
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "only trashed rows expose permanent purge",
+      "status": "passed",
+      "evidence": {
+        "text": "Xóa vĩnh viễn…",
+        "disabled": false,
+        "label": null
+      }
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "purge preview is a labelled modal showing counts, paths and irreversibility acknowledgement",
+      "status": "passed",
+      "evidence": {
+        "role": "dialog",
+        "label": "at-purge-title",
+        "title": "Xóa vĩnh viễn đội? · Đội Chờ Xóa",
+        "checkbox": true,
+        "checked": false,
+        "confirmDisabled": true,
+        "text": "Xóa vĩnh viễn đội? · Đội Chờ Xóa\n✕\n17 tệp · 5 thư mục · 747 KB\nXóa vĩnh viễn dữ liệu đội và lịch sử; mẫu và bia mộ kiểm toán vẫn được giữ theo chính sách. Không thể hoàn tác.\n\n4 nhiệm vụ · 2 thành viên · 2 tin nhắn hộp thư\n\nXác nhận trước 21:18 1/1/27\n\nĐường dẫn sẽ xóa · 18\nstate.json\nfile · 18,0 KB\nagents/captain/transcript.jsonl\nfile · 42,0 KB\ntasks/t3/result.patch\nfile · 9,0 KB\nshared/notes.md\nfile · 2,0 KB\ninbox/captain.json\nfile · 4,0 KB\n\n… và 13 mục khác\n\nTôi hiểu dữ liệu sẽ bị xóa vĩnh viễn và không thể khôi phục.\nHủy\nXóa vĩnh viễn"
+      }
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "preview lists real byte/file counts, paths, truncation notice and expiry from backend",
+      "status": "passed",
+      "evidence": "Xóa vĩnh viễn đội? · Đội Chờ Xóa\n✕\n17 tệp · 5 thư mục · 747 KB\nXóa vĩnh viễn dữ liệu đội và lịch sử; mẫu và bia mộ kiểm toán vẫn được giữ theo chính sách. Không thể hoàn tác.\n\n4 nhiệm vụ · 2 thành viên · 2 tin nhắn hộp thư\n\nXác nhận trước 21:18 1/1/27\n\nĐường dẫn sẽ xóa · 18\nstate.json\nfile · 18,0 KB\nagents/captain/transcript.jsonl\nfile · 42,0 KB\ntasks/t3/result.patch\nfile · 9,0 KB\nshared/notes.md\nfile · 2,0 KB\ninbox/captain.json\nfile · 4,0 KB\n\n… và 13 mục khác\n\nTôi hiểu dữ liệu sẽ bị xóa vĩnh viễn và không thể khôi phục.\nHủy\nXóa vĩnh viễn"
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "purge preview came from backend without acknowledging yet",
+      "status": "passed",
+      "evidence": {
+        "previewsBefore": 1
+      }
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "confirmation enables only after explicit acknowledgement",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "expired preview shows Vietnamese recovery notice and automatically reloads a fresh preview",
+      "status": "passed",
+      "evidence": {
+        "expired": {
+          "alert": "Bản xem trước đã hết hạn. Hãy xem trước lại.",
+          "checkbox": false,
+          "confirmDisabled": true,
+          "previews": ""
+        },
+        "previewsBefore": 1,
+        "previewsNow": 2
+      }
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "purge confirm posts confirm=true and the preview token issued for this team",
+      "status": "passed",
+      "evidence": {
+        "teamId": "team-cho-xoa",
+        "token": "tok-team-cho-xoa-2",
+        "confirm": true,
+        "sessionId": "sess-captain-a",
+        "action": "purge_confirm"
+      }
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "successful purge shows localized name and bytes freed",
+      "status": "passed",
+      "evidence": "Đã xóa vĩnh viễn Đội Chờ Xóa; giải phóng 747 KB.\nBỏ qua"
+    },
+    {
+      "section": "safe per-team purge with preview, stale-token retry and confirmation",
+      "name": "purged team disappears from storage after refresh",
+      "status": "passed",
+      "evidence": {
+        "storageCalls": 6
+      }
+    },
+    {
+      "section": "theme, density and localization",
+      "name": "dark theme applies different computed colors to the dashboard",
+      "status": "passed",
+      "evidence": {
+        "theme": "dark",
+        "bodyBg": "rgb(14, 20, 28)",
+        "dashColor": "rgb(233, 239, 247)",
+        "titleColor": "rgb(233, 239, 247)"
+      }
+    },
+    {
+      "section": "theme, density and localization",
+      "name": "English locale localizes all tab labels",
+      "status": "passed",
+      "evidence": [
+        "Overview",
+        "Members 4",
+        "Tasks 6",
+        "Review & Integration 3",
+        "Cost",
+        "Logs"
+      ]
+    },
+    {
+      "section": "theme, density and localization",
+      "name": "English members panel is fully localized (error, fallback, actions)",
+      "status": "passed",
+      "evidence": "Members (4)\nMinh\nWorking\n1\ncaptain\ndeepseek/deepseek-chat\n100,000 tokens\n\nCurrent task: Điều phối kiểm thử hồi quy\n\n60%\nOpen transcript\nAn\nWorking\nbackend-dev\ndeepseek/deepseek-reasoner\n81,000 tokens\n\nCurrent task: Tuyến tìm kiếm toàn cục và phân trang\n\n50%\nOpen transcript\nBình\nIdle\nreviewer\nopenai/gpt-5\n47,000 tokens\n\nCurrent task: Rà soát hợp đồng API\n\n100%\nOpen transcript\nChi\nUnknown\nFallback model active\n2\ntester\nopenai/gpt-5-mini\n20,400 tokens\n\nCurrent task: Kiểm thử hồi quy giao diện 390px\n\n50%\n\nError: Không thể kết nối lại với phiên kiểm thử sau khi tiến trình con dừng bất thường.\n\nOpen"
+    },
+    {
+      "section": "theme, density and localization",
+      "name": "English cost panel keeps estimate/actual UI and caveat labels localized",
+      "status": "passed",
+      "evidence": "Cost & usage\n\nEstimates use caller-configured rates; this is not a bill.\n\nEstimated\n\nEstimate only\n\nNot a billed amount; an estimate from configured rates only.\n$0.42\nUSD\nRequests: 38\nPriced tokens: 334,000\nUnpriced tokens: 0\nInput tokens\t184,000\nOutput tokens\t42,000\nCache read\t96,000\nCache write\t12,000\nTotal tokens\t334,000\n\nChi phí ước tính theo bảng giá; chi phí thực tế chưa được xác minh từ nhà cung cấp.\n\nRecorded actual\n\nRecorded actual\n\nNot a billed amount; an estimate from configured rates only.\nUnknown\nIncomplete\nRequests: 38\nPriced tokens: 0\nUnpriced tokens: 331,300\n\nPricing not configured\n\nInput tokens\t181,500\nOutput tokens\t41,800\nCache read\t96,000\nCache write\t12,000\nTotal tokens\t331,300\nCaveats\nGiá trị ước tính không phải hóa đơn.\nToken bộ nhớ đệm được ước tính theo mức giá đã cấu hình.\nBy member\nMEMBER\tTOKEN\tCOST\nMinh · captain\t100,000\tUnknown\nAn · backend-dev\t81,000\tUnknown\nB"
+    },
+    {
+      "section": "theme, density and localization",
+      "name": "Chinese locale localizes tabs and overview content",
+      "status": "passed",
+      "evidence": {
+        "zhTabs": [
+          "概览",
+          "成员 4",
+          "任务 6",
+          "评审与集成 3",
+          "成本",
+          "日志"
+        ],
+        "sample": "团队概览 · E:\\PROJECCCTT\\DSH-AGENT-TEAMS\nĐội Bình Minh Xanh\n运行中\nteam-binh-minh\ndeepseek/deepseek-chat\n2/6 个任务\n33%\n🔔\n通知\n4\n⌘\n命令面板\nCtrl K\n存储与保留\n密度: 紧凑\n刷新\n总体进度\n33%\n2/6 个任务\n成员\n4\n2 · 处理中…\n需要处理\n5\n未决风险 · 3\nĐã xóa vĩnh viễn Đội Chờ Xóa; giải phóng 747 KB.\n忽略\n活跃\n重命名\n置顶\n归档\n移至回收站\n概览\n成员\n4\n任务\n6\n评审与集成\n3\n成本\n日志\n目标\n活跃\n\nHoàn thiện bảng điều khiển AgentTeams v0.5: trải nghiệm gọn ưu tiên tổng quan, t"
+      }
+    },
+    {
+      "section": "theme, density and localization",
+      "name": "Alt+D switches to comfortable density and persists preference",
+      "status": "passed",
+      "evidence": {
+        "density": "comfortable",
+        "pressed": "true",
+        "label": "Density: Comfortable",
+        "stored": [
+          [
+            "agent-teams:dashboard:density:v1",
+            "comfortable"
+          ]
+        ]
+      }
+    },
+    {
+      "section": "theme, density and localization",
+      "name": "Alt+D toggles back to compact density",
+      "status": "passed",
+      "evidence": "compact"
+    },
+    {
+      "section": "390px mobile layout, dark theme and dialogs",
+      "name": "390px viewport causes no horizontal page overflow",
+      "status": "passed",
+      "evidence": {
+        "vw": 390,
+        "vh": 844,
+        "docScroll": 390,
+        "docClient": 390,
+        "dashLeft": 12,
+        "dashRight": 378,
+        "dashWidth": 366,
+        "dashScroll": 366,
+        "dashClient": 366,
+        "bodyScroll": 390
+      }
+    },
+    {
+      "section": "390px mobile layout, dark theme and dialogs",
+      "name": "mobile dashboard spans the narrow viewport",
+      "status": "passed",
+      "evidence": {
+        "vw": 390,
+        "vh": 844,
+        "docScroll": 390,
+        "docClient": 390,
+        "dashLeft": 12,
+        "dashRight": 378,
+        "dashWidth": 366,
+        "dashScroll": 366,
+        "dashClient": 366,
+        "bodyScroll": 390
+      }
+    },
+    {
+      "section": "390px mobile layout, dark theme and dialogs",
+      "name": "mobile dark tasks tab renders with no horizontal overflow",
+      "status": "passed",
+      "evidence": {
+        "docScroll": 390,
+        "vw": 390,
+        "count": 6,
+        "selected": "true"
+      }
+    },
+    {
+      "section": "390px mobile layout, dark theme and dialogs",
+      "name": "390px storage modal fits the viewport and scrolls internally instead of overflowing the page",
+      "status": "passed",
+      "evidence": {
+        "left": 8,
+        "right": 382,
+        "top": 8,
+        "bottom": 836,
+        "width": 374,
+        "height": 828,
+        "scrollWidth": 372,
+        "clientWidth": 372,
+        "docScroll": 390,
+        "vw": 390,
+        "vh": 844
+      }
+    },
+    {
+      "section": "390px mobile layout, dark theme and dialogs",
+      "name": "mobile storage retains totals, disk table and retention controls",
+      "status": "passed",
+      "evidence": "Kho lưu trữ & Lưu trữ dài hạn✕875 KBTổng dung lượng3Đang hoạt động0Đã lưu trữ0Trong thùng rác0Đã ghim3Số đội1Mục mồ côi84,0 KBSiêu dữ liệuE:\\Projeccctt\\dsh-agent-teamsDung lượng theo đội · 3ĐộiDung lượngTệpĐội Bình Minh XanhĐang hoạt động471 KB6 thư mục24Mở độ"
+    },
+    {
+      "section": "390px mobile layout, dark theme and dialogs",
+      "name": "390px notification drawer is on-screen and does not widen the page",
+      "status": "passed",
+      "evidence": {
+        "left": 8,
+        "right": 382,
+        "width": 374,
+        "docScroll": 390,
+        "vw": 390,
+        "items": 6
+      }
+    },
+    {
+      "section": "390px mobile layout, dark theme and dialogs",
+      "name": "390px English logs toolbar wraps inside its card without page overflow",
+      "status": "passed",
+      "evidence": {
+        "vw": 390,
+        "docScroll": 390,
+        "panel": {
+          "left": 12,
+          "right": 378
+        },
+        "buttons": [
+          {
+            "left": 25,
+            "right": 52.140625,
+            "top": 653.8125,
+            "bottom": 674.984375
+          },
+          {
+            "left": 53.140625,
+            "right": 88.234375,
+            "top": 653.8125,
+            "bottom": 674.984375
+          },
+          {
+            "left": 89.234375,
+            "right": 144.765625,
+            "top": 653.8125,
+            "bottom": 674.984375
+          },
+          {
+            "left": 145.765625,
+            "right": 202.15625,
+            "top": 653.8125,
+            "bottom": 674.984375
+          },
+          {
+            "left": 203.15625,
+            "right": 259.703125,
+            "top": 653.8125,
+            "bottom": 674.984375
+          },
+          {
+            "left": 260.703125,
+            "right": 318.421875,
+            "top": 653.8125,
+            "bottom": 674.984375
+          },
+          {
+            "left": 319.421875,
+            "right": 359.40625,
+            "top": 653.8125,
+            "bottom": 674.984375
+          }
+        ],
+        "input": {
+          "left": 23,
+          "right": 263,
+          "top": 681.984375,
+          "bottom": 715.921875
+        },
+        "submit": {
+          "left": 269,
+          "right": 316.453125,
+          "top": 683.25,
+          "bottom": 714.640625
+        },
+        "title": "Logs & replay"
+      }
+    }
+  ],
+  "sectionErrors": [],
+  "runtimeExceptions": [],
+  "consoleErrors": [],
+  "screenshots": [
+    {
+      "file": "screenshots/01-overview-light-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 113314,
+      "sha256": "664feb16ba521bd5fb48cfbfd30ac5400e1f53679ed826442499e5582a89d83f"
+    },
+    {
+      "file": "screenshots/02-members-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 105921,
+      "sha256": "667f40c7bf1a4af8db94d20896a6107f1a412cb7407a5ab90083aca59d2a9569"
+    },
+    {
+      "file": "screenshots/03-tasks-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 114436,
+      "sha256": "64fb2996c4027b601613e7143b0114b803da58321b17e519d1753be120eb8ee2"
+    },
+    {
+      "file": "screenshots/04-review-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 90104,
+      "sha256": "69117dd706e15572044074239cf57e24f2204297654c295b725b20d7b948285e"
+    },
+    {
+      "file": "screenshots/05-cost-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 114259,
+      "sha256": "367e902db45f42d3833323912ab70879eb80006c0c39d4d447605f92ca4fd4cc"
+    },
+    {
+      "file": "screenshots/06-logs-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 110433,
+      "sha256": "d97be9542925d00949a9c8a043e95fede5022dcaa566cd046148646a3d4e8d9a"
+    },
+    {
+      "file": "screenshots/07-logs-search-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 107422,
+      "sha256": "e9abe71187a6387a8877e566f8ed2bacc1b851ba6150e5db1e391f6167327045"
+    },
+    {
+      "file": "screenshots/08-notifications-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 171617,
+      "sha256": "24091276b8ac1b40f3c006a6aa6f9012bc484db6872a7214b8b08af7a5c7b5a0"
+    },
+    {
+      "file": "screenshots/09-notifications-native-on-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 172771,
+      "sha256": "a8f6367b8cf464d4ed610e49d75b6f24141067e8144e28ab7107d864be0aca2f"
+    },
+    {
+      "file": "screenshots/10-notifications-native-push-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 166083,
+      "sha256": "7fd702882b08c32471870b5a0881e085f7a1d71c3c5b72e2cca2a61fb78d2317"
+    },
+    {
+      "file": "screenshots/11-palette-commands-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 180204,
+      "sha256": "80246d1967067aaf22439badc101c6f14aaa1892d544bef395d0ecaa9b2afc85"
+    },
+    {
+      "file": "screenshots/12-palette-search-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 182311,
+      "sha256": "2747ce4ffbbb5d5be824e11d64c71dc6cc9e8f1856e7d45a7c6c89887baa1bdf"
+    },
+    {
+      "file": "screenshots/13-shortcuts-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 192993,
+      "sha256": "3f3742460b41c56bab081e5a7429f1d5ed2e34617a4a3e1df987d48d5a615a16"
+    },
+    {
+      "file": "screenshots/14-rename-dialog-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 167614,
+      "sha256": "cac97387d2271911d76606f3ba0d30ce3d5c8c95b0f34771c52b40e416f93197"
+    },
+    {
+      "file": "screenshots/15-rename-error-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 181747,
+      "sha256": "cc3bef4a2b0e16fe43d46902d77b84e054a15b3ece57d2a4f8f7e9632b9db01b"
+    },
+    {
+      "file": "screenshots/16-archive-confirm-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 180009,
+      "sha256": "5156bbace09df7b7164546a52ea1d514e11a731eabf96067e5f5b68d3740311a"
+    },
+    {
+      "file": "screenshots/17-archived-state-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 115694,
+      "sha256": "293b10985e23f6fffdfd875ed8a5944986f7aa673426878c93358ffcb74a36c2"
+    },
+    {
+      "file": "screenshots/18-trash-dialog-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 185384,
+      "sha256": "4444c136a64ce9bc649f669857c4bb51af5a6e959e6a4bb760f5e5c7811cf60c"
+    },
+    {
+      "file": "screenshots/19-active-team-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 100755,
+      "sha256": "42cb0dd3e74d44783b9f2e5e86cbf297f50d24da2816f5c27d2290670d9e9621"
+    },
+    {
+      "file": "screenshots/20-storage-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 175909,
+      "sha256": "d1dc46023032a98a6d866ac5d2345e3d7d1a530973794fb67e2f3f822f5387ab"
+    },
+    {
+      "file": "screenshots/21-retention-confirm-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 176992,
+      "sha256": "a994d75e40acb629efd99150ed2dbd4fc1cd322c537ed847da66047e5cc1d452"
+    },
+    {
+      "file": "screenshots/22-storage-after-retention-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 169173,
+      "sha256": "67ded52da8f64a23972c8c3e3232ac8f76c685f06555e089364188dfcb1697ee"
+    },
+    {
+      "file": "screenshots/23-purge-preview-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 177036,
+      "sha256": "0ee3bbc53626548acdcc1990bcd9a8c5fe4d0d8dc6075bb76c17f1a4606a6339"
+    },
+    {
+      "file": "screenshots/24-purge-expired-retry-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 177180,
+      "sha256": "4041f3c2c1cb4c32062d346e365dfa2fc2051646826f14fbc8afadf3949b44db"
+    },
+    {
+      "file": "screenshots/25-purge-done-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 117136,
+      "sha256": "def798992cdac0c8768491df573a091a5a6e40e124c4dd5fd22689d91a8f91ce"
+    },
+    {
+      "file": "screenshots/26-overview-dark-vi.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 119103,
+      "sha256": "7744ef956c9d99dbec74d73383e104c5291780279b335a99aadf8107ea36ee55"
+    },
+    {
+      "file": "screenshots/27-members-dark-en.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 108743,
+      "sha256": "c90942c060e8b7dfd2149d6381c8a35d42d5abdc3f2a04d023233e92fc208e8f"
+    },
+    {
+      "file": "screenshots/28-cost-dark-en.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 112333,
+      "sha256": "3499ed3dd8aa11ff63b5ea6db56431e4f12fb7dec8d47fe47ffaeb19cd232b3e"
+    },
+    {
+      "file": "screenshots/29-overview-dark-zh.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 120125,
+      "sha256": "6e998bd4a1c658e0f5769ac2f566183ce9ad159050d1e25c74781276256d6e74"
+    },
+    {
+      "file": "screenshots/30-overview-light-en-comfortable.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 113089,
+      "sha256": "124eeb6a0c812334fa4764c20035a1cbcc62a377e031ec2169305a6d9a2a5921"
+    },
+    {
+      "file": "screenshots/31-overview-light-zh-comfortable.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 117426,
+      "sha256": "e1c3eee92e7a115e2ef912e6053b754fa950b05827b9beb20a84df4f2336648c"
+    },
+    {
+      "file": "screenshots/32-mobile390-overview-light-vi.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 71717,
+      "sha256": "8b19d8b543d013cd25d9bbd7907e55933975ff9402b31e11cf849ce7e1a71c0b"
+    },
+    {
+      "file": "screenshots/33-mobile390-overview-scrolled-vi.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 64804,
+      "sha256": "b80705fc271882f2536d879ee17a7c918c9fe2fe0eed8aec53df39d37ba34995"
+    },
+    {
+      "file": "screenshots/34-mobile390-tasks-dark-vi.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 68851,
+      "sha256": "b517b3fb02402ce0b365d7450e5384e53af85b8c75d7410afb88efa175849ac9"
+    },
+    {
+      "file": "screenshots/35-mobile390-storage-dark-vi.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 63098,
+      "sha256": "d54169080c9591cb2c11d2c6af4f091cf87fe1d27baf77333d722d6a8241fa68"
+    },
+    {
+      "file": "screenshots/36-mobile390-notifications-dark-vi.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 85243,
+      "sha256": "12e6385e0b4e08fca8897ce5acef435fbb24250ca2fbf529a7097a4c952b9702"
+    },
+    {
+      "file": "screenshots/37-mobile390-logs-dark-en.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 74108,
+      "sha256": "fbe16f5a647bb59c2b16ad41ea7fc80e20b84f1f05cc80b349adcd63e2ead158"
+    }
+  ]
+}

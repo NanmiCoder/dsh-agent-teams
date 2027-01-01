@@ -1,0 +1,11 @@
+Task t10 direct human supervision - verification environment
+Captured: 2027-01-01 (Asia/Saigon)
+Host OS: Microsoft Windows 11 Pro, win32 x64, os.release 10.0.26300
+Runtime: Node.js v24.24.0
+Package manager: pnpm 10.6.0
+Git: git version 2.54.0.windows.1
+Repository: E:\Projeccctt\dsh-agent-teams
+Branch: fix/dsh-0.4.1-support
+Baseline HEAD: 025fc3ae2b53fa2b3a3835b97cac32d50cc8bbc9 (working tree contains uncommitted team work; no commits made)
+Process isolation: loopback HTTP on 127.0.0.1 with ephemeral port; temporary state under OS temp directory; real child crash worker launched with process.execPath; host agent/session behavior doubled in installed-runtime tests
+External network/provider calls: none for supervision verification

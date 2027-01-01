@@ -7,8 +7,9 @@
  * idle edge and every task-graph mutation attempts one atomic claim and wakes
  * the selected durable member. A resident member that becomes idle while it
  * still owns an open attempt is parked: only an explicit captain reassignment
- * may rotate that capability. Automatic retry is reserved for cold recovery,
- * when this process has not observed the durable owner settle its open attempt.
+ * may rotate that capability. Automatic fresh attempts are limited to cold
+ * recovery of an unobserved durable owner and configured backoff retries of
+ * terminal transient member failures on the same task and member.
  * @module dsh-agent-teams/scheduler
  */
 
@@ -20,6 +21,7 @@ import { deliverToMember, steerCaptainReport } from './members.ts'
 import { nearestLiveLead } from './lineage.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
 import { isCurrentMail, mailboxPrompt } from './mailbox.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 import {
   appendMailbox,
   createMessage,
@@ -40,9 +42,11 @@ import {
   withTeamLock,
   writeTeam,
 } from './state.ts'
+import { isMemberSupervisionPaused } from './human-supervision.ts'
 import { contractStaleness, isVerdictKind, taskKindOf, verdictScopePatterns } from './quality-gates.ts'
 import { digestWorkspacePaths, snapshotWorkspacePaths } from './artifacts.ts'
 import type { TeamMember, TeamMessage, TeamState, TeamTask } from './types.ts'
+import { activeTaskCount, resolveMaxConcurrentTasks } from './reliability.ts'
 
 /** Per-dependency output cap in the assignment prompt. */
 export const DEPENDENCY_OUTPUT_MAX_CHARS = 2_000
@@ -53,6 +57,10 @@ export interface SchedulerConfig {
   readonly stateDir: string
   readonly executionPrompt?: string
   readonly dispatch?: (captain: Agent, teamId: string, memberName: string, text: string, signal: AbortSignal, mode: 'queue' | 'steer', attemptId?: string) => Promise<boolean>
+  /** Running-task cap; 0 keeps legacy unlimited behavior. */
+  readonly maxConcurrentTasks?: number
+  /** Observe genuine host running/idle transitions of a team member (used for budget heartbeats/progress/settlement, never synthesized). */
+  readonly onMemberStatus?: (input: { workspace: string; teamId: string; memberId: string; status: 'running' | 'idle' }) => Promise<void> | void
 }
 
 export interface TeamScheduler {
@@ -89,6 +97,10 @@ export interface DispatchTicket {
   readonly previousAttemptId?: string
   readonly previousResult?: Pick<TeamTask, 'output' | 'verdict' | 'findings' | 'changedPaths' | 'acceptanceResults' | 'commandsRun'>
   readonly handoffProgress?: TeamTask['handoffProgress']
+  /** Automatic retry generation that produced this fresh attempt. */
+  readonly retryCount?: number
+  readonly retryCode?: string
+  readonly retryReason?: string
   readonly subject: string
   readonly description?: string
   readonly teamDescription?: string
@@ -233,6 +245,9 @@ export function assignmentPrompt(
   const executionPrompt = ticket.executionPrompt?.trim()
   const kind = ticket.kind?.trim() || 'work'
   const progress = ticket.handoffProgress
+  const retryNotice = ticket.retryCount === undefined || ticket.retryCount === 0
+    ? ''
+    : `\nAutomatic retry ${ticket.retryCount} (${ticket.retryCode ?? 'transient failure'}): ${ticket.retryReason ?? 'the previous attempt ended transiently'}. This is a fresh attempt of the same task. Re-read current state, claim the new attempt, and continue remaining work without repeating already recorded completion.\n`
   const staleWorkOrder = workOrderWarnings.length === 0
     ? ''
     : `\nBefore you edit anything: this auto-generated work order was derived from a workspace that has since changed.\n${workOrderWarnings.map((warning) => `- ${warning}`).join('\n')}\nRe-read the cited files first, locate the code by content anchor rather than by any position, and report a blocker instead of editing a target that no longer exists.\n`
@@ -275,6 +290,7 @@ ${staleWorkOrder}${contract === '' ? '' : `\nContract:\n${contract}\n`}
 ${structuredCompletion}
 Attempt: ${ticket.attempt}
 Attempt id: ${ticket.attemptId}
+${retryNotice}
 
 Call agent_teams_claim_task for ${ticket.taskId}; it will return this same attempt_id. Include attempt_id=${ticket.attemptId} in every agent_teams_update_task call. If it is rejected as stale, stop work because the task was reassigned. claimed cannot jump to completed. Mark in_progress first, then completed or failed. Include attempt_id on every update. Then send_message to captain with source_task_id and source_attempt_id and become idle.
 When finishing: use status=completed only when the task's success criteria are satisfied; use status=failed when blocking findings or validation failures mean downstream work must not proceed; include a concise output in either case. Quality kinds must submit structured fields: review/requirements need verdict=pass to complete (needs_revision/reject must fail with findings); implementation/repair/verification/integration need acceptanceResults and commandsRun, while implementation/repair also need in-scope changedPaths. Use status values "passed" or "failed" inside those arrays. After the work and verification finish, call agent_teams_update_task immediately; do not wait for captain confirmation and do not continue exploring. Do not approve your own implementation. Mail is not a formal next review. Completed work must not be repeated to attach late evidence: call update_task on the original task with its attempt_id and acceptanceResults/commandsRun/evidence_note; supplements are append-only and cannot change its verdict. Treat the dependency results above as source material. Do not ignore them. Work only this task and only its in-scope paths in this turn.
@@ -285,6 +301,14 @@ State policy: ${stateDir}/${teamId}/ is read-only diagnostics; mutate team state
 /** Install one scheduler and its member activity observer. */
 export function installTeamScheduler(ctx: Context, config: SchedulerConfig): TeamScheduler {
   const memberQueues = new Map<string, Promise<unknown>>()
+  const maxConcurrentTasks = resolveMaxConcurrentTasks(config.maxConcurrentTasks)
+  // One wake-up timer per member lane. The delay itself is durable on the task
+  // (`retryAfter`), so replacing a scheduler or restarting never resets backoff.
+  const retryTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; due: number }>()
+  ctx.effect?.(() => () => {
+    for (const entry of retryTimers.values()) clearTimeout(entry.timer)
+    retryTimers.clear()
+  }, 'agent-teams: retry wake timers')
   // An idle edge in this process proves that the resident member ended its
   // turn while the current attempt was still open. Remember that capability
   // even after Harness disposes the continuable AgentHandle: later status or
@@ -311,6 +335,30 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     }
   }
 
+  const scheduleRetryWake = (key: string, wake: { workspace: string; teamId: string; memberName: string; due: number }): void => {
+    const existing = retryTimers.get(key)
+    if (existing !== undefined) {
+      if (existing.due === wake.due) return
+      clearTimeout(existing.timer)
+    }
+    // Node timers overflow above 2^31-1 ms; wake early and re-arm if the
+    // configured delay is longer than that.
+    const delay = Math.min(2_147_483_647, Math.max(0, wake.due - Date.now()))
+    const timer = setTimeout(() => {
+      if (retryTimers.get(key)?.timer !== timer) return
+      retryTimers.delete(key)
+      if (Date.now() < wake.due) {
+        scheduleRetryWake(key, wake)
+        return
+      }
+      void runtime.kickMember(wake.workspace, wake.teamId, wake.memberName).catch((error: unknown) => {
+        ctx.logger.warn(`agent-teams: retry wake failed for ${wake.memberName}: ${String(error)}`)
+      })
+    }, delay)
+    timer.unref?.()
+    retryTimers.set(key, { timer, due: wake.due })
+  }
+
   const runtime: TeamScheduler = {
     clearParkedAttempt(memberId) {
       if (memberId !== '') parkedAttempts.delete(memberId)
@@ -321,6 +369,8 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     },
 
     async kickTeam(workspace, teamId, suppliedCaptain) {
+      // Accept an alias-spelled captain/worktree cwd without creating a second state root or lock key.
+      workspace = canonicalTeamWorkspace(workspace)
       const stateRoot = stateRootOf(workspace, config)
       const team = await readTeam(stateRoot, teamId)
       if (team === undefined || isTeamSuspended(team) || team.phase === 'staged') return
@@ -333,15 +383,18 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     },
 
     async kickMember(workspace, teamId, memberName, suppliedCaptain) {
+      workspace = canonicalTeamWorkspace(workspace)
       const stateRoot = stateRootOf(workspace, config)
       const queueKey = memberQueueKey(stateRoot, teamId, memberName)
       await serializeMember(queueKey, async () => {
         let team = await readTeam(stateRoot, teamId)
         if (team === undefined || isTeamSuspended(team) || team.phase === 'staged') return
+        let retryWake: { workspace: string; teamId: string; memberName: string; due: number } | undefined
         const captain = liveCaptain(ctx, team.captainSessionId, suppliedCaptain)
         if (captain === undefined) return
         let member = team.members.find(candidate => candidate.name === memberName && candidate.status !== 'removed')
         if (member === undefined || !isMemberAvailable(ctx, member)) return
+        if (isMemberSupervisionPaused(team, memberName)) return
 
         // A mailbox-only fallback is real pending work. Deliver it before a
         // fresh task and acknowledge only after Harness accepts the follow-up.
@@ -377,6 +430,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
           if (fresh === undefined || isTeamSuspended(fresh) || fresh.phase === 'staged') return undefined
           const currentMember = fresh.members.find(candidate => candidate.name === memberName && candidate.status !== 'removed')
           if (currentMember === undefined || !isMemberAvailable(ctx, currentMember)) return undefined
+          if (isMemberSupervisionPaused(fresh, memberName)) return undefined
           const owned = ownedOpenTask(fresh.tasks, currentMember.name)
           // An idle edge observed by this scheduler parks the exact open
           // capability. Harness may dispose its AgentHandle after settlement,
@@ -395,6 +449,29 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
               await writeTeam(stateRoot, fresh)
             }
             return undefined
+          }
+          if (!recoverOwned) {
+            const now = Date.now()
+            // Backoff gates a durable pending retry before it consumes any
+            // attempt id. The timer resumes this same lane when the delay ends.
+            if (task.retryAfter !== undefined && task.retryAfter > now) {
+              retryWake = { workspace, teamId: fresh.id, memberName: currentMember.name, due: task.retryAfter }
+              if (currentMember.status !== 'idle') {
+                currentMember.status = 'idle'
+                await writeTeam(stateRoot, fresh)
+              }
+              return undefined
+            }
+            // Recovering an already-owned durable attempt is not new
+            // parallelism and must stay possible even when the cap shrank.
+            // Fresh claims wait as pending until another task frees a slot.
+            if (maxConcurrentTasks > 0 && activeTaskCount(fresh.tasks) >= maxConcurrentTasks) {
+              if (currentMember.status !== 'idle') {
+                currentMember.status = 'idle'
+                await writeTeam(stateRoot, fresh)
+              }
+              return undefined
+            }
           }
           const previousAssignee = task.assignee
           const previousStatus = recoverOwned ? task.status as 'claimed' | 'in_progress' : undefined
@@ -428,6 +505,9 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
             memberId: currentMember.id,
             attempt: task.attempt ?? 1,
             attemptId,
+            ...task.retryCount === undefined ? {} : { retryCount: task.retryCount },
+            ...task.retryCode === undefined ? {} : { retryCode: task.retryCode },
+            ...task.retryReason === undefined ? {} : { retryReason: task.retryReason },
             previousAssignee,
             ...task.handoffProgress?.to === currentMember.name ? { handoffProgress: task.handoffProgress } : {},
             recoveredOwned: recoverOwned,
@@ -459,6 +539,10 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
             ),
           }
         })
+        if (retryWake !== undefined) {
+          scheduleRetryWake(queueKey, retryWake)
+          return
+        }
         if (ticket === undefined) return
 
         const taskForWarning = team.tasks.find((item) => item.id === ticket.taskId)
@@ -558,8 +642,19 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
     }
   }
 
+  const recordHostEventCursor = (fresh: TeamState, agent: Agent, status: AgentStatus): void => {
+    fresh.lastHostEventCursor = {
+      type: 'agent/status',
+      memberId: agent.id,
+      status,
+      sequence: (fresh.lastHostEventCursor?.sequence ?? 0) + 1,
+      consumedAt: Date.now(),
+    }
+  }
+
   const syncMemberStatus = async (agent: Agent, status: AgentStatus): Promise<void> => {
-    const workspace = agent.session.header.cwd ?? process.cwd()
+    // Isolated members run with their worktree as cwd; their team remains in the primary workspace.
+    const workspace = canonicalTeamWorkspace(agent.session.header.cwd ?? process.cwd())
     const stateRoot = stateRootOf(workspace, config)
     const located = await findTeamByParticipant(stateRoot, agent.id)
     if (located === undefined) {
@@ -587,7 +682,8 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
           task.reassigning = false
           requeued = true
         }
-        if (requeued) await writeTeam(stateRoot, fresh)
+        recordHostEventCursor(fresh, agent, status)
+        await writeTeam(stateRoot, fresh)
       })
       if (requeued) await runtime.kickTeam(workspace, located.id, agent)
       return
@@ -601,6 +697,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       const fresh = await readTeam(stateRoot, located.id)
       const current = fresh?.members.find(candidate => candidate.id === agent.id && candidate.status !== 'removed')
       if (fresh === undefined || current === undefined) return
+      recordHostEventCursor(fresh, agent, status)
       const next = status === 'running' ? 'working' : 'idle'
       // Guidance can wake the member without replacing its parked attempt.
       if (next === 'idle') {
@@ -611,15 +708,18 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
       if (next === 'working' && current.lastError !== undefined) {
         delete current.lastError
         current.status = next
-        await writeTeam(stateRoot, fresh)
-        return
-      }
-      if (current.status === next) return
-      current.status = next
+      } else if (current.status !== next) current.status = next
+      // The cursor advances even on an already-observed status edge.
       await writeTeam(stateRoot, fresh)
     })
+    if (status === 'running' || status === 'idle') {
+      try { await config.onMemberStatus?.({ workspace, teamId: located.id, memberId: agent.id, status }) }
+      catch (error: unknown) { ctx.logger.warn('agent-teams: member lifecycle observation failed for ' + member.name + ': ' + String(error)) }
+    }
     if (status === 'idle') {
-      await runtime.kickMember(workspace, located.id, member.name)
+      // A completed task releases a concurrency slot for any waiting member,
+      // not just this one. Each member lane still serializes its own claims.
+      await runtime.kickTeam(workspace, located.id)
       // Wait for the member lane before deciding whether its attempt stayed parked.
       await notifyParkedAttempt(stateRoot, located.id, agent)
     }

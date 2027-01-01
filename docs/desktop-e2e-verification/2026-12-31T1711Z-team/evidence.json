@@ -1,0 +1,500 @@
+{
+  "schema": 1,
+  "startedAt": "2026-12-31T17:15:01.059Z",
+  "scenario": "team",
+  "classification": "real packaged Desktop renderer + real DSH Desktop host + installed compiled AgentTeams plugin; deterministic loopback model test double",
+  "realProviderUsed": false,
+  "result": "passed",
+  "host": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "node": "v24.24.0",
+    "appExecutable": "<user-home>\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe",
+    "appExists": true,
+    "debugPort": 60185,
+    "loopbackFixturePort": 60186,
+    "pid": 25456
+  },
+  "plugin": {
+    "repo": "<repo>",
+    "version": "0.3.2",
+    "compiledEntrySha256": "3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0",
+    "injection": "pnpm-offline-copy",
+    "installedEntrySha256": "3bdfb9068b3be810e26157623648bef241afcfdea82b428ce1e52035eacc05b0",
+    "installedFromLocalDirectory": true
+  },
+  "assertions": [
+    {
+      "id": "packaged-desktop-executable-present",
+      "pass": true,
+      "detail": "<user-home>\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"
+    },
+    {
+      "id": "installed-copy-not-live-user-profile",
+      "pass": true,
+      "detail": "Disposable profile contains a copied compiled plugin package"
+    },
+    {
+      "id": "disposable-install-matches-compiled-entry",
+      "pass": true,
+      "detail": "The disposable installed copy has the same compiled entry bytes as the current repo lib/index.js"
+    },
+    {
+      "id": "disposable-workspace-visible",
+      "pass": true,
+      "detail": "Disposable registered workspace appears in real Desktop"
+    },
+    {
+      "id": "create-is-staged-not-auto-approved",
+      "pass": true,
+      "detail": "phase=staged; approval button remained necessary"
+    },
+    {
+      "id": "real-gui-approval-control",
+      "pass": true,
+      "detail": "Approve & Run is a real visible button in the packaged renderer"
+    },
+    {
+      "id": "host-dispatched-worker-after-gui-approval",
+      "pass": true,
+      "detail": "Persisted real team state advanced to running with an assigned worker after the GUI click"
+    },
+    {
+      "id": "real-write-edit-read-file",
+      "pass": true,
+      "detail": "Disposable workspace file equals desktop-e2e-created-by-verified"
+    },
+    {
+      "id": "task-persisted-completed-by-real-host",
+      "pass": true,
+      "detail": "Real team.json persisted t1 as completed by coder on attempt 1"
+    },
+    {
+      "id": "worker-used-real-host-tools",
+      "pass": true,
+      "detail": "Observed 7 scripted model requests for the real spawned worker across filesystem and task-lifecycle tools"
+    },
+    {
+      "id": "worker-write-receipt",
+      "pass": true,
+      "detail": "Real host returned a successful Created file receipt to the worker for tools.write"
+    },
+    {
+      "id": "worker-edit-receipt",
+      "pass": true,
+      "detail": "Real host returned a successful update receipt to the worker for tools.edit"
+    },
+    {
+      "id": "worker-read-receipt",
+      "pass": true,
+      "detail": "Real host returned the edited content on tools.read; no worker receipt contains the pre-edit content"
+    },
+    {
+      "id": "worker-claim-receipt",
+      "pass": true,
+      "detail": "Real host returned the existing coder attempt for tools.agent_teams_claim_task"
+    },
+    {
+      "id": "worker-in-progress-receipt",
+      "pass": true,
+      "detail": "Real host accepted the in_progress transition"
+    },
+    {
+      "id": "worker-completed-receipt",
+      "pass": true,
+      "detail": "Real host accepted the structured completed transition"
+    },
+    {
+      "id": "no-host-tool-error-in-worker-path",
+      "pass": true,
+      "detail": "All 6 worker tool_result receipts were error-free"
+    },
+    {
+      "id": "worker-returned-idle-after-completion",
+      "pass": true,
+      "detail": "Real host observed coder idle after task completion"
+    },
+    {
+      "id": "workspace-change-is-observable-uncommitted",
+      "pass": true,
+      "detail": "Git sees new fixture file; harness never commits it"
+    },
+    {
+      "id": "primary-recovery-journal-materialized",
+      "pass": true,
+      "detail": "Real host materialized primary side-effect journal generations, blob(s), head and recovery checkpoint while executing the worker tools"
+    },
+    {
+      "id": "primary-recovery-journal-committed-write-edit",
+      "pass": true,
+      "detail": "Real host journal recorded committed create (pre-image absent, 29-byte worker content) and committed modify (pre-image = worker bytes, post-image = 31-byte verified content) receipts with canonical tool names"
+    }
+  ],
+  "checks": [
+    {
+      "id": "initial-renderer-excerpt",
+      "detail": "New Session\nCtrl\n+\nN\nPlugins\nAutomation tasks\nTeams\nMore\nWorkspaces\nt14-fixture-workspace\nNew Session\nMore\nInto the Unknown\nPreview\nt14-fixture-workspace\nDescribe what you want to build, / commands, @ files or sessions\nWorkspace Write\nAgentTeams\nTemplates\nDeepSeek-V4.1-Flash\nHigh"
+    },
+    {
+      "id": "fresh-plugin-ui",
+      "detail": "AgentTeams controls present in disposable renderer"
+    },
+    {
+      "id": "approval-click",
+      "detail": "Real renderer Approve & Run clicked at 2026-12-31T17:15:20.478Z"
+    }
+  ],
+  "limitations": [
+    "Model responses come from a loopback Anthropic Messages test double, not a billed provider.",
+    "Screenshots are real renderer pixels captured over the packaged app CDP endpoint.",
+    "The model test double receives the host-authored prompts and tool results; it is deterministic and not an LLM quality or provider-billing test.",
+    "No DSH hardened sandbox, OS ACL confinement, linked-worktree rollback, budget denial, provider fallback or billing correctness is claimed by this team scenario.",
+    "The team scenario observes primary-workspace journal artifacts; it does not invoke rollback or exercise a scoped linked-worktree journal.",
+    "No user Desktop profile, session store or original workspace is used; all mutable app state is under a fresh temporary root."
+  ],
+  "artifacts": [
+    "01-staged-plan.png",
+    "02-approved-running.png",
+    "03-team-completed.png"
+  ],
+  "cleanup": {
+    "disposableRootRemoved": true
+  },
+  "disposableRoot": "<disposable-root>",
+  "workspace": {
+    "baselineCommit": "95048f71ab36a3afc06214de4d92fb7be1ed2ff2",
+    "branch": "main",
+    "disposable": true
+  },
+  "renderer": {
+    "urlScheme": "dsh-app://app",
+    "title": "DeepSeek Harness",
+    "composerVisible": true
+  },
+  "staged": {
+    "phase": "staged",
+    "approvedAt": null,
+    "members": [
+      {
+        "name": "coder",
+        "role": "coder"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "t1",
+        "subject": "Author the fixture file",
+        "status": "pending",
+        "assignee": "coder"
+      }
+    ]
+  },
+  "running": {
+    "observedAt": "2026-12-31T17:15:22.281Z",
+    "phase": "running",
+    "approvedAt": 1798737320456,
+    "tasks": [
+      {
+        "id": "t1",
+        "status": "claimed",
+        "assignee": "coder"
+      }
+    ],
+    "members": [
+      {
+        "name": "coder",
+        "role": "coder",
+        "status": "working"
+      }
+    ]
+  },
+  "team": {
+    "finalPhase": "running",
+    "approvedAt": 1798737320456,
+    "taskStates": [
+      {
+        "id": "t1",
+        "status": "completed",
+        "attempt": 1,
+        "assignee": "coder"
+      }
+    ],
+    "members": [
+      {
+        "name": "coder",
+        "role": "coder",
+        "status": "idle"
+      }
+    ]
+  },
+  "outputFile": {
+    "relativePath": "desktop-e2e-output.txt",
+    "existsInDisposableWorkspace": true,
+    "contentSha256": "8bac77e0b3659609b172833d2db2866ef3839cfa1d80f74e1f40fd97f675a723"
+  },
+  "gitAfter": [
+    "?? desktop-e2e-output.txt"
+  ],
+  "modelExchanges": [
+    {
+      "at": 1798737302844,
+      "actor": "title",
+      "model": "deepseek-flash",
+      "tools": [],
+      "messageCount": 0,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798737313209,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 1,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798737313212,
+      "actor": "title",
+      "model": "deepseek-flash",
+      "tools": [],
+      "messageCount": 1,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798737314702,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 3,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Team \"desktop-e2e-team\" plan created under <disposable-root>\\workspace\\.agent-teams\\desktop-e2e-team. It is staged: finish the roster and DAG, then wait for the user to edit and approve it. Do not start or approve it yourself.\nt1 [author]: Author the fixture file; assignee=coder; dependencies=\n{ e2eStage: 'create_submitted', ok: true }\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798737320550,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 5,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798737320626,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 1,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798737321370,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 7,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Team \"desktop-e2e-team\" — Disposable real Desktop E2E team\nLoop: running — Work remains on the shared task list; wait for the scheduler or complete owned tasks.\nViewing as: captain\nMembers (1):\n  - coder [coder] working/running · deepseek-official/deepseek-flash · reasoning high · policy coder\nTasks (1):\n  - t1 [claimed] work attempt 1 seed author Author the fixture file → coder\nDelivery: blocked (t1 (work) is not co"
+      ]
+    },
+    {
+      "at": 1798737326290,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 3,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "<path><disposable-root>\\workspace\\desktop-e2e-output.txt</path>\n<type>file</type>\n<content>\nCreated file\n</content>\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798737326367,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 5,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "The file <disposable-root>\\workspace\\desktop-e2e-output.txt has been updated successfully.\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798737326413,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 7,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "<path><disposable-root>\\workspace\\desktop-e2e-output.txt</path>\n<type>file</type>\n<content>\n1: desktop-e2e-created-by-verified\n\n(End of file - total 1 lines)\n</content>\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798737326459,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 9,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Task t1 claimed by coder (attempt 1, attempt_id 9f93dabb-040a-4ba4-9421-624e2245c649, status claimed).\nAuthor the fixture file\nUse tools.write to create desktop-e2e-output.txt with the exact text desktop-e2e-created-by-worker, then use tools.edit to replace worker with verified. Read the file back with tools.read and report its contents.\nKind: work\nObjective: \nIn scope: ; Out of scope: \nAcceptance: \nVerify: \nDependen"
+      ]
+    },
+    {
+      "at": 1798737326505,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 11,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Task t1 attempt 1 → in_progress\nOutput: Real host write, edit and read receipts verified; finalizing this disposable fixture task.\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798737326551,
+      "actor": "worker:coder",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 13,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Task t1 attempt 1 → completed\nOutput: Fixture file authored, edited and read back through real host tools; content verified desktop-e2e-created-by-verified.\n\nFile sandbox enforcement is partial on this host."
+      ]
+    },
+    {
+      "at": 1798737326676,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 9,
+      "resultCount": 0,
+      "resultErrors": 0,
+      "resultExcerpts": []
+    },
+    {
+      "at": 1798737327545,
+      "actor": "captain",
+      "model": "deepseek-flash",
+      "tools": [
+        "run_code"
+      ],
+      "messageCount": 11,
+      "resultCount": 1,
+      "resultErrors": 0,
+      "resultExcerpts": [
+        "Team \"desktop-e2e-team\" — Disposable real Desktop E2E team [deliverable]\nLoop: deliverable — All required work and quality gates passed. The captain may report delivery.\nViewing as: captain\nMembers (1):\n  - coder [coder] idle/ready · deepseek-official/deepseek-flash · reasoning high · policy coder\nTasks (1):\n  - t1 [completed] work attempt 1 seed author Author the fixture file → coder\n      output: Fixture file autho"
+      ]
+    }
+  ],
+  "stateFiles": [
+    "control-center.json",
+    "inbox",
+    "operations-governance.json",
+    "recovery-checkpoint.json",
+    "side-effects",
+    "side-effects/journal",
+    "side-effects/journal/blobs",
+    "side-effects/journal/blobs/78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+    "side-effects/journal/generations",
+    "side-effects/journal/generations/00000000000000000001.json",
+    "side-effects/journal/generations/00000000000000000002.json",
+    "side-effects/journal/generations/00000000000000000003.json",
+    "side-effects/journal/generations/00000000000000000004.json",
+    "side-effects/journal/head.json",
+    "team.json"
+  ],
+  "auditFiles": [
+    "operations-governance.json",
+    "recovery-checkpoint.json"
+  ],
+  "recoveryJournal": {
+    "primary": {
+      "generations": 4,
+      "blobs": 1,
+      "headPresent": true,
+      "checkpointPresent": true,
+      "finalReceipts": [
+        {
+          "note": "tool:write",
+          "operation": "create",
+          "target": "desktop-e2e-output.txt",
+          "status": "committed",
+          "preImage": {
+            "exists": false,
+            "sha256": null,
+            "size": null
+          },
+          "postImage": {
+            "exists": true,
+            "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+            "size": 29
+          }
+        },
+        {
+          "note": "tool:edit",
+          "operation": "modify",
+          "target": "desktop-e2e-output.txt",
+          "status": "committed",
+          "preImage": {
+            "exists": true,
+            "sha256": "78877ea72e97da50ac8428a17064583ca39d730e156c15ead8e2c69d5884014e",
+            "size": 29
+          },
+          "postImage": {
+            "exists": true,
+            "sha256": "8bac77e0b3659609b172833d2db2866ef3839cfa1d80f74e1f40fd97f675a723",
+            "size": 31
+          }
+        }
+      ],
+      "headGeneration": 4
+    },
+    "scopedLinkedWorktreeExercised": false
+  },
+  "finishedAt": "2026-12-31T17:15:28.840Z"
+}

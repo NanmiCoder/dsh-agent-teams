@@ -1,0 +1,169 @@
+{
+  "schema": "agent-teams-template-draft-desktop-evidence",
+  "version": 1,
+  "generatedAt": "2026-12-31T20:26:43.091Z",
+  "status": "passed",
+  "assertions": 11,
+  "passed": 11,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "installed packaged Desktop launched and real dsh-app page inspected",
+      "status": "passed"
+    },
+    {
+      "name": "real keyboard input established a distinct 142-character old draft",
+      "status": "passed"
+    },
+    {
+      "name": "library Use draft was visible and explicitly invoked",
+      "status": "passed"
+    },
+    {
+      "name": "old draft was replaced immediately after Use draft",
+      "status": "passed"
+    },
+    {
+      "name": "rendered paragraph texts exactly equal independently rebuilt intended draft (779 chars, 13 lines)",
+      "status": "passed"
+    },
+    {
+      "name": "draft remained exact and visible at +300, +700, +1500 and +3000 ms",
+      "status": "passed"
+    },
+    {
+      "name": "real rich editor still focused with final intended draft",
+      "status": "passed"
+    },
+    {
+      "name": "host reported success only after verified replacement",
+      "status": "passed"
+    },
+    {
+      "name": "quick dialog and library closed after confirmed insertion",
+      "status": "passed"
+    },
+    {
+      "name": "saved template store byte-for-byte unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "no probe or page exceptions recorded",
+      "status": "passed"
+    }
+  ],
+  "boundary": {
+    "kind": "real installed packaged Desktop probe with disposable isolated profile copy",
+    "hostExecutable": "C:\\Users\\Trung\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe (installed packaged Electron app)",
+    "hostRuntime": "Electron 44.11.5; actual installed dsh-client-ui-conversation Lexical composer",
+    "pluginUnderTest": "Current repository compiled lib/client.js and lib/client/** overlaid into a disposable COPY of the isolated t17 profile plugin directory.",
+    "notTestedOrClaimed": [
+      "Not an installation onto the normal C:\\Users\\Trung\\.dsh profile.",
+      "Not a repacked or republished candidate tarball; retained t17 evidence root was not edited.",
+      "No message was sent, approved, or executed; the probe set an offline localhost placeholder endpoint and used no model provider.",
+      "No claim of durable automated regression; platform-engineer t30 owns that."
+    ]
+  },
+  "probe": {
+    "script": "docs/template-draft-verification/probe-desktop.mjs (archived; credential-shaped offline placeholder environment literal normalized; behavior otherwise identical)",
+    "originalOutputDirectory": "C:\\Users\\Trung\\AppData\\Local\\Temp\\t29-composer-probe-20270101",
+    "cleanup": "Probe process was stopped by the script after capturing final state."
+  },
+  "observation": {
+    "typedOldDraft": {
+      "text": "Old draft from the user that must be replaced when choosing a template. Do not send this; keep approval manual and review the new draft first.",
+      "chars": 142,
+      "paragraphs": 1
+    },
+    "intendedDraft": {
+      "chars": 779,
+      "lines": 13,
+      "sha256": "d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b"
+    },
+    "actualAfterUse": {
+      "topLevelParagraphs": 13,
+      "textFromManagedParagraphs": "/agent-teams Disposable real Desktop E2E team\n\nPlan an AgentTeams crew from the suggestions below. Check the current team state first: if a team already exists, continue it without recreating members; otherwise prepare only the approval-required staged plan and stop for my review. Do not approve, spawn, or start anything before I confirm.\n\nUse team template “Desktop E2E Verified Template” (desktop-e2e-verified-template · v1) to organize this work.\n\nSuggested roster (1 agent):\n1. coder: You are the disposable E2E coder. Only touch files inside this disposable workspace.\n\nSeeded tasks (coordinate in dependency order):\n- [t1] Author the fixture file → coder\n\nYou may refine roles and task dependencies while planning. Keep the plan minimal and wait for my explicit approval.",
+      "paragraphTextSha256": "d5fdd6ad94c24c2e4dc2ea02e32a40b4ce495973ebaa44fcf06e8168122ab61b",
+      "visualInnerTextChars": 796
+    },
+    "browserInnerTextNote": "Chromium innerText inserts extra visual newlines around managed empty paragraphs (796 chars vs 779 intended); host text projection and actual paragraph contents match intended exactly.",
+    "notice": [
+      "Completed",
+      "Template draft inserted into the composer. Review it, then send it when ready."
+    ],
+    "storeUnchanged": true
+  },
+  "rootCause": {
+    "before": "fillContentEditable used document.execCommand(\"insertText\") and returned true immediately on its boolean result; fallback overwrote textContent and always returned true. Host rich composer is a controlled Lexical editor, so success was reported when the user-visible draft had not been verified. Deferred console return also reported success before any retry completed.",
+    "fix": "Read official inputActions.setDraft passed by the real host to session composer slots; bridge it only for the matching mounted toolbar editor; invoke it once and verify the resulting real managed Lexical paragraph DOM exactly against intended text. Missing writer, mismatch or exceptions return false. Async console return emits an outcome only after verified replacement, bounded exhaustion reports false, cancellation settles without success. Dialog/library remain open pending the Promise and only close on true."
+  },
+  "artifacts": {
+    "lib/client.js": {
+      "bytes": 1726997,
+      "sha256": "4cfbc90dae98ff42a1ccc1044ad936a568b96b33d8c416ab2f89a110dcc07568",
+      "modifiedAt": "2026-12-31T20:24:54.127Z"
+    },
+    "lib/client.js.map": {
+      "bytes": 1883079,
+      "sha256": "469a3a1d6e293649b9f101fa4afcfbaf9ae7c50b66792d4eedcb9f9268440b9a",
+      "modifiedAt": "2026-12-31T20:24:54.129Z"
+    },
+    "lib/client/composer-draft.js": {
+      "bytes": 8091,
+      "sha256": "a02933fc4c6b81e88a8e59045083f6de0fa57e3783be83cc26aa2638b9f7c78d",
+      "modifiedAt": "2026-12-31T20:23:47.527Z"
+    },
+    "lib/client/TeamTemplatePicker.js": {
+      "bytes": 15132,
+      "sha256": "efa19c59f6d0986130e312aa9112a8222176207434cb92c38739207345fd4659",
+      "modifiedAt": "2026-12-31T20:23:47.568Z"
+    },
+    "lib/client/TemplateLibrary.js": {
+      "bytes": 43226,
+      "sha256": "bdc7cfb768f7f2b5bb086df5bedb38ce3fd738f6c42b793e166cea8b51eb7917",
+      "modifiedAt": "2026-12-31T20:23:47.558Z"
+    },
+    "lib/client/TeamConsole.js": {
+      "bytes": 11403,
+      "sha256": "da25d70d75fcfe6bb7b25b428c3c5b1ff1788685d235be6e0ed37c9a3afe2e81",
+      "modifiedAt": "2026-12-31T20:23:47.575Z"
+    },
+    "lib/client/index.js": {
+      "bytes": 12560,
+      "sha256": "1830df0d09dfa9df3ccd7135a0bb7522fceb40a49360a7d277898b98f68b1953",
+      "modifiedAt": "2026-12-31T20:23:47.602Z"
+    },
+    "lib/client/locales.js": {
+      "bytes": 311547,
+      "sha256": "6ff4230d611b0c5e8819ae12919fe4629c202b1922443a4936d0cc4c1f39c829",
+      "modifiedAt": "2026-12-31T20:23:47.084Z"
+    },
+    "lib/types/client/composer-draft.d.ts": {
+      "bytes": 2112,
+      "sha256": "865c1ca6c940e351d2694c7701c5d813ef608430cec8e03abfcf255a8d898baa",
+      "modifiedAt": "2026-12-31T20:23:47.528Z"
+    }
+  },
+  "screenshots": [
+    "docs/template-draft-verification/desktop-before-use-typed.png",
+    "docs/template-draft-verification/desktop-library-row-visible.png",
+    "docs/template-draft-verification/desktop-after-use-immediate.png",
+    "docs/template-draft-verification/desktop-after-use-300.png",
+    "docs/template-draft-verification/desktop-after-use-700.png",
+    "docs/template-draft-verification/desktop-after-use-1500.png",
+    "docs/template-draft-verification/desktop-after-use-3000.png"
+  ],
+  "tests": {
+    "typecheck": "npx tsc -p tsconfig.client.json --noEmit exit 0",
+    "namedSuite": "node --test --test-reporter=spec scripts/team-console-ui.test.mjs exit 0; 16 tests, 16 pass, 0 fail (~234ms)",
+    "regression": "node --test --test-reporter=spec scripts/team-console-ui.test.mjs scripts/template-library.test.mjs scripts/template-studio-ui.test.mjs scripts/control-center-ui.test.mjs scripts/observability-ui.test.mjs scripts/fallback-policy-ui.test.mjs scripts/member-controls.test.mjs scripts/operations-hub-ui.test.mjs scripts/operations-ui.test.mjs exit 0; 146 tests, 146 pass, 0 fail, 0 skipped",
+    "bundle": "npx tsdown exit 0; lib/client.js 1726997 bytes sha256 4cfbc90dae98ff42a1ccc1044ad936a568b96b33d8c416ab2f89a110dcc07568 at 2026-12-31T20:24:54.127Z"
+  },
+  "limits": [
+    "Real packaged Desktop evidence covers the EN library “Use draft” path replacing an existing nonempty single-paragraph draft with a multiline template draft.",
+    "ZH localized copy and quick-dialog/deferred console paths are covered by unit/SSR or fake-DOM tests, not asserted as real-host visual coverage here.",
+    "Existing already-equal managed drafts rely on the host setDraft no-op plus paragraph verification; unit-covered, not separately re-probed on the final clean bundle.",
+    "Host upgrades may change Lexical markup: unrecognized markup falls back to visible innerText and fails closed with truthful retryable error rather than false success.",
+    "No real model request, template mutation, approval, worker spawn or automatic send is performed by the draft insertion path."
+  ]
+}

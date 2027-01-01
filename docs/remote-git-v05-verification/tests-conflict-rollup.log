@@ -1,0 +1,11 @@
+✔ isolated conflict workflow inspects ours/theirs/base and diff, resolves by choice and agent assistance without touching primary, and selectively restores journaled edits (6088.4077ms)
+✔ project rollup integrates multiple team worktrees in queue order only after explicit per-item approvals and survives reopen (11178.8106ms)
+✔ rollup blocks conflicted and unapproved later teams, never reorders silently, and allows continuing past a blocked team only with explicit approval for the rest (19852.455ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 37214.7219

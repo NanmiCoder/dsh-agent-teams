@@ -183,13 +183,17 @@ class MockRuntimeControlAdapter extends LlmAdapter {
       } else {
         const attemptId = toolText.match(/attempt_id ([^,\s)]+)/)?.[1]
         assert.ok(attemptId, 'coder must see attempt_id from claim_task')
+        // Explicit resume revives the open t1 attempt with a fresh fencing token in the prompt.
+        // Member write-backs for a revived attempt must echo that token (v0.3 recovery fence).
+        const fencingToken = userText.match(/fencing_token=([A-Za-z0-9_-]+)/)?.[1]
+        assert.ok(fencingToken, 'coder must see fencing_token from the resumed prompt')
         const updates = calls.filter((c) => c.name === 'agent_teams_update_task')
         if (updates.length === 0) {
-          chunks = toolCallChunks('agent_teams_update_task', { task_id: 't1', status: 'in_progress', attempt_id: attemptId })
+          chunks = toolCallChunks('agent_teams_update_task', { task_id: 't1', status: 'in_progress', attempt_id: attemptId, fencing_token: fencingToken })
         } else if (updates.length === 1) {
-          chunks = toolCallChunks('agent_teams_update_task', { task_id: 't1', status: 'completed', output: 'CODER_T1_DONE', attempt_id: attemptId })
+          chunks = toolCallChunks('agent_teams_update_task', { task_id: 't1', status: 'completed', output: 'CODER_T1_DONE', attempt_id: attemptId, fencing_token: fencingToken })
         } else if (!names.includes('agent_teams_send_message')) {
-          chunks = toolCallChunks('agent_teams_send_message', { to: 'captain', content: 'CODER_REPORT_OK', source_task_id: 't1', source_attempt_id: attemptId })
+          chunks = toolCallChunks('agent_teams_send_message', { to: 'captain', content: 'CODER_REPORT_OK', source_task_id: 't1', source_attempt_id: attemptId, fencing_token: fencingToken })
         } else {
           chunks = textChunks('CODER_FINISHED')
         }

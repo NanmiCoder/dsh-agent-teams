@@ -1,6 +1,7 @@
 // #272: notify the captain once when a resident member parks an open attempt.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { realpathSync } from 'node:fs'
 import fsPromises, { mkdtemp, rm } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -18,7 +19,10 @@ async function eventually(predicate) {
 }
 
 async function fixture(t, status = 'in_progress', dispatch = async () => {}) {
-  const workspace = await mkdtemp(join(tmpdir(), 'issue272-'))
+  // The scheduler canonicalizes member cwd before deriving its state root,
+  // lock key, and member lane. Address that same canonical workspace in the
+  // fixture so its locks, reads, and staged-write hooks share those keys.
+  const workspace = realpathSync.native(await mkdtemp(join(tmpdir(), 'issue272-')))
   const root = join(workspace, '.agent-teams')
   const lockKey = `team:${root}:test`
   const session = id => ({ id, header: { cwd: workspace, seedLength: 0 }, events: [], append() {} })

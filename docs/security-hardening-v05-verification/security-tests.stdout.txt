@@ -1,0 +1,48 @@
+exitCode: 0
+
+✔ full export verifies its chain and rejects a missing, failing or inconsistent declared local verification (24.2381ms)
+✔ team-filtered export treats omitted other-team records as warnings while still rejecting tampering and unsound linkages (36.1985ms)
+✔ empty team-filtered view with a full-store trusted head warns instead of claiming tamper or completeness (11.0204ms)
+✔ limited tail exports after real segment rotation verify as partial windows, while a wrong retained boundary is tamper (1645.7515ms)
+✔ role matrix defaults, narrowing overrides and unknown-role fail-closed classification (3.3885ms)
+✔ runtime enforces role tool/process/network gates before approval and narrows reviewer sandbox to read-only (98.9418ms)
+✔ encrypted vault: AES-256-GCM at rest, AAD-bound versions, tamper and wrong-key fail closed, scrubbing (26.0501ms)
+✔ runtime vault + execution-boundary redemption: secrets stay out of audit/disk/return values, roles gate redemption, leases are single-use (134.8108ms)
+✔ emergency stop is durable, denies further calls, aborts in-flight execution and revokes active leases until cleared (74.0278ms)
+✔ approval preview exposes sanitized network targets and flags private/special destinations (7.309ms)
+✔ Windows icacls parser accepts only a single-line current-user ACE and rejects inherited or foreign grants (0.8093ms)
+✔ audit hash chain verifies across rotated segments and read API stays compatible (3563.545ms)
+✔ audit verification detects content edits, deletion, reordering, forgery and suffix truncation (128.775ms)
+✔ audit verification reports legacy, empty, torn-tail, missing-anchor and retention-boundary states honestly (3367.1679ms)
+✔ redaction covers structured credential formats and audit entries never retain raw secrets (4.1128ms)
+✔ file change previews are redacted unified diffs with bounded output and risk labels (5.2084ms)
+✔ shell and generic previews are bounded, redacted and carry heuristic risk signals without being a sandbox (56.7921ms)
+✔ network policy metadata defaults to deny, https-only, and rejects malformed allowlist entries (5.0893ms)
+✔ network evaluation allows only matching scheme, host, wildcard and port; denies private/opaque/unparseable targets (1.4384ms)
+✔ secret lease broker stores references/leases only and enforces expiry, revocation, agent/task binding and uses (31.351ms)
+✔ host sandbox adapter describes capabilities honestly and assessments fail closed (0.9025ms)
+✔ confineMemberArgv wraps only with attested confinement and never returns an unconfined fallback (0.7212ms)
+✔ security config validates hardening fields without changing legacy defaults (0.4987ms)
+✔ hardened requireHostSandbox fails closed for every call when confinement is absent, unsafe or partial-only (37.6251ms)
+✔ hardened requireHostSandbox admits confined partial backends only at the confined level and keeps approval mandatory (18.2629ms)
+✔ network policy is enforced on network-classified member calls in any mode, before approval, and can be reconfigured (36.0152ms)
+✔ runtime secret lease broker keeps audit/store metadata-only and enforces expiry and failures (21.009ms)
+✔ runtime secret broker fails closed when hardened audit cannot record a lease (7.9374ms)
+✔ security config defaults, validation and risk classification are conservative (4.4155ms)
+✔ hardened mode refuses to start when host tool hooks cannot be installed (1.113ms)
+✔ standard mode preserves legacy calls without approval and still writes metadata-only audit (22.9954ms)
+✔ hardened mode fails closed without host approval or durable audit; read-only calls stay usable (20.3156ms)
+✔ hardened approvals are per-call and audit records allowed, denied, failed and cancelled outcomes (117.2486ms)
+✔ helper agents inherit member mediation through the durable parent-session chain (18.0319ms)
+✔ audit redaction bounds and strips credentials, control characters and raw arguments (11.2394ms)
+✔ audit rotation retains bounded recent segments and serves scoped chronological snapshots (4755.5792ms)
+✔ sandbox capability reporting is honest and member mode is applied only in hardened mode once per session (16.771ms)
+✔ authenticated read-only security route validates scope and hides backend failures (2.5816ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7441.5537

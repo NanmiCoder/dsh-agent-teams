@@ -7,8 +7,9 @@
  * idle edge and every task-graph mutation attempts one atomic claim and wakes
  * the selected durable member. A resident member that becomes idle while it
  * still owns an open attempt is parked: only an explicit captain reassignment
- * may rotate that capability. Automatic retry is reserved for cold recovery,
- * when this process has not observed the durable owner settle its open attempt.
+ * may rotate that capability. Automatic fresh attempts are limited to cold
+ * recovery of an unobserved durable owner and configured backoff retries of
+ * terminal transient member failures on the same task and member.
  * @module dsh-agent-teams/scheduler
  */
 import type { Context } from '@deepseek-ai/cordis';
@@ -22,6 +23,15 @@ export interface SchedulerConfig {
     readonly stateDir: string;
     readonly executionPrompt?: string;
     readonly dispatch?: (captain: Agent, teamId: string, memberName: string, text: string, signal: AbortSignal, mode: 'queue' | 'steer', attemptId?: string) => Promise<boolean>;
+    /** Running-task cap; 0 keeps legacy unlimited behavior. */
+    readonly maxConcurrentTasks?: number;
+    /** Observe genuine host running/idle transitions of a team member (used for budget heartbeats/progress/settlement, never synthesized). */
+    readonly onMemberStatus?: (input: {
+        workspace: string;
+        teamId: string;
+        memberId: string;
+        status: 'running' | 'idle';
+    }) => Promise<void> | void;
 }
 export interface TeamScheduler {
     /** Try to give every genuinely idle/ready member one unit of ready work. */
@@ -55,6 +65,10 @@ export interface DispatchTicket {
     readonly previousAttemptId?: string;
     readonly previousResult?: Pick<TeamTask, 'output' | 'verdict' | 'findings' | 'changedPaths' | 'acceptanceResults' | 'commandsRun'>;
     readonly handoffProgress?: TeamTask['handoffProgress'];
+    /** Automatic retry generation that produced this fresh attempt. */
+    readonly retryCount?: number;
+    readonly retryCode?: string;
+    readonly retryReason?: string;
     readonly subject: string;
     readonly description?: string;
     readonly teamDescription?: string;

@@ -1,0 +1,274 @@
+{
+  "ok": true,
+  "probe": "agent-teams-background-supervisor-real-host",
+  "startedAt": "2027-01-01T08:36:30.486Z",
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v24.24.0",
+    "osType": "Windows_NT",
+    "osRelease": "10.0.26300",
+    "osVersion": "Windows 11 Pro"
+  },
+  "notes": [
+    "All parent, worker and watchdog processes here are real OS child processes; no clocks or timers are mocked.",
+    "The executor fixture is trusted probe code, not a model or a production DSH tool loop.",
+    "Scenario D uses Windows taskkill /T /F on the direct host parent. It does not simulate a DSH Desktop shutdown or a Windows Job Object close."
+  ],
+  "A_parentExitSurvival": {
+    "passed": true,
+    "runId": "run_6052bc0e-4e9d-47e1-b2a0-c47f60e33350",
+    "parentPid": 47008,
+    "workerPid": 37028,
+    "workerId": "w_e562c094-592b-442f-9c5c-af8554ea897c",
+    "parentExitStatus": 0,
+    "effectsAtParentExit": [],
+    "finalStatus": "completed",
+    "workerStarts": 1,
+    "fenceGeneration": 1,
+    "workerPidAliveAtReport": false,
+    "effects": [
+      "parent-exit-1",
+      "parent-exit-2"
+    ],
+    "stepStatuses": [
+      [
+        "parent-exit-1",
+        "completed",
+        1
+      ],
+      [
+        "parent-exit-2",
+        "completed",
+        1
+      ]
+    ],
+    "disposeLinesForWorker": 1,
+    "events": [
+      "run_created",
+      "worker_spawned",
+      "lease_acquired",
+      "run_started",
+      "step_started",
+      "step_completed",
+      "step_started",
+      "step_completed",
+      "lease_released",
+      "run_completed"
+    ]
+  },
+  "B_externalCliWorkerAfterHostExit": {
+    "passed": true,
+    "runId": "run_df70a0af-315a-45ba-b482-7ff3f3a0219f",
+    "hostParentPid": 43828,
+    "cliWorkerPid": 40188,
+    "workerId": "w_external_probe",
+    "hostExitedBeforeLaunch": true,
+    "hostWorkerStartsCounter": 0,
+    "finalStatus": "completed",
+    "fenceGeneration": 1,
+    "effects": [
+      "external-cli-1",
+      "external-cli-2"
+    ],
+    "stepStatuses": [
+      [
+        "external-cli-1",
+        "completed",
+        1
+      ],
+      [
+        "external-cli-2",
+        "completed",
+        1
+      ]
+    ],
+    "cliWorkerAliveAfterCompletion": false,
+    "events": [
+      "run_created",
+      "lease_acquired",
+      "run_started",
+      "step_started",
+      "step_completed",
+      "step_started",
+      "step_completed",
+      "lease_released",
+      "run_completed"
+    ]
+  },
+  "C_detachedWatchdogCrashRecovery": {
+    "passed": true,
+    "runId": "run_81117e2f-9f94-4145-83ba-906d3671a383",
+    "hostParentPid": 45368,
+    "originalWorkerPid": 37400,
+    "originalWorkerId": "w_dfd757a2-f5a1-40b6-8d5c-7b13b77894a5",
+    "watchdogCommand": [
+      "node",
+      "lib/background-supervisor.js",
+      "watchdog",
+      "--state-root",
+      "<stateRoot>",
+      "--store-file",
+      "C:\\Users\\Trung\\AppData\\Local\\Temp\\agentteams-bg-probe-QYzo5M\\background\\supervisor.sqlite",
+      "--interval-ms",
+      "80",
+      "--digest-interval-ms",
+      "200",
+      "--auto-recover",
+      "--max-ticks",
+      "40"
+    ],
+    "watchdogPid": 32948,
+    "watchdogDetached": true,
+    "watchdogExit": {
+      "code": 0,
+      "signal": null
+    },
+    "watchdogStdoutBytes": 25049,
+    "watchdogStderr": "",
+    "watchdogTickCount": 40,
+    "launchingTickCount": 1,
+    "recoveryPendingSkipTicks": 1,
+    "finalStatus": "completed",
+    "workerStarts": 2,
+    "fenceGeneration": 2,
+    "replacementWorkerPid": 15076,
+    "replacementWorkerId": "w_a2d504b3-10b3-4775-a73b-615b284210bd",
+    "effects": [
+      "watch-1",
+      "watch-2",
+      "watch-2",
+      "watch-3"
+    ],
+    "stepStatuses": [
+      [
+        "watch-1",
+        "completed",
+        1
+      ],
+      [
+        "watch-2",
+        "completed",
+        2
+      ],
+      [
+        "watch-3",
+        "completed",
+        1
+      ]
+    ],
+    "events": [
+      "run_created",
+      "worker_spawned",
+      "lease_acquired",
+      "run_started",
+      "step_started",
+      "step_completed",
+      "step_started",
+      "alert_raised",
+      "alert_raised",
+      "worker_spawned",
+      "lease_acquired",
+      "alert_raised",
+      "step_reset_retry_safe",
+      "step_started",
+      "step_completed",
+      "step_started",
+      "step_completed",
+      "lease_released",
+      "run_completed"
+    ],
+    "alerts": [
+      {
+        "kind": "worker_heartbeat_stale",
+        "severity": "critical",
+        "status": "open",
+        "occurrences": 8
+      },
+      {
+        "kind": "worker_lease_expired",
+        "severity": "critical",
+        "status": "open",
+        "occurrences": 2
+      },
+      {
+        "kind": "lease_expired_takeover",
+        "severity": "warning",
+        "status": "open",
+        "occurrences": 1
+      }
+    ],
+    "digestCount": 15,
+    "retrySafeReplayObserved": true,
+    "disposeOriginal": 0,
+    "disposeReplacement": 1
+  },
+  "D_windowsTaskkillTreeBehavior": {
+    "passed": true,
+    "hostParentPid": 46388,
+    "originalWorkerPid": 46656,
+    "originalWorkerId": "w_87d4553f-02e6-4a06-9a5c-103a7b6df7de",
+    "taskkillCommand": "taskkill /PID 46388 /T /F",
+    "taskkillExitCode": 0,
+    "taskkillOutput": "SUCCESS: The process with PID 45396 (child process of PID 46388) has been terminated.\r\nSUCCESS: The process with PID 46656 (child process of PID 46388) has been terminated.\r\nSUCCESS: The process with PID 46388 (child process of PID 43968) has been terminated.",
+    "parentExited": true,
+    "workerAliveAfterTreeKill": false,
+    "observedBehavior": "Windows taskkill /T /F killed the host parent and the detached worker together; the expired durable lease was recovered by a fresh worker.",
+    "probeForceKilledWorkerForCleanup": false,
+    "afterTreeKill": {
+      "status": "running",
+      "fenceGeneration": 1,
+      "leaseActive": true,
+      "leaseExpiresAt": 1798792599299
+    },
+    "recoveredStatus": "blocked",
+    "blockedReason": "effect_outcome_unknown",
+    "workerStarts": 2,
+    "fenceGeneration": 2,
+    "replacementWorkerPid": 40052,
+    "stepStatuses": [
+      [
+        "tree-sleep",
+        "unknown",
+        1
+      ],
+      [
+        "tree-after",
+        "pending",
+        0
+      ]
+    ],
+    "effects": [],
+    "alerts": [
+      {
+        "kind": "worker_lease_expired",
+        "severity": "critical"
+      },
+      {
+        "kind": "worker_heartbeat_stale",
+        "severity": "critical"
+      },
+      {
+        "kind": "lease_expired_takeover",
+        "severity": "warning"
+      },
+      {
+        "kind": "effect_outcome_unknown",
+        "severity": "critical"
+      }
+    ],
+    "semantics": "A forced process-tree termination is treated as an interrupted non-retry-safe effect: the replacement worker records effect_outcome_unknown and blocks instead of repeating or advancing."
+  },
+  "summary": {
+    "runs": 4,
+    "allScenariosPassed": true
+  },
+  "cleanup": {
+    "removedStateRoot": true,
+    "trackedProcessCount": 10,
+    "remainingTrackedProcesses": [],
+    "processesStillAlive": 0
+  },
+  "finishedAt": "2027-01-01T08:36:40.093Z",
+  "durationMs": 9607
+}

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises'
+import { symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerHooks } from 'node:module'
@@ -44,6 +45,7 @@ import {
   listHostModelCatalog,
 } from '../lib/members.js'
 import { drainMemberChildren, isMaintenanceActivation } from '../lib/harness-compat.js'
+import { installTeamScheduler } from '../lib/scheduler.js'
 import { readSessionTelemetry } from '../lib/telemetry.js'
 import { assembleTeamSnapshot, collectTeamsActivity } from '../lib/snapshot.js'
 import { en } from '../lib/client/locales.js'
@@ -1655,4 +1657,74 @@ test('StagingPlanEditor renders per-member checkboxes alongside the batch model 
   assert.ok(html.includes('data-staged-batch-models'))
   assert.ok(html.includes('data-plan-member-select="alice"'))
   assert.ok(html.includes('data-plan-member-select="bob"'))
+})
+
+test('alias-spelled and canonical workspace spellings share one scheduler member lane', async (t) => {
+  // A real junction (NTFS) / directory symlink reproduces the hosted Windows 8.3 alias shape without changing file contents.
+  // Primary state stays at the canonical spelling; live status events and scheduler kicks must not create a second lock or queue.
+  const workspace = await mkdtemp(join(tmpdir(), 'agent-teams-alias-lane-'))
+  const alias = workspace + '-junction'
+  symlinkSync(workspace, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  t.after(async () => {
+    try { unlinkSync(alias) } catch {}
+    await rm(workspace, { recursive: true, force: true })
+  })
+  const stateRoot = join(workspace, '.agent-teams')
+  const now = Date.now()
+  const captain = makeFakeAgent('cap-alias', workspace, { status: 'running' })
+  const alice = makeFakeAgent('mem-alice-alias', workspace, { status: 'idle', parentSession: 'cap-alias' })
+  const agents = new Map([[captain.id, captain], [alice.id, alice]])
+  const listeners = new Map()
+  const ctx = {
+    logger: { warn() {}, debug() {}, info() {} },
+    agents: { get: (id) => agents.get(id), list: () => [...agents.values()] },
+    effect(callback) { return callback() },
+    on(name, callback) { listeners.set(name, callback); return () => listeners.delete(name) },
+    subagents: { followup: async () => 'notice', drainChildren: async () => {}, rootOf: null },
+  }
+  await createTeamDir(stateRoot, {
+    id: 'alias-team', name: 'Alias Team', captainSessionId: captain.id, createdAt: now, phase: 'running', taskSeq: 1,
+    runtimeControl: initialRunningRuntimeControl(now),
+    members: [{ id: alice.id, name: 'alice', role: 'backend', provider: 'deepseek-official', model: 'deepseek-chat', joinedAt: now, status: 'working' }],
+    tasks: [{ id: 't1', subject: 'Alias work', description: 'Exercise shared scheduler identity', status: 'pending', assignee: 'alice', dependencies: [], attempt: 0, createdAt: now, updatedAt: now }],
+  })
+  let releaseFirst
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve })
+  let markFirstStarted
+  const firstStarted = new Promise((resolve) => { markFirstStarted = resolve })
+  const starts = []
+  const scheduler = installTeamScheduler(ctx, {
+    stateDir: '.agent-teams',
+    async dispatch(_captain, _teamId, memberName) {
+      const ordinal = starts.push(memberName)
+      if (ordinal === 1) {
+        markFirstStarted()
+        await firstGate
+      }
+      return true
+    },
+  })
+  // First kick uses the host's alias spelling; it blocks inside dispatch while its member lane is held.
+  const first = scheduler.kickMember(alias, 'alias-team', 'alice', captain)
+  const startOutcome = await Promise.race([
+    firstStarted.then(() => 'started'),
+    first.then(() => 'settled-without-dispatch', () => 'rejected'),
+    new Promise((resolve) => { const timer = setTimeout(() => resolve('start-timeout'), 3000); timer.unref?.() }),
+  ])
+  assert.equal(startOutcome, 'started', 'alias kick reaches the one dispatch hook')
+  assert.deepEqual(starts, ['alice'])
+  const second = scheduler.kickMember(workspace, 'alias-team', 'alice', captain)
+  const outcome = await Promise.race([
+    second.then(() => 'settled'),
+    new Promise((resolve) => setTimeout(() => resolve('waiting'), 150)),
+  ])
+  assert.equal(outcome, 'waiting', 'canonical kick must wait behind an in-flight alias kick')
+  assert.deepEqual(starts, ['alice'], 'no second dispatch may enter the same member lane concurrently')
+  releaseFirst()
+  await Promise.all([first, second])
+  assert.deepEqual(starts, ['alice', 'alice'], 'the queued canonical kick runs only after the alias kick releases the lane')
+  const stored = await readTeam(stateRoot, 'alias-team')
+  assert.equal(stored.tasks[0].status, 'claimed', 'the queued dispatches allocated one durable open attempt in canonical state')
+  assert.ok(Number.isInteger(stored.tasks[0].attempt) && stored.tasks[0].attempt >= 1, 'both dispatches were recorded as durable attempts')
+  assert.ok(stored.tasks[0].attemptId, 'the durable task attempt is allocated in the canonical state')
 })

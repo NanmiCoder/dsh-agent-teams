@@ -1,0 +1,581 @@
+{
+  "task": "t12 collaborative control-center UI and accessible task graph",
+  "status": "passed",
+  "generatedAt": "2026-12-31T14:44:27.908Z",
+  "assertions": 121,
+  "passed": 121,
+  "failed": 0,
+  "pageErrors": [],
+  "screenshots": [
+    "desktop-en-loading.png",
+    "desktop-en-overview.png",
+    "desktop-en-graph.png",
+    "desktop-en-stale.png",
+    "desktop-en-initial-error.png",
+    "desktop-en-notifications-before.png",
+    "desktop-en-notifications-read.png",
+    "desktop-en-paused-form.png",
+    "desktop-en-instruction-conflict.png",
+    "desktop-en-instruction-pending.png",
+    "desktop-en-resume-dialog.png",
+    "desktop-en-resumed.png",
+    "desktop-en-thread-checkin.png",
+    "desktop-en-new-thread-submitting.png",
+    "desktop-en-new-thread-queued.png",
+    "desktop-en-reply-failed.png",
+    "desktop-en-reply-threaded.png",
+    "desktop-en-dark-overview.png",
+    "desktop-en-dark-threads.png",
+    "desktop-en-dark-graph.png",
+    "desktop-zh-overview.png",
+    "desktop-zh-graph.png",
+    "desktop-zh-threads.png",
+    "desktop-zh-notifications.png",
+    "desktop-zh-instructions.png",
+    "desktop-zh-resume-dialog.png",
+    "mobile-en-overview.png",
+    "mobile-en-graph.png",
+    "mobile-en-graph-table.png",
+    "mobile-en-instructions.png",
+    "mobile-en-threads.png",
+    "mobile-en-notifications.png",
+    "mobile-en-resume-dialog.png",
+    "mobile-zh-overview.png",
+    "mobile-zh-threads.png",
+    "mobile-zh-notifications.png",
+    "mobile-zh-graph.png",
+    "mobile-zh-resume-dialog.png"
+  ],
+  "boundary": {
+    "component": "Real compiled lib/client/ControlCenter.js + TaskGraphInsights.js + team-graph.js with lib/client/locales.js, bundled locally by rolldown.",
+    "api": "MOCK: scripts/fixtures/control-center-browser-mock.js is a synthetic, in-memory, stateful fixture mirroring documented wire shapes. No backend process, no network, no installed plugin.",
+    "host": "MOCK: local static token shim + scripts/fixtures/host-modal-stub.mjs stand-in for @deepseek-ai/dsh-client-ui-primitives Modal. Not real Desktop, not the real host Modal, not verified in an installed DSH profile.",
+    "browser": "Headless cached Playwright Chromium + playwright-core from local tooling; not a packaged Electron/Desktop app.",
+    "limits": [
+      "Server-authored notification and thread/collaboration prose is fixed English even in the ZH view; EN/ZH evidence covers client-authored chrome, labels, errors and graph states.",
+      "Configured fallback-chain read/write is absent from the current HTTP contract; route cards show the /state effective route plus initial route fields and explicitly label chain configuration unavailable. No policy editor is claimed.",
+      "Delivery badges reflect synthetic server delivery states only; queued is never presented as delivered, read or woken.",
+      "Windows ACL confined-execution is out of scope for this client task and is not shown as functional isolation."
+    ]
+  },
+  "checks": [
+    {
+      "name": "loading: root announces loading status and aria-busy",
+      "status": "passed"
+    },
+    {
+      "name": "loading: refresh disabled and no stale data rendered before first response",
+      "status": "passed"
+    },
+    {
+      "name": "ready: one control snapshot and one team state fetch completed",
+      "status": "passed",
+      "detail": "{\"c\":1,\"s\":1}"
+    },
+    {
+      "name": "ready: runtime badge and control revision/epoch come from the snapshot",
+      "status": "passed"
+    },
+    {
+      "name": "routes: three members render effective route cards",
+      "status": "passed"
+    },
+    {
+      "name": "routes: fallback-active member shows effective deepseek route, source fallback and initial route attribute",
+      "status": "passed"
+    },
+    {
+      "name": "routes: manually routed member shows effective openai route without fallback flag",
+      "status": "passed"
+    },
+    {
+      "name": "routes: configured fallback chain is honestly reported unavailable, not invented",
+      "status": "passed"
+    },
+    {
+      "name": "running: edit controls are locked with explicit guidance",
+      "status": "passed"
+    },
+    {
+      "name": "running: pause offered, resume hidden",
+      "status": "passed"
+    },
+    {
+      "name": "EN: graph section renders",
+      "status": "passed"
+    },
+    {
+      "name": "EN: dependency table is a labelled focusable scroll region",
+      "status": "passed"
+    },
+    {
+      "name": "EN: all 11 tasks appear as table rows in natural task-id order with source states",
+      "status": "passed",
+      "detail": "t6:completed, t8:running, t9:open, t10:claimed, t11:blocked, t12:blocked, t13:failed, t14:blocked, t15:open, t16:cancelled, t17:open"
+    },
+    {
+      "name": "EN: seven task states are preserved honestly",
+      "status": "passed"
+    },
+    {
+      "name": "EN: critical chain is the deterministic remaining longest path t8→t10→t11→t12→t15",
+      "status": "passed",
+      "detail": "[\"t8\",\"t10\",\"t11\",\"t12\",\"t15\"]"
+    },
+    {
+      "name": "EN: exactly those five rows are flagged on the critical path",
+      "status": "passed",
+      "detail": "[\"t8\",\"t10\",\"t11\",\"t12\",\"t15\"]"
+    },
+    {
+      "name": "EN: critical steps carry ordered position markers",
+      "status": "passed"
+    },
+    {
+      "name": "EN: no cycle or missing-dependency warning on the clean plan",
+      "status": "passed"
+    },
+    {
+      "name": "EN: blocked & waiting unfinished tasks are listed with roots (7)",
+      "status": "passed",
+      "detail": "[\"t9\",\"t10\",\"t11\",\"t12\",\"t14\",\"t15\",\"t17\"]"
+    },
+    {
+      "name": "EN: running task exposes direct blocker/unblock columns and localized state",
+      "status": "passed",
+      "detail": "Implement budget guard\nt8\n\tRunning\tbackend-dev\t—\t—\tDocument cost dashboard states · Independently verify budget guard\tStep 1"
+    },
+    {
+      "name": "EN: root cause t8 is shown for downstream waiting task t9",
+      "status": "passed"
+    },
+    {
+      "name": "EN: failed and cancelled roots remain visible and block t14/t17",
+      "status": "passed"
+    },
+    {
+      "name": "EN: terminal roots are not flagged on the remaining critical path",
+      "status": "passed"
+    },
+    {
+      "name": "EN: unassigned task rows use the localized unassigned label and assignees never break mid-word",
+      "status": "passed",
+      "detail": "Remove legacy installer path\nt17\n\tOpen\tUnassigned\tDraft offline installer notes\tDraft offline installer notes\t—\t—"
+    },
+    {
+      "name": "EN: table caption and badges reflect 11 tasks, 8 remaining, 5 critical, 7 blocked",
+      "status": "passed"
+    },
+    {
+      "name": "stale: failed refresh keeps the last confirmed runtime and routes visible",
+      "status": "passed"
+    },
+    {
+      "name": "stale: banner announces stale data and localized guidance with raw code",
+      "status": "passed",
+      "detail": "Showing the last confirmed data Last successful sync: Dec 31, 09:44:09 PM. Refresh failed, so this may not reflect the latest state. The team service hit an internal error and did not confirm the operation. Retry later and check service log"
+    },
+    {
+      "name": "stale: sync badge reports data may be stale",
+      "status": "passed"
+    },
+    {
+      "name": "stale recovery: retry restores ready and removes the warning",
+      "status": "passed"
+    },
+    {
+      "name": "initial error: localized failure and raw code render without fake data",
+      "status": "passed",
+      "detail": "Could not load the collaboration console The team service hit an internal error and did not confirm the operation. Retry later and check service logs. internal_error Retry"
+    },
+    {
+      "name": "initial error recovery: Retry reaches ready with real snapshot data",
+      "status": "passed"
+    },
+    {
+      "name": "notifications: unread badge and three rows come from snapshot",
+      "status": "passed"
+    },
+    {
+      "name": "notifications: newest-first order preserved",
+      "status": "passed",
+      "detail": "[\"ntf_done\",\"ntf_stalled\",\"ntf_approval\"]"
+    },
+    {
+      "name": "notifications: unread filter shows only the two unread rows and updates aria-pressed",
+      "status": "passed"
+    },
+    {
+      "name": "notifications: type filter narrows to completed task",
+      "status": "passed"
+    },
+    {
+      "name": "notifications: type filter still shows an already-read approval row",
+      "status": "passed"
+    },
+    {
+      "name": "notification read: POST ids payload and server-confirmed receipt (1 marked, 1 unread)",
+      "status": "passed"
+    },
+    {
+      "name": "notification read: row updates to read and loses its mark button",
+      "status": "passed"
+    },
+    {
+      "name": "notification read: server state marks exactly the requested row",
+      "status": "passed"
+    },
+    {
+      "name": "mark all: POST all:true confirmed with 0 remaining unread",
+      "status": "passed"
+    },
+    {
+      "name": "mark all: every notification row reflects read state",
+      "status": "passed"
+    },
+    {
+      "name": "mark all: mock server unreadNotifications is 0 and every row has readAt",
+      "status": "passed"
+    },
+    {
+      "name": "pause: server-confirmed paused snapshot unlocks editing",
+      "status": "passed"
+    },
+    {
+      "name": "pause: request binds expected runtime revision r7",
+      "status": "passed"
+    },
+    {
+      "name": "paused: edits remain a proposal until an explicit resume",
+      "status": "passed"
+    },
+    {
+      "name": "instructions: selecting backend-dev shows effective prompt and applied history rev1",
+      "status": "passed"
+    },
+    {
+      "name": "instructions: dirty proposal starts with no pending count",
+      "status": "passed"
+    },
+    {
+      "name": "instruction conflict: localized revision guidance names current r9 and raw code, not success",
+      "status": "passed",
+      "detail": "The team control revision changed; the current revision is r9. The operation was not confirmed. Review the latest state and retry. revision_conflict Dismiss"
+    },
+    {
+      "name": "instruction conflict: draft instruction and reason are preserved",
+      "status": "passed"
+    },
+    {
+      "name": "instruction conflict: no pending revision exists and effective prompt is unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "instruction retry: same semantic draft reuses the same stable requestId after conflict",
+      "status": "passed",
+      "detail": "[\"ui-evidence-1\",\"ui-evidence-1\"]"
+    },
+    {
+      "name": "instruction retry: both attempts bind revision r8 and the exact validated draft",
+      "status": "passed"
+    },
+    {
+      "name": "instruction pending: server stores rev2 pending with previous/next/reason, effective prompt stays old",
+      "status": "passed"
+    },
+    {
+      "name": "instruction pending: UI reports proposal acceptance only and history newest-first [2 pending, 1 applied]",
+      "status": "passed"
+    },
+    {
+      "name": "instruction pending: effective prompt still old while textarea prefills the pending next draft",
+      "status": "passed"
+    },
+    {
+      "name": "resume dialog: host Modal stand-in renders role=dialog aria-modal and localized title",
+      "status": "passed"
+    },
+    {
+      "name": "resume dialog: lists pending rev2 backend-dev and explicit scope/no-wake warnings",
+      "status": "passed",
+      "detail": "Resume applies instructions only to eligible targets at a new commit boundary. Completed output, attempt history and running work are never rewritten. Unavailable or finished targets are rejected at the boundary with a recorded reason. memb"
+    },
+    {
+      "name": "resume dialog: initial keyboard focus lands on Cancel",
+      "status": "passed"
+    },
+    {
+      "name": "resume dialog: Escape closes without sending resume",
+      "status": "passed"
+    },
+    {
+      "name": "resume dialog: Tab moves focus from Cancel to Confirm",
+      "status": "passed"
+    },
+    {
+      "name": "resume in-flight: no optimistic running state; modal stays open and controls disabled",
+      "status": "passed"
+    },
+    {
+      "name": "resume request: binds expectedRevision r8 and a valid stable intent id with explicit reason",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"expectedRevision\":8,\"requestId\":\"ui-evidence-2\",\"reason\":\"ui-control-center\"}"
+    },
+    {
+      "name": "resume confirmed: only after fresh snapshot reports running at r9 epoch3",
+      "status": "passed"
+    },
+    {
+      "name": "resume applied: rev2 applied at epoch3 and effective member prompt updated server-side",
+      "status": "passed"
+    },
+    {
+      "name": "resume applied: UI effective prompt updated, revision history [2 applied, 1 applied], edit relocked",
+      "status": "passed"
+    },
+    {
+      "name": "threads: oldest-first list with oldest selected by default",
+      "status": "passed"
+    },
+    {
+      "name": "threads: only selected thread messages render in the log (3)",
+      "status": "passed"
+    },
+    {
+      "name": "threads: message reply metadata and quote reflect captain reply to root",
+      "status": "passed"
+    },
+    {
+      "name": "threads: delivered badges come only from per-recipient server delivery records",
+      "status": "passed"
+    },
+    {
+      "name": "thread switch: review selected and its message replaces check-in messages",
+      "status": "passed"
+    },
+    {
+      "name": "threads: unread counter and mark-read button reflect server cursor (2)",
+      "status": "passed"
+    },
+    {
+      "name": "mark read: POST threadId, server cursor advances to 3, unread clears and button disables",
+      "status": "passed"
+    },
+    {
+      "name": "new thread: captain recipient defaults checked; other members optional",
+      "status": "passed"
+    },
+    {
+      "name": "new thread in-flight: no optimistic shadow thread, spinner state and aria-busy true",
+      "status": "passed"
+    },
+    {
+      "name": "new thread request: durably sends participants, title, content and valid requestId",
+      "status": "passed",
+      "detail": "{\"path\":\"/plugins/dsh-agent-teams/control-center/threads\",\"body\":{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"participants\":[\"captain\",\"reviewer\"],\"content\":\"Please hold publication until the independent review is attached and the captain approves.\",\"title\":\"Publish check after verification\",\"requestId\":\"ui-evidence-3\"}}"
+    },
+    {
+      "name": "new thread accepted: third oldest-last thread selected, newest message focused, form reset",
+      "status": "passed"
+    },
+    {
+      "name": "new thread delivery truth: queued badges for captain and reviewer only, zero delivered, copy avoids read/wake claims",
+      "status": "passed"
+    },
+    {
+      "name": "new thread server state: queued deliveries, participant-unread 1 for recipients and 0 for own actor",
+      "status": "passed"
+    },
+    {
+      "name": "reply targeting: clicking Reply on captain #2 shows explicit target and moves focus to composer",
+      "status": "passed"
+    },
+    {
+      "name": "reply failure: localized error, draft and explicit target preserved, no new bubble, aria-busy cleared",
+      "status": "passed"
+    },
+    {
+      "name": "reply failure: server mailbox has no new message",
+      "status": "passed"
+    },
+    {
+      "name": "reply retry: same thread/target/content/requestId reused after failure",
+      "status": "passed",
+      "detail": "[\"ui-evidence-4\",\"ui-evidence-4\"]"
+    },
+    {
+      "name": "reply accepted: msg_ops_4 from user targets msg_ops_2 with localized quote, draft cleared, newest focused",
+      "status": "passed"
+    },
+    {
+      "name": "reply delivery truth: msg_ops_4 badges are queued only for captain and backend-dev, no delivered badge",
+      "status": "passed"
+    },
+    {
+      "name": "reply accepted: thread list reflects four messages and updated unread for other participants only",
+      "status": "passed"
+    },
+    {
+      "name": "reply server state: threaded reply persisted with queued deliveries; own user unread stays 0",
+      "status": "passed"
+    },
+    {
+      "name": "default reply: no explicit target shown; composer explains root default",
+      "status": "passed"
+    },
+    {
+      "name": "default reply: payload omits explicit replyTo, new requestId differs from explicit reply",
+      "status": "passed"
+    },
+    {
+      "name": "default reply rendered on root: msg_ops_5 replyTo msg_ops_1 with generated root quote and queued badges only",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: runtime, route guidance, edit lock and save label are localized",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: fresh fixture starts with two unread notifications and unread user check-in messages",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: graph section renders",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: dependency table is a labelled focusable scroll region",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: all 11 tasks appear as table rows in natural task-id order with source states",
+      "status": "passed",
+      "detail": "t6:completed, t8:running, t9:open, t10:claimed, t11:blocked, t12:blocked, t13:failed, t14:blocked, t15:open, t16:cancelled, t17:open"
+    },
+    {
+      "name": "ZH: seven task states are preserved honestly",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: critical chain is the deterministic remaining longest path t8→t10→t11→t12→t15",
+      "status": "passed",
+      "detail": "[\"t8\",\"t10\",\"t11\",\"t12\",\"t15\"]"
+    },
+    {
+      "name": "ZH: exactly those five rows are flagged on the critical path",
+      "status": "passed",
+      "detail": "[\"t8\",\"t10\",\"t11\",\"t12\",\"t15\"]"
+    },
+    {
+      "name": "ZH: critical steps carry ordered position markers",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: no cycle or missing-dependency warning on the clean plan",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: blocked & waiting unfinished tasks are listed with roots (7)",
+      "status": "passed",
+      "detail": "[\"t9\",\"t10\",\"t11\",\"t12\",\"t14\",\"t15\",\"t17\"]"
+    },
+    {
+      "name": "ZH: running task exposes direct blocker/unblock columns and localized state",
+      "status": "passed",
+      "detail": "Implement budget guard\nt8\n\t运行中\tbackend-dev\t—\t—\tDocument cost dashboard states · Independently verify budget guard\t第 1 位"
+    },
+    {
+      "name": "ZH: root cause t8 is shown for downstream waiting task t9",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: failed and cancelled roots remain visible and block t14/t17",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: terminal roots are not flagged on the remaining critical path",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: unassigned task rows use the localized unassigned label and assignees never break mid-word",
+      "status": "passed",
+      "detail": "Remove legacy installer path\nt17\n\t待处理\t未分配\tDraft offline installer notes\tDraft offline installer notes\t—\t—"
+    },
+    {
+      "name": "ZH: table caption and badges reflect 11 tasks, 8 remaining, 5 critical, 7 blocked",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: pause confirmation and paused runtime labels localized",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: editable instruction form localizes labels while showing effective prompt",
+      "status": "passed"
+    },
+    {
+      "name": "ZH: resume dialog title, body, pending state and actions localized",
+      "status": "passed",
+      "detail": "确认恢复团队？ × 此确认针对控制版本 r8、轮次 2。待处理或正在应用的修订共 0 项。 恢复只会在新的提交边界应用可用目标的指令；不会改写已完成的结果、尝试记录或正在运行的工作。不可用或已结束的目标会在边界被拒绝并记录原因。 当前没有待处理修订；恢复不会改写任何指令。 确认后服务器才尝试恢复工作；本对话框不会直接唤醒成员。结果以下一次运行时快照为准。 取消，保持暂停 确认恢复并应用修订"
+    },
+    {
+      "name": "ZH: Escape closes modal without POST",
+      "status": "passed"
+    },
+    {
+      "name": "390 EN: no document-level horizontal overflow for control center or graph",
+      "status": "passed",
+      "detail": "{\"innerWidth\":390,\"docScroll\":390,\"bodyScroll\":390,\"control\":{\"left\":6,\"right\":384,\"width\":378}}"
+    },
+    {
+      "name": "390 EN: dependency table scrolls inside its focusable region, not the page",
+      "status": "passed",
+      "detail": "{\"left\":18,\"right\":372,\"clientWidth\":352,\"scrollWidth\":820,\"tabIndex\":0}"
+    },
+    {
+      "name": "390 EN: instructions section keeps page within viewport",
+      "status": "passed",
+      "detail": "{\"innerWidth\":390,\"docScroll\":390,\"bodyScroll\":390,\"control\":{\"left\":6,\"right\":384,\"width\":378}}"
+    },
+    {
+      "name": "390 EN: threads section keeps page within viewport",
+      "status": "passed",
+      "detail": "{\"innerWidth\":390,\"docScroll\":390,\"bodyScroll\":390,\"control\":{\"left\":6,\"right\":384,\"width\":378}}"
+    },
+    {
+      "name": "390 EN: notifications section keeps page within viewport",
+      "status": "passed",
+      "detail": "{\"innerWidth\":390,\"docScroll\":390,\"bodyScroll\":390,\"control\":{\"left\":6,\"right\":384,\"width\":378}}"
+    },
+    {
+      "name": "390 EN: resume dialog fits the viewport and keeps actions reachable",
+      "status": "passed",
+      "detail": "{\"x\":16,\"y\":194.625,\"width\":358,\"height\":454.734375}"
+    },
+    {
+      "name": "390 ZH: no document horizontal overflow and localized title/runtime",
+      "status": "passed",
+      "detail": "{\"innerWidth\":390,\"docScroll\":390,\"bodyScroll\":390}"
+    },
+    {
+      "name": "390 ZH: localized resume modal fits viewport",
+      "status": "passed",
+      "detail": "{\"x\":16,\"y\":235.875,\"width\":358,\"height\":372.234375}"
+    },
+    {
+      "name": "polling: active panel fetches fresh control and team snapshots on the interval",
+      "status": "passed",
+      "detail": "{\"first\":[1,1],\"second\":[2,2]}"
+    },
+    {
+      "name": "unmount: no further polling requests and the stage is cleared",
+      "status": "passed",
+      "detail": "{\"stopped\":[2,2],\"later\":[2,2]}"
+    },
+    {
+      "name": "in-flight unmount: pending snapshot fetches abort, no error UI or late state updates, no more requests",
+      "status": "passed",
+      "detail": "{\"aborted\":2,\"before\":[1,1],\"after\":[1,1]}"
+    }
+  ]
+}

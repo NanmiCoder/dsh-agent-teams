@@ -1,0 +1,12 @@
+AgentTeams v0.5.0 — automation verification environment
+Captured: 2027-01-01 (Asia/Saigon)
+Repository: E:\Projeccctt\dsh-agent-teams
+Branch: fix/dsh-0.4.1-support
+Baseline HEAD: 025fc3ae2b53fa2b3a3835b97cac32d50cc8bbc9
+Runtime: node v24.24.0 win32 x64
+OS: Windows 11 Pro, os.release() 10.0.26300
+pnpm: 10.6.0
+git: 2.54.0.windows.1 (used by adjacent Git suites; automation engine itself performs no Git or network calls)
+
+Verification commands were run from the repository root after a successful full workspace build.
+Tests use synthetic deterministic clocks/executors and temporary state roots; the crash regression uses real Node child processes and SIGKILL against real SQLite WAL state. HTTPS/OAuth/real GitHub mutation was not exercised by this task.

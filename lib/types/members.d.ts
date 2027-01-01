@@ -15,8 +15,9 @@ import type { Context } from '@deepseek-ai/cordis';
 import { type Agent, type ModelSelection } from '@deepseek-ai/dsh-agent';
 import type { Session } from '@deepseek-ai/dsh-session';
 import { type SessionFormatBearer } from './harness-compat.ts';
+import { type TaskRetryPolicy } from './reliability.ts';
 import type { MemberToolFilter } from './tool-policies.ts';
-import { type TeamMember, type TeamState, type TeamTask } from './types.ts';
+import { type TeamMember, type TeamModelFallback, type TeamState, type TeamTask } from './types.ts';
 /** Persona snapshot of a profile protocol; the full text lives on team.json. */
 export declare const PERSONA_PROTOCOL_MAX_CHARS = 400;
 /** Runtime knobs for member spawning, resolved from plugin config. */
@@ -32,6 +33,11 @@ export interface MemberRuntimeConfig {
         provider: string;
         model: string;
     };
+    /** Ordered per-member fallback candidates resolved for this spawn. */
+    fallbackChain?: readonly {
+        provider: string;
+        model: string;
+    }[];
 }
 /** Durable provider/model/reasoning snapshot for one member. */
 export interface MemberLlmSelection {
@@ -46,6 +52,11 @@ export interface MemberLlmSelection {
         provider: string;
         model: string;
     };
+    /** Ordered automatic fallback candidates (tried at most once each per turn). */
+    fallbackChain?: readonly {
+        provider: string;
+        model: string;
+    }[];
 }
 /** Optional member-level route requested by the captain. */
 export interface MemberLlmSelectionRequest {
@@ -64,6 +75,11 @@ export interface MemberLlmSelectionRequest {
         provider: string;
         model: string;
     };
+    /** Per-member ordered fallback candidates. */
+    fallbackChain?: readonly {
+        provider: string;
+        model: string;
+    }[];
 }
 /** A composed member route plus where each half came from. */
 export interface MemberRouteResolution {
@@ -118,6 +134,50 @@ export interface MemberSelectionRuntime {
      * recognizes the restore BEFORE DSH `0.2.3+` registers `resident.set(childId, ...)`.
      */
     withMaintenance?<T>(childId: string, operation: () => Promise<T>): Promise<T>;
+    /** Whether a resident child is still owned by a live fallback controller for this exact workspace/team. */
+    canUpdateFallbackPolicy?(stateRoot: string, teamId: string, memberId: string): boolean;
+    /** Replace the in-memory policy for a resident child without resetting its active model selection. */
+    applyLiveFallbackPolicy?(stateRoot: string, teamId: string, memberId: string, fallbackChain: readonly TeamModelFallback[]): boolean;
+}
+/** Host-owned policy/audit seam for ordered model fallback. Authorization is deny-by-default on failure. */
+export interface MemberFallbackHooks {
+    authorize?(input: {
+        readonly stateRoot: string;
+        readonly teamId: string;
+        readonly memberName: string;
+        readonly memberId: string;
+        readonly from: {
+            readonly provider: string;
+            readonly model: string;
+        };
+        readonly to: {
+            readonly provider: string;
+            readonly model: string;
+        };
+        readonly failureCode: string;
+        readonly turn: number;
+    }): Promise<{
+        readonly allowed: boolean;
+        readonly reason?: string;
+        readonly state?: string;
+    }>;
+    record?(input: {
+        readonly stateRoot: string;
+        readonly teamId: string;
+        readonly memberName: string;
+        readonly memberId: string;
+        readonly outcome: 'switched' | 'exhausted' | 'blocked';
+        readonly failureCode: string;
+        readonly from: {
+            readonly provider: string;
+            readonly model: string;
+        };
+        readonly to?: {
+            readonly provider: string;
+            readonly model: string;
+        };
+        readonly detail?: string;
+    }): void;
 }
 /**
  * Validate a resolved roster against every provider catalog before any child
@@ -127,6 +187,16 @@ export interface MemberSelectionRuntime {
  */
 export declare function validateMemberLlmSelections(ctx: Context, selections: readonly MemberLlmSelection[], signal?: AbortSignal): Promise<void>;
 export declare function isFallbackFailureCode(code: string): boolean;
+/** Bound the configured per-member chain; every candidate is validated before use. */
+export declare const MAX_FALLBACK_CHAIN = 8;
+/** Structural validation only; provider/model capability resolution is separate. */
+export declare function normalizeMemberFallbackChain(value: unknown, path?: string): TeamModelFallback[];
+/** Validate every fallback candidate against the host LLM registry, preserving order. */
+export declare function resolveMemberFallbackChain(ctx: Context, candidates: readonly TeamModelFallback[], primary: {
+    provider: string;
+    model: string;
+}, signal?: AbortSignal): Promise<TeamModelFallback[]>;
+/** Legacy single-hop policy remains exported for its pure callers/tests. */
 /** Pure state transition used by the request-error handler and TDD tests. */
 export declare function selectFallbackRoute(current: {
     provider: string;
@@ -141,6 +211,22 @@ export declare function selectFallbackRoute(current: {
         provider: string;
         model: string;
     };
+};
+/** Ordered, single-use-per-turn selection. Unknown/manual active route restarts at the first candidate; a candidate advances only to the next one. */
+export declare function selectOrderedFallbackRoute(current: {
+    provider: string;
+    model: string;
+}, chain: readonly {
+    provider: string;
+    model: string;
+}[], failureCode: string, attemptedThisTurn?: readonly string[]): {
+    retry: boolean;
+    switched: boolean;
+    selection: {
+        provider: string;
+        model: string;
+    };
+    candidateIndex?: number;
 };
 /** Deliver a durable member report to the live captain at its next model step. */
 export declare function steerCaptainReport(captain: Pick<Agent, 'steer'> & SessionFormatBearer, from: string, content: string, receipt?: string): boolean;
@@ -202,11 +288,11 @@ export declare function settledTaskRecord(observed: Pick<TeamTask, 'id'> | undef
  * @returns the exact message the captain will read.
  */
 export declare function memberFailureMessage(memberName: string, summary: string, disposition: MemberFailureDisposition, task: Pick<TeamTask, 'id' | 'subject'> | undefined, settledRecord: Pick<TeamTask, 'id' | 'status' | 'subject'> | undefined): string;
-/** Record a final turn failure, never an intermediate request retry. */
+/** Record a final turn failure, never an intermediate request retry; a configured transient failure schedules a bounded fresh attempt. */
 export declare function failMemberOpenAttempt(ctx: Context, stateRoot: string, teamId: string, memberName: string, failure: {
     readonly code: string;
     readonly message: string;
-}, fallbackSession: Session, observed: FailedMemberAttempt): Promise<boolean>;
+}, fallbackSession: Session, observed: FailedMemberAttempt, retryPolicy?: TaskRetryPolicy): Promise<boolean>;
 /**
  * Resolve the member's currently effective provider/model/effort for status,
  * create, and activity snapshots, matching `selectionFromMember`. Once a
@@ -218,6 +304,8 @@ export declare function effectiveMemberRoute(member: Pick<TeamMember, 'provider'
     model: string;
     reasoningEffort?: string;
 };
+/** Effective automatic policy as persisted: an explicit ordered chain supersedes the legacy single fallback. */
+export declare function configuredMemberFallbackChain(member: Pick<TeamMember, 'fallbackChain' | 'fallback'>): TeamModelFallback[];
 /**
  * Resolve one member's complete model selection. Ordinary members snapshot the
  * captain's current request route and reasoning effort. When provider or model
@@ -244,7 +332,7 @@ export declare function resolveMemberLlmSelection(ctx: Context, captain: Agent, 
  * record. Legacy members without a complete saved route retain Harness's
  * descriptor provider/model behavior.
  */
-export declare function installMemberSelectionRuntime(ctx: Context, stateDir: string, onFailureSettled?: (workspace: string, teamId: string, memberName: string) => Promise<void>): MemberSelectionRuntime;
+export declare function installMemberSelectionRuntime(ctx: Context, stateDir: string, onFailureSettled?: (workspace: string, teamId: string, memberName: string) => Promise<void>, retryPolicy?: TaskRetryPolicy, fallbackHooks?: MemberFallbackHooks): MemberSelectionRuntime;
 /**
  * The member's system prompt (persona), shadowing the deployment persona for
  * that child. Self-contained: it replaces the whole persona section.
@@ -302,8 +390,14 @@ export declare function delegationAdvisory(input: DelegationAdvisoryInput): stri
  * @param relaxableDeny - deny names the lenient retry may drop for this
  *   member; the caller narrows it for a policy member so a name the owner
  *   declared is never silently removed.
+ * @param relaxableAllow - optional allow names the lenient retry may drop;
+ *   only untouched built-in role presets supply any (host-specific extras).
  */
-export declare function spawnMember(ctx: Context, config: MemberRuntimeConfig, selections: MemberSelectionRuntime, llmSelection: MemberLlmSelection, captain: Agent, team: TeamState, member: TeamMember, stateDir: string, signal: AbortSignal, initialPrompt?: string, resolvedFilter?: MemberToolFilter, relaxableDeny?: readonly string[]): Promise<void>;
+export declare function spawnMember(ctx: Context, config: MemberRuntimeConfig, selections: MemberSelectionRuntime, llmSelection: MemberLlmSelection, captain: Agent, team: TeamState, member: TeamMember, stateDir: string, signal: AbortSignal, initialPrompt?: string, resolvedFilter?: MemberToolFilter, relaxableDeny?: readonly string[], relaxableAllow?: readonly string[], 
+/** Invoked synchronously after the host assigned the child session id, before setup returns. */
+onSpawned?: (childId: string) => void, 
+/** Optional absolute isolated checkout directory for this member's host session. */
+worktreeCwd?: string): Promise<void>;
 /**
  * Deliver one message to a member as its next FIFO turn. Best effort: a
  * failure (member gone or not continuable) is logged and reported as `false`

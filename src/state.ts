@@ -14,18 +14,19 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { MemberToolFilter } from './tool-policies.ts'
 import {
   FINDING_SEVERITIES, REVIEW_VERDICTS, TASK_KINDS, TERMINAL_TASK_STATUSES,
-  type ReviewFinding, type TaskStatus, type TeamMember, type TeamMessage,
+  type ReviewFinding, type TaskStatus, type TeamControlReceipt, type TeamMember, type TeamMessage,
   type TeamProfileSnapshot, type TeamRuntimeControl, type TeamRuntimeControlStatus,
   type TeamRuntimeResumeState, type TeamState, type TeamTask,
 } from './types.ts'
 import { hasValidQualityTaskFields, isReviewPolicy, isValidFindingLine, normalizeBlankOptionalTaskFields } from './quality-gates.ts'
 import { teamLeadMatch, type LeadIdentity } from './lineage.ts'
+import { persistRecoveryCheckpoint } from './recovery-checkpoints.ts'
 
 export {
   amendTaskContract,
@@ -286,9 +287,18 @@ export function sanitizeKey(name: string): string {
  * @param dependencies - task ids the candidate depends on.
  * @returns the ids that are still unsatisfied, empty when claimable.
  */
+export function isTaskResultAccepted(task: Pick<TeamTask, 'status' | 'humanReview'>): boolean {
+  if (task.status !== 'completed') return false
+  if (task.humanReview?.required === true && task.humanReview.state !== 'accepted') return false
+  return true
+}
+
 export function unsatisfiedDependencies(tasks: TeamTask[], dependencies: string[]): string[] {
   const byId = new Map(tasks.map((task) => [task.id, task]))
-  return dependencies.filter((id) => byId.get(id)?.status !== 'completed')
+  return dependencies.filter((id) => {
+    const task = byId.get(id)
+    return task === undefined || !isTaskResultAccepted(task)
+  })
 }
 
 /**
@@ -336,6 +346,9 @@ export function activateTaskAttempt(task: TeamTask, assignee: string): string {
   task.attemptId = attemptId
   task.handoffId = undefined
   task.reassigning = false
+  // A dispatch consumes any due retry schedule; the retry budget stays on the
+  // task so a restart or another transient failure cannot reset it.
+  delete task.retryAfter
   clearAttemptResult(task)
   task.updatedAt = Date.now()
   return attemptId
@@ -369,6 +382,9 @@ export function invalidateTaskAttempt(
 ): void {
   task.attemptId = undefined
   delete task.handoffProgress
+  // Manual invalidation cancels a pending retry delay. The consumed automatic
+  // retry count is history and deliberately survives reassignment.
+  delete task.retryAfter
   task.handoffId = randomUUID()
   task.status = 'pending'
   task.assignee = nextAssignee
@@ -386,6 +402,7 @@ export async function createTeamDir(stateRoot: string, state: TeamState): Promis
   const dir = join(stateRoot, state.id)
   await mkdir(join(dir, 'inbox'), { recursive: true })
   await atomicWriteText(join(dir, 'team.json'), JSON.stringify(state, null, 2))
+  await persistRecoveryCheckpoint(stateRoot, state)
 }
 
 /**
@@ -395,22 +412,37 @@ export async function createTeamDir(stateRoot: string, state: TeamState): Promis
  */
 export async function readTeam(stateRoot: string, teamId: string): Promise<TeamState | undefined> {
   const file = join(stateRoot, teamId, 'team.json')
-  try {
-    const raw = await readFile(file, 'utf8')
-    if (isZeroFilledContent(raw)) {
-      throw new ZeroFilledTeamStateError(`zero-filled or empty AgentTeams state in team "${teamId}" (possible power-loss crash during write)`)
+  let unfencedRetries = 0
+  const fencedDeadline = Date.now() + DEGRADED_READ_RETRY_BUDGET_MS
+  for (;;) {
+    let raw: string
+    try {
+      raw = await readFile(file, 'utf8')
+    } catch (error: unknown) {
+      if (error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined
+      }
+      throw error
     }
-    const value: unknown = JSON.parse(stripLeadingBom(raw))
-    const team = coerceTeamState(value, teamId)
-    if (team === undefined) {
-      throw new Error(`invalid AgentTeams state in team "${teamId}": ${describeTeamStateDefect(value, teamId)}`)
+    try {
+      return parseTeamStateText(raw, teamId)
+    } catch (error: unknown) {
+      // A degraded (direct-overwrite) commit truncates and rewrites the target
+      // in place. Until it finishes, an unlocked reader may see empty,
+      // zero-filled, truncated or otherwise invalid bytes. Wait while a writer
+      // fence proves that window is live; never accept invalid bytes and never
+      // wait without a bound. Two unfenced re-reads close the race where the
+      // fence disappeared after the truncated bytes were sampled.
+      if (await isDegradedStateWriteActive(file)) {
+        const remaining = fencedDeadline - Date.now()
+        if (remaining <= 0) throw error
+        await sleep(Math.min(DEGRADED_READ_RETRY_DELAY_MS, remaining))
+        continue
+      }
+      if (unfencedRetries >= DEGRADED_READ_UNFENCED_RETRIES) throw error
+      unfencedRetries += 1
+      await sleep(DEGRADED_READ_RETRY_DELAY_MS)
     }
-    return team
-  } catch (error: unknown) {
-    if (error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return undefined
-    }
-    throw error
   }
 }
 
@@ -424,23 +456,50 @@ export async function readTeam(stateRoot: string, teamId: string): Promise<TeamS
  * @returns the team record, or `undefined` when absent.
  */
 export function readTeamSync(stateRoot: string, teamId: string): TeamState | undefined {
-  try {
-    const raw = readFileSync(join(stateRoot, teamId, 'team.json'), 'utf8')
-    if (isZeroFilledContent(raw)) {
-      throw new ZeroFilledTeamStateError(`zero-filled or empty AgentTeams state in team "${teamId}" (possible power-loss crash during write)`)
+  const file = join(stateRoot, teamId, 'team.json')
+  let unfencedRetries = 0
+  const fencedDeadline = Date.now() + DEGRADED_READ_RETRY_BUDGET_MS
+  for (;;) {
+    let raw: string
+    try {
+      raw = readFileSync(file, 'utf8')
+    } catch (error: unknown) {
+      if (error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined
+      }
+      throw error
     }
-    const value: unknown = JSON.parse(stripLeadingBom(raw))
-    const team = coerceTeamState(value, teamId)
-    if (team === undefined) {
-      throw new Error(`invalid AgentTeams state in team "${teamId}": ${describeTeamStateDefect(value, teamId)}`)
+    try {
+      return parseTeamStateText(raw, teamId)
+    } catch (error: unknown) {
+      // Same fence-aware bounded observation as readTeam. The blocking pause is
+      // used only while a degraded commit is live (or during the tiny unfenced
+      // hand-off window); the filesystem write runs outside the JS event loop,
+      // so a completed payload becomes visible on a later synchronous re-read.
+      if (isDegradedStateWriteActiveSync(file)) {
+        const remaining = fencedDeadline - Date.now()
+        if (remaining <= 0) throw error
+        sleepSync(Math.min(DEGRADED_READ_RETRY_DELAY_MS, remaining))
+        continue
+      }
+      if (unfencedRetries >= DEGRADED_READ_UNFENCED_RETRIES) throw error
+      unfencedRetries += 1
+      sleepSync(DEGRADED_READ_RETRY_DELAY_MS)
     }
-    return team
-  } catch (error: unknown) {
-    if (error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return undefined
-    }
-    throw error
   }
+}
+
+/** Validate bytes read from `team.json`; corruption and torn-read signatures both fail closed. */
+function parseTeamStateText(raw: string, teamId: string): TeamState {
+  if (isZeroFilledContent(raw)) {
+    throw new ZeroFilledTeamStateError(`zero-filled or empty AgentTeams state in team "${teamId}" (possible power-loss crash during write)`)
+  }
+  const value: unknown = JSON.parse(stripLeadingBom(raw))
+  const team = coerceTeamState(value, teamId)
+  if (team === undefined) {
+    throw new Error(`invalid AgentTeams state in team "${teamId}": ${describeTeamStateDefect(value, teamId)}`)
+  }
+  return team
 }
 
 /** Pair a cancellation-sensitive team replacement with its live effect. */
@@ -457,6 +516,13 @@ interface TeamWriteCommit {
  */
 export async function writeTeam(stateRoot: string, state: TeamState, commit?: TeamWriteCommit): Promise<void> {
   await atomicWriteText(join(stateRoot, state.id, 'team.json'), JSON.stringify(state, null, 2), commit)
+  // A canceled guarded write was not installed: never synthesize a checkpoint for it.
+  if (commit?.signal.aborted !== true) {
+    // team.json is authoritative and already committed. A derived-sidecar I/O
+    // failure must not make callers believe the committed state write failed;
+    // the next write or explicit resume reconciles it from team.json.
+    await persistRecoveryCheckpoint(stateRoot, state).catch(() => undefined)
+  }
 }
 
 /** Read the durable set of member session ids retired by remove/delete. */
@@ -817,11 +883,108 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+/** Block only the calling thread; used by the synchronous cold-read boundary during a live degraded commit. */
+function sleepSync(ms: number): void {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/**
+ * A direct-overwrite fallback truncates its target before rewriting it. Readers
+ * inside this process are fenced by an in-memory token; a uniquely named
+ * sibling marker extends the same fence to other processes sharing state.
+ * Markers are written only on the degraded path and removed after it settles.
+ */
+interface DegradedWriteFence {
+  key: string
+  token: string
+  marker: string
+}
+
+const DEGRADED_READ_RETRY_BUDGET_MS = 2000
+const DEGRADED_READ_RETRY_DELAY_MS = 10
+const DEGRADED_READ_UNFENCED_RETRIES = 2
+const DEGRADED_FENCE_SUFFIX = '.fence'
+const degradedWrites = new Map<string, Set<string>>()
+
+function degradedWriteKey(file: string): string {
+  const absolute = resolve(file)
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute
+}
+
+function degradedMarkerPrefix(file: string): string {
+  const digest = createHash('sha256').update(basename(file)).digest('hex').slice(0, 16)
+  return '.degraded-write-' + digest + '-'
+}
+
+async function beginDegradedStateWrite(file: string): Promise<DegradedWriteFence> {
+  const key = degradedWriteKey(file)
+  const token = randomUUID()
+  let active = degradedWrites.get(key)
+  if (active === undefined) {
+    active = new Set()
+    degradedWrites.set(key, active)
+  }
+  active.add(token)
+  const marker = join(dirname(file), degradedMarkerPrefix(file) + process.pid + '-' + token + DEGRADED_FENCE_SUFFIX)
+  try {
+    // 'wx' guarantees a fresh marker owned by this writer; the token makes the
+    // name unique even when two writers race on the same target.
+    await writeFile(marker, '', { encoding: 'utf8', flag: 'wx' })
+  } catch {
+    // The in-process fence above is already live. A marker failure only
+    // narrows cross-process protection; it must not block the data write.
+  }
+  return { key, token, marker }
+}
+
+async function endDegradedStateWrite(fence: DegradedWriteFence): Promise<void> {
+  try {
+    await rm(fence.marker, { force: true })
+  } catch {
+    // A stale marker can only extend another reader's bounded wait; it never
+    // makes invalid state acceptable.
+  } finally {
+    const active = degradedWrites.get(fence.key)
+    active?.delete(fence.token)
+    if (active?.size === 0) degradedWrites.delete(fence.key)
+  }
+}
+
+function hasInProcessFence(file: string): boolean {
+  return (degradedWrites.get(degradedWriteKey(file))?.size ?? 0) > 0
+}
+
+async function isDegradedStateWriteActive(file: string): Promise<boolean> {
+  if (hasInProcessFence(file)) return true
+  const prefix = degradedMarkerPrefix(file)
+  try {
+    const entries = await readdir(dirname(file))
+    return entries.some(name => name.startsWith(prefix) && name.endsWith(DEGRADED_FENCE_SUFFIX))
+  } catch {
+    return false
+  }
+}
+
+function isDegradedStateWriteActiveSync(file: string): boolean {
+  if (hasInProcessFence(file)) return true
+  const prefix = degradedMarkerPrefix(file)
+  try {
+    const entries = readdirSync(dirname(file))
+    return entries.some(name => name.startsWith(prefix) && name.endsWith(DEGRADED_FENCE_SUFFIX))
+  } catch {
+    return false
+  }
+}
+
 /** Filesystem primitives used by {@link replaceFileAtomicOrDirect}; injectable for tests. */
 export interface AtomicReplacePrimitives {
   rename: (from: string, to: string) => Promise<void>
   writeFile: (file: string, content: string) => Promise<void>
   remove: (file: string) => Promise<void>
+  /** Publish a reader-visible fence immediately before the in-place fallback write. */
+  beginFallback?: () => Promise<void>
+  /** Retire the fence after the fallback write has succeeded or failed. */
+  endFallback?: () => Promise<void>
 }
 
 /** Tuning knobs for {@link replaceFileAtomicOrDirect} (defaults match production). */
@@ -845,6 +1008,11 @@ export interface AtomicReplaceOptions {
  * removes the temp file; when both the atomic rename and the direct write
  * fail, the combined error surfaces as an {@link AggregateError}.
  *
+ * The in-place path is not atomic. Callers that own a reader protocol publish
+ * `beginFallback`/`endFallback` fences around it; {@link atomicWriteText} does
+ * so for every AgentTeams state file, and its readers wait (bounded) while a
+ * degraded commit is live rather than accepting torn or zero-filled bytes.
+ *
  * @returns nothing once the file has been replaced by one of the two paths.
  */
 export async function replaceFileAtomicOrDirect(
@@ -866,12 +1034,15 @@ export async function replaceFileAtomicOrDirect(
         continue
       }
       let fallbackError: unknown
+      await primitives.beginFallback?.().catch(() => undefined)
       try {
         await primitives.writeFile(file, content)
       } catch (writeError: unknown) {
         fallbackError = writeError
+      } finally {
+        await primitives.remove(temporary).catch(() => undefined)
+        await primitives.endFallback?.().catch(() => undefined)
       }
-      await primitives.remove(temporary).catch(() => undefined)
       if (fallbackError !== undefined) {
         throw new AggregateError(
           [error, fallbackError],
@@ -888,7 +1059,7 @@ export async function replaceFileAtomicOrDirect(
  * degrading to a direct overwrite when the atomic rename cannot proceed
  * (see {@link replaceFileAtomicOrDirect} for the Windows EPERM rationale).
  */
-async function atomicWriteText(file: string, content: string, commit?: TeamWriteCommit): Promise<void> {
+export async function atomicWriteText(file: string, content: string, commit?: TeamWriteCommit): Promise<void> {
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
   try {
     await writeFile(temporary, content, 'utf8')
@@ -917,15 +1088,28 @@ async function atomicWriteText(file: string, content: string, commit?: TeamWrite
     try { commit?.onCommit() } catch (error) { effectFailure = { error } }
     return true
   }
-  await replaceFileAtomicOrDirect(temporary, file, content, {
-    rename: commit === undefined ? (from, to) => rename(from, to) : async (from, to) => {
-      if (!commitIfActive(() => renameSync(from, to))) await remove(from).catch(() => undefined)
-    },
-    writeFile: commit === undefined ? (target, payload) => writeFile(target, payload, 'utf8') : async (target, payload) => {
-      commitIfActive(() => writeFileSync(target, payload, 'utf8'))
-    },
-    remove,
-  })
+  let fallbackFence: DegradedWriteFence | undefined
+  try {
+    await replaceFileAtomicOrDirect(temporary, file, content, {
+      rename: commit === undefined ? (from, to) => rename(from, to) : async (from, to) => {
+        if (!commitIfActive(() => renameSync(from, to))) await remove(from).catch(() => undefined)
+      },
+      writeFile: commit === undefined ? (target, payload) => writeFile(target, payload, 'utf8') : async (target, payload) => {
+        commitIfActive(() => writeFileSync(target, payload, 'utf8'))
+      },
+      remove,
+      beginFallback: async () => { fallbackFence = await beginDegradedStateWrite(file) },
+      endFallback: async () => {
+        const active = fallbackFence
+        fallbackFence = undefined
+        if (active !== undefined) await endDegradedStateWrite(active)
+      },
+    })
+  } finally {
+    // Defensive: a begin that succeeded before an unexpected throw must not
+    // leave a live in-process fence behind. Normal paths retire it above.
+    if (fallbackFence !== undefined) await endDegradedStateWrite(fallbackFence).catch(() => undefined)
+  }
   if (effectFailure !== undefined) throw effectFailure.error
 }
 
@@ -986,6 +1170,22 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+/** Durable fallback order: at most eight distinct, non-empty provider/model pairs. */
+function isStoredFallbackChain(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > 8) return false
+  const seen = new Set<string>()
+  for (const raw of value) {
+    if (!isRecord(raw) || Object.keys(raw).some(key => key !== 'provider' && key !== 'model')) return false
+    const provider = typeof raw['provider'] === 'string' ? raw['provider'].trim() : ''
+    const model = typeof raw['model'] === 'string' ? raw['model'].trim() : ''
+    if (provider === '' || model === '') return false
+    const key = provider + '\u0000' + model
+    if (seen.has(key)) return false
+    seen.add(key)
+  }
+  return true
+}
+
 /** Validate one member record at the durable JSON boundary. */
 function isTeamMember(value: unknown): value is TeamMember {
   if (!isRecord(value)) return false
@@ -1006,6 +1206,8 @@ function isTeamMember(value: unknown): value is TeamMember {
     && isOptionalString(value['lastError'])
     && (value['executionPrompt'] === undefined || typeof value['executionPrompt'] === 'string')
     && (value['fallback'] === undefined || (isRecord(value['fallback']) && typeof value['fallback']['provider'] === 'string' && typeof value['fallback']['model'] === 'string'))
+    && (value['fallbackChain'] === undefined || isStoredFallbackChain(value['fallbackChain']))
+    && (value['fallbackPolicyRevision'] === undefined || (typeof value['fallbackPolicyRevision'] === 'number' && Number.isSafeInteger(value['fallbackPolicyRevision']) && value['fallbackPolicyRevision'] >= 0))
     && (value['fallbackActive'] === undefined || typeof value['fallbackActive'] === 'boolean')
     // A member without a policy keeps the legacy shape: both fields stay absent.
     && isOptionalNonBlankString(value['toolPolicy'])
@@ -1173,6 +1375,14 @@ function describeTaskDefect(task: Record<string, unknown>): string | undefined {
   if (!isOptionalString(task['handoffId'])) return 'handoffId must be a string'
   if (!isOptionalString(task['handoffFromMemberId'])) return 'handoffFromMemberId must be a string'
   if (!isOptionalHandoffProgress(task['handoffProgress'])) return 'handoffProgress is invalid'
+  if (task['retryCount'] !== undefined && !(Number.isSafeInteger(task['retryCount']) && (task['retryCount'] as number) >= 0)) {
+    return `retryCount ${JSON.stringify(task['retryCount'])} must be an integer >= 0`
+  }
+  if (task['retryAfter'] !== undefined && !(isFiniteNumber(task['retryAfter']) && task['retryAfter'] >= 0)) {
+    return 'retryAfter must be a non-negative finite number'
+  }
+  if (!isOptionalString(task['retryCode'])) return 'retryCode must be a string'
+  if (!isOptionalString(task['retryReason'])) return 'retryReason must be a string'
   if (task['reassigning'] !== undefined && typeof task['reassigning'] !== 'boolean') return 'reassigning must be a boolean'
   if (!isFiniteNumber(task['createdAt'])) return 'createdAt must be a finite number'
   if (!isFiniteNumber(task['updatedAt'])) return 'updatedAt must be a finite number'
@@ -1276,6 +1486,12 @@ export function isTeamTask(value: unknown): value is TeamTask {
     && isOptionalString(value['handoffId'])
     && isOptionalString(value['handoffFromMemberId'])
     && isOptionalHandoffProgress(value['handoffProgress'])
+    && (value['retryCount'] === undefined
+      || (Number.isSafeInteger(value['retryCount']) && (value['retryCount'] as number) >= 0))
+    && (value['retryAfter'] === undefined
+      || (isFiniteNumber(value['retryAfter']) && value['retryAfter'] >= 0))
+    && isOptionalString(value['retryCode'])
+    && isOptionalString(value['retryReason'])
     && (value['reassigning'] === undefined || typeof value['reassigning'] === 'boolean')
     && isFiniteNumber(value['createdAt'])
     && isFiniteNumber(value['updatedAt'])
@@ -1289,6 +1505,9 @@ function isTeamRuntimeResumeState(value: unknown): value is TeamRuntimeResumeSta
     && isFiniteNumber(value['createdAt'])
     && Array.isArray(value['eligibleMemberNames']) && value['eligibleMemberNames'].every(item => typeof item === 'string')
     && Array.isArray(value['startedMemberNames']) && value['startedMemberNames'].every(item => typeof item === 'string')
+    && (value['taskFencingTokens'] === undefined || (isRecord(value['taskFencingTokens']) && Object.entries(value['taskFencingTokens']).every(([taskId, fence]) => taskId !== '' && isRecord(fence)
+      && typeof fence['attemptId'] === 'string' && fence['attemptId'] !== ''
+      && typeof fence['token'] === 'string' && /^[A-Za-z0-9_-]{24,256}$/.test(fence['token']))))
 }
 
 function isTeamRuntimeControl(value: unknown): value is TeamRuntimeControl {
@@ -1313,6 +1532,15 @@ function isTeamRuntimeControl(value: unknown): value is TeamRuntimeControl {
   }
   if (value['resume'] !== undefined && !isTeamRuntimeResumeState(value['resume'])) return false
   return true
+}
+
+function isTeamControlReceipt(value: unknown): value is TeamControlReceipt {
+  if (!isRecord(value)) return false
+  return typeof value['requestId'] === 'string' && value['requestId'] !== '' && value['requestId'].length <= 128
+    && (value['action'] === 'message' || value['action'] === 'stop_member' || value['action'] === 'retry_task' || value['action'] === 'retry_member')
+    && typeof value['fingerprint'] === 'string' && value['fingerprint'] !== ''
+    && isFiniteNumber(value['createdAt'])
+    && typeof value['response'] === 'string' && value['response'].length <= 32_768
 }
 
 /** Validate the full team record before it can participate in authorization. */
@@ -1342,6 +1570,14 @@ function isTeamState(value: unknown, expectedId: string): value is TeamState {
     && (value['runtimeControl'] === undefined || isTeamRuntimeControl(value['runtimeControl']))
     && (value['reviewPolicy'] === undefined || isReviewPolicy(value['reviewPolicy']))
     && (value['escalated'] === undefined || typeof value['escalated'] === 'boolean')
+    && (value['controlReceipts'] === undefined
+      || (Array.isArray(value['controlReceipts']) && value['controlReceipts'].length <= 100 && value['controlReceipts'].every(isTeamControlReceipt)))
+    && (value['lastHostEventCursor'] === undefined || (isRecord(value['lastHostEventCursor'])
+      && value['lastHostEventCursor']['type'] === 'agent/status'
+      && typeof value['lastHostEventCursor']['memberId'] === 'string' && value['lastHostEventCursor']['memberId'] !== ''
+      && typeof value['lastHostEventCursor']['status'] === 'string' && value['lastHostEventCursor']['status'] !== ''
+      && Number.isSafeInteger(value['lastHostEventCursor']['sequence']) && (value['lastHostEventCursor']['sequence'] as number) >= 1
+      && isFiniteNumber(value['lastHostEventCursor']['consumedAt'])))
   if (!validShape) return false
 
   const members = value['members'] as TeamMember[]
@@ -1377,6 +1613,7 @@ function isTeamMessage(value: unknown): value is TeamMessage {
     && (value['deliveredAt'] === undefined || isFiniteNumber(value['deliveredAt']))
     && (value['readAt'] === undefined || isFiniteNumber(value['readAt']))
     && (value['discardedAt'] === undefined || isFiniteNumber(value['discardedAt']))
+    && (value['requestId'] === undefined || typeof value['requestId'] === 'string')
     && (value['taskId'] === undefined || typeof value['taskId'] === 'string')
     && (value['attemptId'] === undefined || typeof value['attemptId'] === 'string')
     && (value['sourceTaskId'] === undefined || typeof value['sourceTaskId'] === 'string')

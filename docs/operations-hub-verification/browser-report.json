@@ -1,0 +1,617 @@
+{
+  "status": "passed",
+  "assertions": 124,
+  "passed": 124,
+  "failed": 0,
+  "screenshots": 58,
+  "screenshotFiles": [
+    "desktop-en-loading.png",
+    "desktop-en-audit-error.png",
+    "desktop-en-queue-queued.png",
+    "desktop-en-proof-ready.png",
+    "desktop-en-proof-conflict.png",
+    "desktop-en-checks-failed.png",
+    "desktop-en-diff-preview.png",
+    "desktop-en-approve-dialog.png",
+    "desktop-en-approve-conflict.png",
+    "desktop-en-approved.png",
+    "desktop-en-integrate-dialog.png",
+    "desktop-en-integrated.png",
+    "desktop-en-reject-dialog.png",
+    "desktop-en-reject-failed.png",
+    "desktop-en-withdrawn.png",
+    "desktop-en-insights-current.png",
+    "desktop-en-insights-stored-empty.png",
+    "desktop-en-insights-snapshot-saving.png",
+    "desktop-en-insights-snapshot-failed.png",
+    "desktop-en-insights-stored.png",
+    "desktop-en-insights-zero.png",
+    "desktop-en-insights-stale.png",
+    "desktop-en-audit-intact.png",
+    "desktop-en-audit-tampered.png",
+    "desktop-en-audit-stale.png",
+    "desktop-en-recovery-primary.png",
+    "desktop-en-rollback-dialog-force.png",
+    "desktop-en-rollback-partial.png",
+    "desktop-en-recovery-rolled-back.png",
+    "desktop-en-worktree-invalid.png",
+    "desktop-en-recovery-worktree.png",
+    "desktop-en-rollback-worktree-dialog.png",
+    "desktop-en-recovery-worktree-done.png",
+    "desktop-en-worktree-not-found.png",
+    "desktop-en-dark-overview.png",
+    "desktop-en-dark-insights.png",
+    "desktop-en-dark-recovery.png",
+    "desktop-zh-overview.png",
+    "desktop-zh-queue-proof.png",
+    "desktop-zh-approve-dialog.png",
+    "desktop-zh-integrate-dialog.png",
+    "desktop-zh-insights.png",
+    "desktop-zh-audit-tampered.png",
+    "desktop-zh-rollback-dialog.png",
+    "mobile-en-overview.png",
+    "mobile-en-queue-proof.png",
+    "mobile-en-diff.png",
+    "mobile-en-draft.png",
+    "mobile-en-approve-dialog.png",
+    "mobile-en-insights.png",
+    "mobile-en-audit.png",
+    "mobile-en-recovery.png",
+    "mobile-en-rollback-dialog.png",
+    "mobile-zh-overview.png",
+    "mobile-zh-insights-zero.png",
+    "mobile-zh-audit.png",
+    "mobile-zh-recovery.png",
+    "mobile-zh-rollback-dialog.png"
+  ],
+  "pageErrors": [],
+  "generatedAt": "2026-12-31T16:19:09.057Z",
+  "bundleBytes": 620909,
+  "boundary": {
+    "component": "Real compiled lib/client/OperationsHub.js + operations-hub-view.js + locales.js bundled by rolldown into an IIFE",
+    "api": "MOCK synthetic stateful in-memory fixture scripts/fixtures/operations-hub-browser-mock.js; not a real backend or real Git/filesystem operations",
+    "host": "MOCK local CSS token shim + local Modal stand-in scripts/fixtures/host-modal-stub.mjs + identity CSS-module proxy; not Desktop/Electron, not an installed plugin, not the real host Modal",
+    "browser": "Headless cached Playwright Chromium; not real Desktop dogfood",
+    "theme": "Local light/dark token shim using the component real theme classes; no real Desktop theme application claimed"
+  },
+  "limits": [
+    "All queue items, proof/check output, insights, audit findings and recovery receipts are synthetic fixture data. Server-authored prose is fixed English even in the ZH view; only client chrome is localized.",
+    "Clipboard write was observed through a local navigator.clipboard override; download was observed through a genuine Chromium download of the local blob. No real PR, push, network write, Git operation or provider validation occurred.",
+    "Audit tampering and rollback refusals are scripted API responses. No real filesystem was restored and no real audit log was altered.",
+    "Modal is the real component import mapped to a local stand-in for evidence. Real host Modal integration is not verified here; opacity/padding in screenshots comes from harness-only host shim CSS.",
+    "Recovery scope selection uses an exact ready worktree ID. Fixture lists wt-backend-0123456789ab as ready; real worktree availability and Windows/macOS filesystem behavior are outside this GUI evidence."
+  ],
+  "checks": [
+    {
+      "name": "loading: all four sections announce busy loading",
+      "status": "passed"
+    },
+    {
+      "name": "loading: only disabled refresh is offered, with no queue actions, items or receipts before confirmed data",
+      "status": "passed"
+    },
+    {
+      "name": "loading: localized busy copy and no fabricated receipts",
+      "status": "passed",
+      "detail": "OPERATIONS CONTROL\n\nApprovals, integration & recovery\n\nReview agent changes, inspect evidence and handle recorded file effects deliberately in one owner-only workspace. Nothing here approves or integrates automatically.\n\nPER-AGENT REVIEW · REVISION-BOUND\n\nApproval & integration queue\n\nReview each agent’s changes, conflicts and rebase proof, then explicitly approve the displayed"
+    },
+    {
+      "name": "error: localized human error, non-confirmation note and bounded code; upstream prose is redacted",
+      "status": "passed",
+      "detail": "SECURITY AUDIT · METADATA ONLY\n\nAudit hash-chain verification\n\nAsk the server to verify hash chains and local anchors across recorded segments. Only verification metadata is returned, never audit record bodies.\n\nVerify again\n\nRead-only GET verification; it never writes, repairs or rotates audit records.\n\nThe service is unavailable; no change was confirmed.\n\nSynthetic audit unav"
+    },
+    {
+      "name": "error: no fabricated audit status on failure",
+      "status": "passed"
+    },
+    {
+      "name": "error retry: fresh GET restores ready audit without page reload",
+      "status": "passed"
+    },
+    {
+      "name": "ready: queue renders four seeded items from synthetic API, oldest queue order",
+      "status": "passed"
+    },
+    {
+      "name": "ready: integration opened in a local-only advisory scope, no real Git claimed",
+      "status": "passed"
+    },
+    {
+      "name": "manual approval: queued item has no approval or integrate action before proof",
+      "status": "passed"
+    },
+    {
+      "name": "proof: keyboard activation sends exact prepare_proof action (not legacy name)",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"action\":\"prepare_proof\",\"itemId\":\"iq_pending\"}"
+    },
+    {
+      "name": "proof: clean rebase metadata and localized confirmation shown from refreshed server state",
+      "status": "passed"
+    },
+    {
+      "name": "proof: target branch not changed by proof; candidate is displayed separately",
+      "status": "passed"
+    },
+    {
+      "name": "conflict: conflicted item shows conflict proof, both paths and no approval action",
+      "status": "passed"
+    },
+    {
+      "name": "failed checks: up-to-date strategy is labelled and approval stays unavailable",
+      "status": "passed"
+    },
+    {
+      "name": "failed checks: keyboard opens details and redacts Bearer diagnostic for trusted view",
+      "status": "passed"
+    },
+    {
+      "name": "diff preview: loaded on explicit action, recognizable token redacted and hidden patterns disclosed",
+      "status": "passed",
+      "detail": "diff --git a/src/client/BudgetGuard.tsx b/src/client/BudgetGuard.tsx index 1111111..2222222 100644 --- a/src/client/BudgetGuard.tsx +++ b/src/client/BudgetGuard.tsx @@ -0,0 +1,6 @@ +export function budgetCaps(limit: number) { + // Synthetic preview only. + return { limit, hardStop: true } +} +const header = \"authorization: [redacted]\""
+    },
+    {
+      "name": "diff preview: explicit preview POST is the only new request and does not mutate proof or approval state",
+      "status": "passed"
+    },
+    {
+      "name": "draft preview: local-only labels, networkCreated false echoed from server, secrets redacted",
+      "status": "passed",
+      "detail": "Local draft only · no PR created · nothing pushed · no network request made\n\nDraft revision\nr5\nHead → base branch\nagent/backend/budget-guard → main\nTest summary\n1 checks · all passed\nLinked tasks\nt8\nDraft title\n\nBudget guard implementation\n\nDraft body (Markdown)\n## Summary Adds the budget guard and explicit cap checks. ## Verification - Unit tests passed in the synthetic proof."
+    },
+    {
+      "name": "copy draft: explicit button copies local redacted markdown only, no POST or navigation",
+      "status": "passed",
+      "detail": "Budget guard implementation\n\n## Summary Adds the budget guard and explicit cap checks. ## Verification - Unit tests passed in the synthetic proof. - This body i"
+    },
+    {
+      "name": "download draft: real browser download of local blob markdown, filename and content only from prepared draft",
+      "status": "passed",
+      "detail": "iq_pending-draft.md"
+    },
+    {
+      "name": "draft: no auto-POST PR/push action exists in observed HTTP log",
+      "status": "passed"
+    },
+    {
+      "name": "approve dialog: local Modal stand-in opens named dialog with cancel autofocus and exact bound revision",
+      "status": "passed"
+    },
+    {
+      "name": "approve dialog: bound intro, refs and no automatic integration disclosure",
+      "status": "passed"
+    },
+    {
+      "name": "approve dialog: keyboard Tab moves from Cancel to explicit Confirm",
+      "status": "passed"
+    },
+    {
+      "name": "approve conflict: dialog remains open with localized conflict guidance, bounded code, no server secret, no approval state",
+      "status": "passed"
+    },
+    {
+      "name": "approve request: exact display-bound fields and no client-selected approver",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"action\":\"approve\",\"itemId\":\"iq_pending\",\"expectedRevision\":5,\"expectedHead\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"expectedBase\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"expectedTargetCommit\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"note\":\"Owner revi"
+    },
+    {
+      "name": "approval success: only explicit keyboard confirm POSTs again, owner approval recorded bound to r5, no integration yet",
+      "status": "passed"
+    },
+    {
+      "name": "approval success: server-bound approval ID, unconsumed status and separate integration action visible",
+      "status": "passed"
+    },
+    {
+      "name": "integrate dialog: named modal with Cancel autofocus and exact approval context",
+      "status": "passed",
+      "detail": "{\"aria\":\"Integrate the approved change?\",\"active\":\"integrate-cancel\",\"text\":\"Integrate the approved change?\\n×\\n\\nConfirm that this exact fresh approval may fast-forward the candidate into the target ref.\\n\\nThe server’s current approval ID will be used to integrate the proven candidate for “Budget guard implementation” into the target branch.\\n\\napr_iq_pending_01\\n\\nThis step "
+    },
+    {
+      "name": "integrate dialog: explains explicit separate confirmation and labels confirm action",
+      "status": "passed",
+      "detail": "{\"dt\":\"Integrate the approved change?\\n×\\n\\nConfirm that this exact fresh approval may fast-forward the candidate into the target ref.\\n\\nThe server’s current approval ID will be used to integrate the proven candidate for “Budget guard implementation” into the target branch.\\n\\napr_iq_pending_01\\n\\nThis step may move the target branch reference. Only a server integration receip"
+    },
+    {
+      "name": "integrate dialog: Tab reaches explicit confirm",
+      "status": "passed"
+    },
+    {
+      "name": "integrate: opened dialog alone did not integrate or create approval",
+      "status": "passed"
+    },
+    {
+      "name": "integrate POST: exact itemId and fresh approvalId only; no client commit or force fields",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"action\":\"integrate\",\"itemId\":\"iq_pending\",\"approvalId\":\"apr_iq_pending_01\"}"
+    },
+    {
+      "name": "integrate receipt: confirmed from fresh server state with new target commit and consumed approval",
+      "status": "passed",
+      "detail": "{\"freshStatus\":\"integrated\",\"newMatch\":true,\"consumedAt\":true,\"itemStatus\":\"integrated\",\"commitTitle\":\"9999999999999999999999999999999999999999999999999999999999999999\",\"consumedAttr\":\"true\",\"counts\":[1,1]}"
+    },
+    {
+      "name": "integrate receipt: localized confirmation includes short commit; no further approve/integrate actions offered",
+      "status": "passed"
+    },
+    {
+      "name": "reject available: a clean proof_ready item offers both explicit approval and explicit reject/withdraw",
+      "status": "passed"
+    },
+    {
+      "name": "reject dialog: named host-modal stand-in, cancel focused by default, explicit warning that this is withdraw not approval denial",
+      "status": "passed"
+    },
+    {
+      "name": "reject opening: no POST, approval or withdrawal occurs merely by opening the confirmation",
+      "status": "passed"
+    },
+    {
+      "name": "reject cancel: Escape closes with no write and item still proof_ready with no approval",
+      "status": "passed"
+    },
+    {
+      "name": "reject dialog: keyboard Tab moves from Cancel to explicit reject-and-withdraw confirmation",
+      "status": "passed"
+    },
+    {
+      "name": "reject failure: dialog stays open with localized failure guidance, redacted error, unchanged item and no approval invented",
+      "status": "passed"
+    },
+    {
+      "name": "reject failure: focus returns to safe Cancel; retry requires deliberate keyboard navigation to confirm again",
+      "status": "passed"
+    },
+    {
+      "name": "reject retry: keyboard reaches explicit confirm again after server failure",
+      "status": "passed"
+    },
+    {
+      "name": "reject request: explicit retry sends exact withdraw action fields only, no client approver or force",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"action\":\"withdraw\",\"itemId\":\"iq_reject\"}"
+    },
+    {
+      "name": "reject receipt: server-confirmed withdrawn state, no integration, approval discarded, localized confirmation from fresh state",
+      "status": "passed"
+    },
+    {
+      "name": "reject finality: withdrawn item offers no approve, integrate, reject, proof or refresh actions",
+      "status": "passed"
+    },
+    {
+      "name": "reject scope: only prepare_proof, diff, draft, approve, integrate and explicit withdraw actions were posted; no automatic approval or integration",
+      "status": "passed"
+    },
+    {
+      "name": "insights current: read-only advisory labels, report generated for sample without writing",
+      "status": "passed"
+    },
+    {
+      "name": "insights summary: sample-bounded runs, completion and retries rendered from report",
+      "status": "passed"
+    },
+    {
+      "name": "insights cost: explicit incomplete lower-bound rate-card estimate, not billed amount",
+      "status": "passed"
+    },
+    {
+      "name": "insights evidence: source coverage and redacted synthetic cost notice disclosed",
+      "status": "passed"
+    },
+    {
+      "name": "insights cohorts: below-threshold cohorts suppress rates as dash, not zero-percent",
+      "status": "passed"
+    },
+    {
+      "name": "insights recommendations: advisory high-priority model suggestion is text only, no apply controls",
+      "status": "passed"
+    },
+    {
+      "name": "insights stored: missing archive is explicit empty guidance and GET never creates snapshot",
+      "status": "passed",
+      "detail": "READ-ONLY · ADVISORY ONLY\n\nRun insights & suggestions\n\nSample-bounded observations from traces, outcomes and usage evidence. For owner review only; this panel never switches models, changes staffing or splits tasks.\n\nAdvisory only · needs judgment\nCurrent computation (not saved)\nStored snapshot\nRefr"
+    },
+    {
+      "name": "snapshot pending: explicit save shows saving and disables retrigger before server response; archive still absent",
+      "status": "passed"
+    },
+    {
+      "name": "snapshot failure: localized unavailable feedback with bounded code, no secret, no saved claim",
+      "status": "passed"
+    },
+    {
+      "name": "snapshot explicit success: exact POST body, read-only archive receipt/digest/bytes shown, no suggestion applied",
+      "status": "passed"
+    },
+    {
+      "name": "insights stored: saved snapshot receipt and stored evidence rendered without rewriting",
+      "status": "passed",
+      "detail": "READ-ONLY · ADVISORY ONLY\n\nRun insights & suggestions\n\nSample-bounded observations from traces, outcomes and usage evidence. For owner review only; this panel never switches models, changes staffing or splits tasks.\n\nAdv"
+    },
+    {
+      "name": "insights zero runs: not treated as healthy, completion dash, no recommendations, no rates estimate",
+      "status": "passed"
+    },
+    {
+      "name": "insights stale: last confirmed computed report retained with explicit stale warning, recognizable secret not shown",
+      "status": "passed",
+      "detail": "READ-ONLY · ADVISORY ONLY\n\nRun insights & suggestions\n\nSample-bounded observations from traces, outcomes and usage evidence. For owner review only; this panel never switches models, changes staffing or splits tasks.\n\nAdvisory only · needs judgment\nCurrent comp"
+    },
+    {
+      "name": "audit intact: metadata-only GET, consistent chain with explicit tamper-evident not tamper-proof limits",
+      "status": "passed"
+    },
+    {
+      "name": "audit intact: counts and absence of issues from server verification metadata",
+      "status": "passed"
+    },
+    {
+      "name": "audit tampered HTTP200: prominent alert, ok false, explicit tampering copy, not shown as healthy or request error",
+      "status": "passed"
+    },
+    {
+      "name": "audit issues: tamper and warning severities, locations, redacted diagnostic without synthetic secret",
+      "status": "passed"
+    },
+    {
+      "name": "audit unchained: record counts and uncovered-chain warning shown alongside tamper findings",
+      "status": "passed"
+    },
+    {
+      "name": "audit stale: prior tampered finding stays visible under explicit stale notice, error never masks it as intact",
+      "status": "passed"
+    },
+    {
+      "name": "audit legacy: unchained historical records not presented as modern chain verification",
+      "status": "passed"
+    },
+    {
+      "name": "audit empty: no records is not framed as proof of no historical tampering",
+      "status": "passed"
+    },
+    {
+      "name": "recovery primary: honest scope, root, journal and pending warning rendered from API",
+      "status": "passed"
+    },
+    {
+      "name": "recovery receipts: committed, unknown, pending and rolled-back states rendered distinctly",
+      "status": "passed"
+    },
+    {
+      "name": "recovery baseline: observed post-image versus declared expected post-image distinguished for unknown, notes redacted",
+      "status": "passed"
+    },
+    {
+      "name": "recovery selectability: only committed/unknown restore-available receipts have checkboxes; pending and already rolled back do not",
+      "status": "passed"
+    },
+    {
+      "name": "recovery boundary: filesystem journal reversible; shell/network/MCP/other unknown surfaces explicitly untracked and non-reversible",
+      "status": "passed"
+    },
+    {
+      "name": "recovery advisory read-only annotations: checkpoint and Git observations separated from rollback receipts",
+      "status": "passed"
+    },
+    {
+      "name": "recovery selection: explicit checkboxes enable rollback action for two eligible receipts",
+      "status": "passed"
+    },
+    {
+      "name": "rollback dialog: scope note confines request to primary journal; force acknowledgement required only for unknown receipt",
+      "status": "passed"
+    },
+    {
+      "name": "rollback cancel: Escape closes confirmation without any rollback POST or receipt change",
+      "status": "passed"
+    },
+    {
+      "name": "rollback force acknowledgement: explicit checkbox unlocks confirm, copy states overwriting risk",
+      "status": "passed"
+    },
+    {
+      "name": "rollback pending: explicit confirm posts nothing before click; while in flight confirm disabled and busy copy shown",
+      "status": "passed"
+    },
+    {
+      "name": "rollback partial refusal: explicit POST carries exact confirmation phrase, force true, selected IDs only, scope fields and no untracked surface",
+      "status": "passed",
+      "detail": "{\"sessionId\":\"sess_demo\",\"teamId\":\"team_demo\",\"action\":\"rollback\",\"confirm\":\"ROLLBACK_FILE_EFFECTS\",\"receiptIds\":[\"rcpt_modify\",\"rcpt_unknown\"],\"force\":true}"
+    },
+    {
+      "name": "rollback partial refusal HTTP409: structured result shown as mixed outcome, not generic success or total failure",
+      "status": "passed",
+      "detail": "{\"status\":\"refused\",\"http\":\"409\",\"outcome\":\"Server rollback receipt · Refused\\n\\nThese rollback outcomes belong to scope: primary workspace. Files and journals in other scopes were not targets of this request.\\n\\nrollback_refused One or more receipts were refused. authorization: [redacted]\\n\\nRestored to pre-image · rcpt_modify\\nRefused · not restored · rcpt_unknown · pre_image"
+    },
+    {
+      "name": "rollback refused item: localized refusal copy, raw integrity code, redacted message and no upstream secret; server state shows only first restored",
+      "status": "passed"
+    },
+    {
+      "name": "rollback partial: refreshed state reflects restored item gone from selection while refused unknown remains available; outcome still visible",
+      "status": "passed"
+    },
+    {
+      "name": "rollback unknown retry: explicit confirmation and force sends only remaining receipt; server-confirmed completion updates state and summary",
+      "status": "passed"
+    },
+    {
+      "name": "rollback retry: only two explicit POSTs total, no automatic retries on partial refusal",
+      "status": "passed"
+    },
+    {
+      "name": "scope validation: traversal-like selector is rejected locally with explicit error, no GET/POST issued, primary remains active",
+      "status": "passed",
+      "detail": "Enter the exact worktree ID recorded by the runtime: wt- followed by a lowercase member slug and 12 hexadecimal characters (for example wt-worker-0123456789ab). No paths, whitespace or other characters. Choose Return to primary to inspect the main journal."
+    },
+    {
+      "name": "worktree scope: exact ready worktree fetched with query worktreeId and explicit active/root scope displayed",
+      "status": "passed"
+    },
+    {
+      "name": "worktree scope: only that journal receipts shown, not primary or sibling receipts; scope change clears prior outcome/selection",
+      "status": "passed"
+    },
+    {
+      "name": "worktree scope: boundary still explicit for shell/network/MCP/other unobserved effects and no sibling authorization implied",
+      "status": "passed"
+    },
+    {
+      "name": "worktree rollback dialog: named scope is linked worktree and no force acknowledgement without requiresForce",
+      "status": "passed"
+    },
+    {
+      "name": "worktree rollback dialog: keyboard reaches Confirm without force",
+      "status": "passed"
+    },
+    {
+      "name": "worktree rollback POST: exact worktreeId in body binds target journal, selected receipt only, force false; no primary rollback",
+      "status": "passed"
+    },
+    {
+      "name": "worktree rollback confirmed: scoped outcome labelled worktree and state refreshed only for that checkout; primary still rolled back and isolated",
+      "status": "passed"
+    },
+    {
+      "name": "unknown ready worktree ghost: server 404 surfaced as localized not-found error, no stale worktree receipts shown as current",
+      "status": "passed",
+      "detail": "FILE RECOVERY · EXPLICIT OWNER CONFIRMATION\n\nSide-effect receipts & recovery\n\nInspect pre-images, observed baselines and outcomes for managed file writes. Request rollback only for restorable file receipts with explicit confirmation; never guess at unknown outcomes.\n\nRefresh\n\nNo automatic rollback, confirmation or background retry. Rollback only targets serv"
+    },
+    {
+      "name": "clear scope: explicit return to primary reloads only primary snapshot and removes new-scope error",
+      "status": "passed"
+    },
+    {
+      "name": "ZH overview: localized hub title, actions, advisory chrome; language attribute is zh-CN",
+      "status": "passed"
+    },
+    {
+      "name": "ZH overview: English chrome switched, server-authored synthetic prose remains honestly English",
+      "status": "passed"
+    },
+    {
+      "name": "ZH proof: localized success feedback and proof status controls",
+      "status": "passed"
+    },
+    {
+      "name": "ZH approval dialog: localized title, bound revision guidance, cancel stays autofocus",
+      "status": "passed"
+    },
+    {
+      "name": "ZH approval cancel: no approval POST or state change",
+      "status": "passed"
+    },
+    {
+      "name": "ZH approval success: localized server-recorded approval feedback and separate integration step",
+      "status": "passed"
+    },
+    {
+      "name": "ZH integrate dialog: explicit localized confirm button text",
+      "status": "passed"
+    },
+    {
+      "name": "ZH audit tamper: localized alert titled with tamper warning while fixed English server note stays labeled",
+      "status": "passed"
+    },
+    {
+      "name": "ZH recovery: localized active primary scope and explicit force acknowledgement copy available",
+      "status": "passed"
+    },
+    {
+      "name": "ZH rollback dialog: localized force agreement and confirm action, disabled until acknowledged",
+      "status": "passed"
+    },
+    {
+      "name": "ZH rollback cancel: no POST",
+      "status": "passed"
+    },
+    {
+      "name": "390px overview: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px EN sections: all four cards stay within viewport bounds",
+      "status": "passed",
+      "detail": "[{\"name\":\"integration\",\"left\":8,\"right\":382},{\"name\":\"insights\",\"left\":8,\"right\":382},{\"name\":\"audit-verify\",\"left\":8,\"right\":382},{\"name\":\"recovery\",\"left\":8,\"right\":382}]"
+    },
+    {
+      "name": "390px proof ready queue: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px diff preview: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px draft preview: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px approve dialog: dialog within viewport with readable margins",
+      "status": "passed",
+      "detail": "{\"x\":16,\"y\":86.65625,\"width\":358,\"height\":670.671875}"
+    },
+    {
+      "name": "390px insights current: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px audit intact: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px recovery primary: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px forced rollback dialog: dialog within viewport with readable margins",
+      "status": "passed",
+      "detail": "{\"x\":16,\"y\":22.3125,\"width\":358,\"height\":799.359375}"
+    },
+    {
+      "name": "390px ZH overview: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px ZH overview localized title visible",
+      "status": "passed"
+    },
+    {
+      "name": "390px ZH insights zero runs: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px ZH insights zero runs: localized no-runs caveat, completion dash and no fabricated recommendations",
+      "status": "passed"
+    },
+    {
+      "name": "390px ZH audit: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px ZH recovery: no document-level horizontal overflow",
+      "status": "passed",
+      "detail": "{\"scroll\":390,\"client\":390,\"width\":390}"
+    },
+    {
+      "name": "390px ZH rollback dialog: dialog within viewport with readable margins",
+      "status": "passed",
+      "detail": "{\"x\":16,\"y\":89.25,\"width\":358,\"height\":665.484375}"
+    },
+    {
+      "name": "390px ZH rollback dialog localized scope and force copy",
+      "status": "passed"
+    }
+  ]
+}

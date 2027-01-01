@@ -119,6 +119,89 @@ export interface TaskEvidence {
     acceptanceResults?: AcceptanceResult[];
     commandsRun?: CommandResult[];
 }
+/** Human supervisor priority for a live task. */
+export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+/** Immutable archived copy of a completed result replaced by a human rework request. */
+export interface TeamHumanResultSnapshot {
+    attempt?: number;
+    attemptId?: string;
+    output?: string;
+    verdict?: ReviewVerdict;
+    findings?: ReviewFinding[];
+    changedPaths?: string[];
+    acceptanceResults?: AcceptanceResult[];
+    commandsRun?: CommandResult[];
+    completedAt?: number;
+    archivedAt: number;
+    archivedBy: string;
+    reason: string;
+}
+/** Audit-preserved previous result text replaced by a direct human edit. */
+export interface TeamHumanResultEdit {
+    at: number;
+    by: string;
+    previousOutput: string;
+    previousOutputHash: string;
+    previousVerdict?: ReviewVerdict;
+    note?: string;
+}
+/** Per-task human result review gate. When required, downstream tasks stay blocked until accepted. */
+export interface TeamHumanReview {
+    required: boolean;
+    state: 'pending' | 'accepted' | 'rework_requested';
+    reviewedAt?: number;
+    reviewer?: string;
+    reviewNote?: string;
+    revision?: number;
+    editedAt?: number;
+    editedBy?: string;
+    lastEditNote?: string;
+    history?: TeamHumanResultSnapshot[];
+    edits?: TeamHumanResultEdit[];
+}
+/** Durable per-member supervision pause record. */
+export interface TeamSupervisionMember {
+    paused: boolean;
+    pausedAt?: number;
+    pausedBy?: string;
+    reason?: string;
+    resumedAt?: number;
+    resumedBy?: string;
+    /** Whether the member was admitted by runtime control when it was paused. */
+    readmitOnResume: boolean;
+    updatedAt: number;
+    lastError?: string;
+}
+/** Idempotent supervision mutation receipt. */
+export interface TeamSupervisionReceipt {
+    requestId: string;
+    action: string;
+    fingerprint: string;
+    createdAt: number;
+    response: string;
+}
+/** Metadata-only supervision audit event. Never contains message text, outputs, notes or reasons. */
+export interface TeamSupervisionAuditEvent {
+    id?: string;
+    at: number;
+    action: string;
+    actor: string;
+    revision: number;
+    teamId: string;
+    memberName?: string;
+    taskId?: string;
+    assignee?: string;
+    fields?: string[];
+    details?: Record<string, string | number | boolean>;
+}
+/** Durable direct-human-supervision state stored with the team record. */
+export interface TeamSupervisionState {
+    revision: number;
+    members: Record<string, TeamSupervisionMember>;
+    updatedAt: number;
+    receipts?: TeamSupervisionReceipt[];
+    audit?: TeamSupervisionAuditEvent[];
+}
 /** One task of a team's task list. */
 export interface TeamTask {
     /** Stable task id from the profile template; absent for ad-hoc tasks. */
@@ -151,6 +234,14 @@ export interface TeamTask {
         to: string;
         text: string;
     };
+    /** Automatic retries already scheduled for this durable task (bounded by config). */
+    retryCount?: number;
+    /** Epoch milliseconds before which the scheduler must not dispatch a scheduled retry. */
+    retryAfter?: number;
+    /** Terminal failure code that caused the most recent automatic retry. */
+    retryCode?: string;
+    /** Concise terminal failure summary retained with the automatic retry. */
+    retryReason?: string;
     /** A handoff is quiescing the old owner; the scheduler must not dispatch it yet. */
     reassigning?: boolean;
     /** Quality-gate kind. Missing values are treated as `work`. */
@@ -218,6 +309,10 @@ export interface TeamTask {
     coverageOf?: string[];
     /** Captain-only contract amendments, oldest first (see amendTaskContract). */
     revisions?: TaskRevision[];
+    /** Human supervisor priority; absent means normal. */
+    priority?: TaskPriority;
+    /** Human result review gate and archived prior results. */
+    humanReview?: TeamHumanReview;
     createdAt: number;
     updatedAt: number;
 }
@@ -241,6 +336,10 @@ export interface TeamMember {
     executionPrompt?: string;
     /** Configured second-choice route. */
     fallback?: TeamModelFallback;
+    /** Optional ordered automatic provider/model fallback chain, tried once each. */
+    fallbackChain?: TeamModelFallback[];
+    /** Monotonic generation of the automatic fallback policy, including clears. Absent means zero for legacy records. */
+    fallbackPolicyRevision?: number;
     /** Active route after fallback or manual switch, without changing the primary descriptor route. */
     activeProvider?: string;
     activeModel?: string;
@@ -307,6 +406,23 @@ export interface TeamMessage {
     sourceTaskStatus?: TaskStatus;
     /** Cancelled delivery is retained for audit but must not wake the recipient. */
     discardedAt?: number;
+    /** Optional idempotency key supplied by the direct-message caller. */
+    requestId?: string;
+    /** Durable control-center thread metadata; absent on legacy direct messages. */
+    threadId?: string;
+    threadRootId?: string;
+    threadMessageId?: string;
+    replyTo?: string;
+}
+/** Durable idempotency receipt for one per-agent control mutation. */
+export interface TeamControlReceipt {
+    requestId: string;
+    action: 'message' | 'stop_member' | 'retry_task' | 'retry_member';
+    /** sha256 of the action and normalized semantic payload. */
+    fingerprint: string;
+    createdAt: number;
+    /** JSON-serialized response returned by the original operation. */
+    response: string;
 }
 /** Snapshot of the named profile used to seed a team. */
 export interface TeamModelFallback {
@@ -327,12 +443,35 @@ export interface TeamProfileSnapshot {
 /** Durable runtime-control status for soft pause / model-switch / resume. */
 export type TeamRuntimeControlStatus = 'running' | 'pausing' | 'paused' | 'resuming' | 'partial';
 /** Idempotent receipt for an explicit team resume operation. */
+/** Capability issued to one revived in-flight attempt after an explicit resume. */
+export interface TeamTaskFence {
+    /** Attempt id that was preserved across the resume. */
+    attemptId: string;
+    /** Opaque random capability. Stored in team.json, never copied into a checkpoint or event. */
+    token: string;
+}
+/** Last host agent-status event durably consumed by the scheduler (application ingestion ordinal). */
+export interface TeamHostEventCursor {
+    type: 'agent/status';
+    memberId: string;
+    status: string;
+    sequence: number;
+    consumedAt: number;
+}
+/** Idempotent receipt for an explicit team resume operation. */
 export interface TeamRuntimeResumeState {
     requestId: string;
     epoch: number;
     createdAt: number;
     eligibleMemberNames: string[];
     startedMemberNames: string[];
+    /**
+     * Per-task write fences for preserved open attempts. A revived member must
+     * present the token with update/report calls; old turns from before the
+     * resume cannot write back through the preserved attempt id. Captain-owned
+     * control writes and tasks without a fence remain backward compatible.
+     */
+    taskFencingTokens?: Record<string, TeamTaskFence>;
 }
 /**
  * Durable runtime-control plane for a running team.
@@ -403,4 +542,10 @@ export interface TeamState {
     reviewPolicy?: ReviewPolicy;
     /** Set when an automatic review/repair loop hits its configured ceiling. */
     escalated?: boolean;
+    /** Bounded newest-first idempotency receipts for message/stop/retry controls. */
+    controlReceipts?: TeamControlReceipt[];
+    /** Last host status event applied to durable control state; restart never replays an older cursor. */
+    lastHostEventCursor?: TeamHostEventCursor;
+    /** Direct human supervision: member pauses, CAS revision, idempotency receipts and metadata audit. */
+    supervision?: TeamSupervisionState;
 }

@@ -59,14 +59,21 @@ import {
   type ActivityTeam,
 } from './activity-monitor.ts'
 import { RuntimeControls } from './RuntimeControls.tsx'
+import { TeamOperations, useRuntimeOperations } from './RuntimeOperations.tsx'
+import { OperationsHubPanel } from './OperationsHub.tsx'
+import { SaveTeamTemplateButton } from './SaveTeamTemplateButton.tsx'
 import { MemberInspector } from './MemberInspector.tsx'
+import { MemberObservabilityLine } from './MemberObservability.tsx'
+import { ObservabilityPanel } from './Observability.tsx'
+import { ControlCenterPanel } from './ControlCenter.tsx'
+import { TaskGraphInsights } from './TaskGraphInsights.tsx'
 import { CommunicationFeed } from './CommunicationFeed.tsx'
 import { contextPressurePercent, formatTokenCount, isTeamPaused, stalledTaskState, totalTokensOf } from './team-running.ts'
 import { ACTION_ART, LEAD_ART, memberArtUrl } from './artwork.ts'
 import { OPEN_PANEL_EVENT } from './AgentTeamsCard.tsx'
 import { StagingPlanEditor } from './StagingPlanEditor.tsx'
 import type { AgentTeamsCardData } from './agent-teams-card-definition.ts'
-import type { AgentTeamsLocaleKey, AgentTeamsTranslate } from './locales.ts'
+import { formatTeamStopDescription, type AgentTeamsLocaleKey, type AgentTeamsTranslate } from './locales.ts'
 import {
   DEFAULT_PANEL_LAYOUT,
   PANEL_LAYOUT_STORAGE_KEY,
@@ -690,6 +697,9 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
       target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
   }, [inspectedMemberName])
+  // Budget, worktree, and audit snapshots are read-only and only polled for
+  // live, editable teams. Historic and read-only surfaces never call them.
+  const runtimeOperations = useRuntimeOperations(team, !historic && !readOnly)
   const selectedAssignee = team.tasks.find(task => task.id === selectedTaskId)?.assignee
   const [membersMode, setMembersMode] = useState<'all' | 'running' | 'none'>(workspace ? 'all' : 'running')
   const membersOpen = membersMode === 'all'
@@ -945,6 +955,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                                   : memberStateLabel(member, team.tasks, historic, t)}
                       </span>
                     </span>
+                    <MemberObservabilityLine team={team} member={member} historic={historic} t={t} />
                     <span className={css.memberStatusLine}>{discarded
                       ? t('member.status.discarded')
                       : stopped
@@ -1029,6 +1040,9 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                 </div>
               </div>
               <div className={css.heroControls}>
+                {!historic && !readOnly && (
+                  <SaveTeamTemplateButton team={team} t={t} variant="hero" />
+                )}
                 {team.phase === 'running' && !historic && !readOnly && (
                   <RuntimeControls team={team} remote={remote} onRefresh={onRefresh} embedded t={t} />
                 )}
@@ -1133,6 +1147,9 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
                 <span data-stat="tasks">{t('team.stats.completed', { completed: completedCount, total: team.tasks.length })}</span>
                 <span data-stat="messages">{t('team.stats.messages', { count: team.messageCount })}</span>
               </span>
+              {!historic && !readOnly && (
+                <SaveTeamTemplateButton team={team} t={t} variant="header" />
+              )}
               {canStop && (
                 <button
                   type="button"
@@ -1151,6 +1168,22 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
             )}
           </>
         )}
+
+        <TeamOperations team={team} controller={runtimeOperations} onRefresh={onRefresh} t={t} />
+
+        <ObservabilityPanel
+          teamId={team.teamId}
+          sessionId={team.captainSessionId}
+          active={!historic && !readOnly}
+          t={t}
+        />
+
+        <ControlCenterPanel
+          teamId={team.teamId}
+          sessionId={team.captainSessionId}
+          active={!historic && !readOnly}
+          t={t}
+        />
 
         {team.phase === 'staged' && !historic && !readOnly && modelDirectory !== undefined && onContinuePlanning !== undefined && onDiscarded !== undefined && (
           <StagingPlanEditor
@@ -1192,6 +1225,15 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
           </>
         )}
 
+        <OperationsHubPanel
+          teamId={team.teamId}
+          sessionId={team.captainSessionId}
+          active={!historic && !readOnly}
+          t={t}
+        />
+
+        <TaskGraphInsights tasks={team.tasks} t={t} />
+
         {inspectedMember !== undefined && (
           <MemberInspector
             team={team}
@@ -1202,6 +1244,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
             onNavigate={onNavigate}
             onOpenSidePane={onOpenSidePane}
             onRefresh={onRefresh}
+            operations={runtimeOperations}
             t={t}
           />
         )}
@@ -1219,7 +1262,7 @@ export function TeamSection({ team, modelDirectory, remote, onRefresh, onOpenSid
         onClose={() => { if (!stopping) setStopOpen(false) }}
         title={t('team.stopTitle', { team: team.name })}
         closeLabel={t('plan.cancel')}
-        description={t('team.stopDescription', { tasks: unfinishedCount, members: busyCount })}
+        description={formatTeamStopDescription(t, { tasks: unfinishedCount, members: busyCount })}
         footer={(
           <span className={`${css.stopModalActions} ${theme.porcelainScope}`}>
             <button type="button" disabled={stopping} onClick={() => { setStopOpen(false) }}>{t('team.stopCancel')}</button>

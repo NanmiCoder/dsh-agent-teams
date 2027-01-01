@@ -1,0 +1,24 @@
+{
+  "probe": "real-host-vault-key-file",
+  "platform": "win32",
+  "expectedAccount": "DESKTOP-F1G0ED2\\Trung",
+  "keyCreated": true,
+  "keyBytes": 32,
+  "keyFileIsHex64": true,
+  "keyFileMode": "666",
+  "keyFileMatchesReturnedKey": true,
+  "icaclsExitCode": 0,
+  "aceLines": [
+    "C:\\Users\\Trung\\AppData\\Local\\Temp\\agentteams-vault-key-probe-e9jyF5\\operator\\vault.key DESKTOP-F1G0ED2\\Trung:(F)"
+  ],
+  "onlyExpectedAccount": true,
+  "inheritedAcesPresent": false,
+  "verdict": "verified_acl_restricted_to_current_user",
+  "honestyNotes": [
+    "The key is generated and restricted through the real createFileVaultKeyProvider using the OS icacls binary; no mock or stub is involved.",
+    "The ACL is verified by reading icacls output. This probe does not attempt a read as a different Windows principal, so it does not claim an access-denial measurement.",
+    "The temporary key directory is removed at the end; the key value is never printed."
+  ],
+  "providerKeyId": "file-f9c4b19a",
+  "keyFileSource": "file:<temp>/operator/vault.key"
+}

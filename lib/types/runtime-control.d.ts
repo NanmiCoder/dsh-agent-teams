@@ -13,12 +13,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { type MemberSelectionRuntime, type ModelSwitchRequest } from './members.ts';
 import type { TeamScheduler } from './scheduler.ts';
 import { type TeamRuntimeControlStatus, type TeamState } from './types.ts';
-/** HTTP-mappable error raised by runtime-control operations. */
-export declare class RuntimeControlError extends Error {
-    readonly status: 400 | 404 | 409 | 500;
-    readonly revision?: number | undefined;
-    constructor(status: 400 | 404 | 409 | 500, message: string, revision?: number | undefined);
-}
+export { RuntimeControlError } from './control-error.ts';
 /** Compute member names eligible to wake on Resume (open attempt OR ready pending work). */
 export declare function computeResumeEligibleMembers(team: TeamState): string[];
 export interface PauseTeamInput {
@@ -99,6 +94,23 @@ export interface ResumeTeamInput {
     readonly reason?: string;
     readonly inFlightResumes: Map<string, Promise<ResumeTeamResult>>;
     readonly signal?: AbortSignal;
+    /** Runs under the team lock immediately before the resuming state is persisted. */
+    readonly beforeResumeCommit?: (input: {
+        readonly team: TeamState;
+        readonly epoch: number;
+        readonly revision: number;
+    }) => Promise<void> | void;
+    /** Runs after the initial resuming snapshot is durable; failures are logged, never roll back the resume. */
+    readonly afterResumeCommit?: (input: {
+        readonly team: TeamState;
+        readonly epoch: number;
+        readonly revision: number;
+    }) => Promise<void> | void;
+    /** Reconcile sidecar receipts for a resume whose team commit already landed (for example after a crash before finalization). Must be idempotent and must not wake members. */
+    readonly afterAlreadyRunning?: (input: {
+        readonly epoch: number;
+        readonly revision: number;
+    }) => Promise<void> | void;
 }
 export interface ResumeTeamResult {
     readonly ok: boolean;
@@ -127,19 +139,26 @@ export interface DirectMessageInput {
     readonly attachCaptain?: (team: TeamState) => Promise<Agent | undefined>;
     readonly to: string;
     readonly content: string;
+    /** Optional idempotency key; an exact retry replays the original receipt. */
+    readonly requestId?: string;
     readonly signal?: AbortSignal;
+}
+/** Stable result of one direct-message request (also stored in its receipt). */
+export interface DirectMessageResult {
+    readonly ok: true;
+    readonly messageId: string;
+    readonly delivered: boolean;
+    readonly selectiveWake: boolean;
+    readonly requestId?: string;
+    readonly deliveryState: 'delivered' | 'queued';
+    readonly replayed?: boolean;
 }
 /**
  * Send direct human guidance from the UI to a specific member or the captain.
  * If sent to a member while paused, transitions runtime control to `partial`
  * (selective wake) so that member is admitted without bulk-resuming everyone.
  */
-export declare function sendDirectTeamMessage(input: DirectMessageInput): Promise<{
-    readonly ok: true;
-    readonly messageId: string;
-    readonly delivered: boolean;
-    readonly selectiveWake: boolean;
-}>;
+export declare function sendDirectTeamMessage(input: DirectMessageInput): Promise<DirectMessageResult>;
 export interface CompactMemberInput {
     readonly ctx: Context;
     readonly selections?: MemberSelectionRuntime;

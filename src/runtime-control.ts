@@ -13,7 +13,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import {
   agentTeamsSource,
   drainMemberChildren,
@@ -31,6 +31,7 @@ import {
   type ModelSwitchRequest,
 } from './members.ts'
 import type { TeamScheduler } from './scheduler.ts'
+import { canonicalTeamWorkspace } from './workspace-identity.ts'
 import {
   appendMailbox,
   CAPTAIN_KEY,
@@ -46,26 +47,28 @@ import {
   writeTeam,
 } from './state.ts'
 import { mailboxPrompt } from './mailbox.ts'
+import { isMemberSupervisionPaused } from './human-supervision.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
+import { reconcileRecoveryCheckpoint } from './recovery-checkpoints.ts'
+import {
+  controlRequestFingerprint,
+  lookupControlReceipt,
+  normalizeControlRequestId,
+  recordControlReceipt,
+  RuntimeControlError,
+  updateControlReceiptResponse,
+} from './control-receipts.ts'
 import {
   TERMINAL_TASK_STATUSES,
   type TeamMember,
   type TeamMessage,
   type TeamRuntimeControlStatus,
+  type TeamRuntimeResumeState,
   type TeamState,
   type TeamTask,
 } from './types.ts'
 
-/** HTTP-mappable error raised by runtime-control operations. */
-export class RuntimeControlError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 409 | 500,
-    message: string,
-    readonly revision?: number,
-  ) {
-    super(message)
-  }
-}
+export { RuntimeControlError } from './control-error.ts'
 
 function teamLockKey(stateRoot: string, teamId: string): string {
   return `team:${stateRoot}:${teamId}`
@@ -118,7 +121,7 @@ export function computeResumeEligibleMembers(team: TeamState): string[] {
       }
     }
   }
-  return [...names]
+  return [...names].filter(name => !isMemberSupervisionPaused(team, name))
 }
 
 function assertExpectedRevision(team: TeamState, expectedRevision: number | undefined): void {
@@ -512,6 +515,12 @@ export interface ResumeTeamInput {
   readonly reason?: string
   readonly inFlightResumes: Map<string, Promise<ResumeTeamResult>>
   readonly signal?: AbortSignal
+  /** Runs under the team lock immediately before the resuming state is persisted. */
+  readonly beforeResumeCommit?: (input: { readonly team: TeamState; readonly epoch: number; readonly revision: number }) => Promise<void> | void
+  /** Runs after the initial resuming snapshot is durable; failures are logged, never roll back the resume. */
+  readonly afterResumeCommit?: (input: { readonly team: TeamState; readonly epoch: number; readonly revision: number }) => Promise<void> | void
+  /** Reconcile sidecar receipts for a resume whose team commit already landed (for example after a crash before finalization). Must be idempotent and must not wake members. */
+  readonly afterAlreadyRunning?: (input: { readonly epoch: number; readonly revision: number }) => Promise<void> | void
 }
 
 export interface ResumeTeamResult {
@@ -525,14 +534,26 @@ export interface ResumeTeamResult {
   readonly memberErrors?: Readonly<Record<string, string>>
 }
 
+function newFenceToken(): string { return randomBytes(24).toString('base64url') }
+
 function memberResumePrompt(team: TeamState, member: TeamMember, task: TeamTask): string {
   const route = effectiveMemberRoute(member)
   const routeNote = route.provider !== '' && route.model !== ''
     ? ` Your active model route is ${route.provider}/${route.model}${route.reasoningEffort ? ` (reasoning: ${route.reasoningEffort})` : ''}.`
     : ''
+  const fence = team.runtimeControl?.resume?.taskFencingTokens?.[task.id]
+  const fenceText = fence !== undefined && fence.attemptId === task.attemptId ? ` and fencing_token=${fence.token}` : ''
+  const taskInstruction = task.description !== undefined && task.description.trim() !== ''
+    ? `\nLatest task instruction for ${task.id} (the authoritative work order for this attempt):\n${task.description.trim()}\n`
+    : ''
+  const memberInstruction = member.executionPrompt !== undefined && member.executionPrompt.trim() !== ''
+    ? `\nLatest member instruction for ${member.name} (follow it for this and future work):\n${member.executionPrompt.trim()}\n`
+    : ''
   return `[AgentTeams resumed] The user explicitly resumed team "${team.name}".${routeNote}
-Continue your open task ${task.id} — ${task.subject} (attempt ${task.attempt ?? 1}, attempt_id ${task.attemptId ?? ''}) from your saved conversation history.
-Do not repeat steps already completed in your conversation history. When finished, update ${task.id} with attempt_id=${task.attemptId ?? ''} via agent_teams_update_task and report to captain via agent_teams_send_message.`
+Continue your open task ${task.id} — ${task.subject} (attempt ${task.attempt ?? 1}, attempt_id ${task.attemptId ?? ''}) from your saved conversation history.${taskInstruction}${memberInstruction}
+Do not repeat steps already completed in your conversation history. Work at a safe boundary: an earlier in-flight tool effect may have been applied even though its result was not recorded; inspect before repeating it.
+When finished, update ${task.id} with attempt_id=${task.attemptId ?? ''}${fenceText} via agent_teams_update_task and report to captain via agent_teams_send_message${fenceText}.
+Superseded turns from before this resume cannot update or report against it; do not reuse an old fencing token.`
 }
 
 /**
@@ -564,6 +585,12 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
     const fresh = await readTeam(stateRoot, teamId)
     if (fresh === undefined) throw new RuntimeControlError(404, `team "${teamId}" not found`)
     if (fresh.phase === 'staged') throw new RuntimeControlError(409, 'staged teams must be approved rather than resumed')
+    // Explicit resume is a recovery boundary: validate sidecar integrity and
+    // reconcile legacy/stale metadata from team.json before waking anything.
+    const recovery = await reconcileRecoveryCheckpoint(stateRoot, fresh)
+    if (recovery.status === 'quarantined' || recovery.status === 'stale') {
+      ctx.logger.warn(`agent-teams: recovery checkpoint for "${teamId}" ${recovery.status}: ${recovery.reason ?? 'rebuilt'}`)
+    }
     const current = effectiveRuntimeControl(fresh)
     // Idempotent replay of an already-completed resume request.
     if (fresh.halted !== true && current.status === 'running' && current.resume?.requestId === requestId) {
@@ -630,19 +657,38 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
 
     const now = Date.now()
     const eligibleMemberNames = computeResumeEligibleMembers(fresh)
-    const retryingPartial = current.status === 'partial' && current.resume !== undefined
-    const liveSelectiveRunning = current.status === 'partial' && current.activeMemberNames !== undefined
+    // A durable `resuming` record owned by another process is an interrupted
+    // resume. Its started receipts are not live members any more: re-arm each
+    // open attempt once with fresh fencing capabilities, never completed work.
+    const interruptedResume = fresh.runtimeControl?.status === 'resuming'
+      && fresh.runtimeControl.ownerId !== PROCESS_RUNTIME_OWNER_ID
+      && fresh.runtimeControl.resume !== undefined
+    const retryingPartial = (current.status === 'partial' && current.resume !== undefined) || interruptedResume
+    const liveSelectiveRunning = !interruptedResume && current.status === 'partial' && current.activeMemberNames !== undefined
       ? current.activeMemberNames.filter(name => {
         if (!eligibleMemberNames.includes(name)) return false
         const member = fresh.members.find(candidate => candidate.name === name && candidate.status !== 'removed')
         return member !== undefined && member.id !== '' && ctx.agents.get(member.id as SessionId)?.status === 'running'
       })
       : []
-    const carried = retryingPartial
-      ? [...new Set([...current.resume!.startedMemberNames.filter(name => eligibleMemberNames.includes(name)), ...liveSelectiveRunning])]
-      : liveSelectiveRunning
+    const carried = interruptedResume
+      ? []
+      : retryingPartial
+        ? [...new Set([...current.resume!.startedMemberNames.filter(name => eligibleMemberNames.includes(name)), ...liveSelectiveRunning])]
+        : liveSelectiveRunning
     const nextEpoch = retryingPartial ? current.resume!.epoch : current.epoch + 1
     const nextRevision = current.revision + 1
+    const priorTokens = retryingPartial && !interruptedResume ? current.resume!.taskFencingTokens ?? {} : {}
+    const taskFencingTokens: NonNullable<TeamRuntimeResumeState['taskFencingTokens']> = { ...priorTokens }
+    for (const { task } of openMemberTasks(fresh)) {
+      if (task.attemptId === undefined || carried.includes(task.assignee ?? '')) continue
+      if (taskFencingTokens[task.id]?.attemptId !== task.attemptId) {
+        taskFencingTokens[task.id] = { attemptId: task.attemptId, token: newFenceToken() }
+      }
+    }
+    if (input.beforeResumeCommit !== undefined) {
+      await input.beforeResumeCommit({ team: fresh, epoch: nextEpoch, revision: nextRevision })
+    }
     fresh.runtimeControl = {
       status: 'resuming',
       revision: nextRevision,
@@ -655,9 +701,17 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
         createdAt: now,
         eligibleMemberNames,
         startedMemberNames: [...carried],
+        ...Object.keys(taskFencingTokens).length === 0 ? {} : { taskFencingTokens },
       },
     }
     await writeTeam(stateRoot, fresh)
+    // The instruction revisions became part of the durable team snapshot above.
+    // A failure in this observer must not roll back or re-run that commit; the
+    // next explicit resume reconciles a still-pending finalization receipt.
+    if (input.afterResumeCommit !== undefined) {
+      try { await input.afterResumeCommit({ team: fresh, epoch: nextEpoch, revision: nextRevision }) }
+      catch (error: unknown) { ctx.logger.warn(`agent-teams: after-resume commit observer failed: ${String(error)}`) }
+    }
     return {
       kind: 'resuming' as const,
       team: structuredClone(fresh),
@@ -670,6 +724,13 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
   })
 
   if (prepared.kind === 'already_running') {
+    // The team commit may have landed while the sidecar finalization did not.
+    // Reconciling here is idempotent and never wakes a member: only receipts
+    // whose applied epoch is already committed can be finalized.
+    if (input.afterAlreadyRunning !== undefined) {
+      try { await input.afterAlreadyRunning({ epoch: prepared.epoch, revision: prepared.revision }) }
+      catch (error: unknown) { ctx.logger.warn(`agent-teams: already-running resume reconciliation failed: ${String(error)}`) }
+    }
     return {
       ok: true,
       teamId,
@@ -693,7 +754,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
         teamId: teamSnapshot.id,
         reason: prepared.reason,
       })
-      const workspace = leadCaptain.session.header.cwd ?? process.cwd()
+      const workspace = canonicalTeamWorkspace(leadCaptain.session.header.cwd ?? process.cwd())
       await scheduler.kickTeam(workspace, teamSnapshot.id, leadCaptain)
     }
     return {
@@ -740,7 +801,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
     }
   }
 
-  const workspace = leadCaptain.session.header.cwd ?? process.cwd()
+  const workspace = canonicalTeamWorkspace(leadCaptain.session.header.cwd ?? process.cwd())
   const memberErrors: Record<string, string> = {}
   const resumedMembers = new Set<string>(prepared.carried)
 
@@ -808,6 +869,7 @@ async function resumeTeamWorkOnce(input: ResumeTeamInput & { readonly requestId:
         createdAt: current.resume?.createdAt ?? Date.now(),
         eligibleMemberNames: prepared.eligibleMemberNames,
         startedMemberNames: [...resumedMembers],
+        ...fresh.runtimeControl?.resume?.taskFencingTokens === undefined ? {} : { taskFencingTokens: fresh.runtimeControl.resume.taskFencingTokens },
       },
       ...hasErrors ? {
         error: `Resume partially failed for: ${Object.keys(memberErrors).join(', ')}`,
@@ -870,7 +932,20 @@ export interface DirectMessageInput {
   readonly attachCaptain?: (team: TeamState) => Promise<Agent | undefined>
   readonly to: string
   readonly content: string
+  /** Optional idempotency key; an exact retry replays the original receipt. */
+  readonly requestId?: string
   readonly signal?: AbortSignal
+}
+
+/** Stable result of one direct-message request (also stored in its receipt). */
+export interface DirectMessageResult {
+  readonly ok: true
+  readonly messageId: string
+  readonly delivered: boolean
+  readonly selectiveWake: boolean
+  readonly requestId?: string
+  readonly deliveryState: 'delivered' | 'queued'
+  readonly replayed?: boolean
 }
 
 /**
@@ -878,23 +953,25 @@ export interface DirectMessageInput {
  * If sent to a member while paused, transitions runtime control to `partial`
  * (selective wake) so that member is admitted without bulk-resuming everyone.
  */
-export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<{
-  readonly ok: true
-  readonly messageId: string
-  readonly delivered: boolean
-  readonly selectiveWake: boolean
-}> {
+export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<DirectMessageResult> {
   const { ctx, dispatchMember, stateRoot, teamId, signal } = input
   const to = input.to.trim()
   const content = input.content.trim()
   if (to === '' || content === '') {
     throw new RuntimeControlError(400, 'recipient ("to") and non-empty "content" are required')
   }
+  const requestId = normalizeControlRequestId(input.requestId)
+  const receiptAction = 'message' as const
+  const fingerprint = controlRequestFingerprint(receiptAction, { to, content })
   const runSignal = signal ?? new AbortController().signal
 
   const prepared = await withTeamLock(teamLockKey(stateRoot, teamId), async () => {
     const fresh = await readTeam(stateRoot, teamId)
     if (fresh === undefined) throw new RuntimeControlError(404, `team "${teamId}" not found`)
+    const replay = lookupControlReceipt(fresh, requestId, receiptAction, fingerprint)
+    if (replay.kind === 'replay') {
+      return { replay: true as const, response: replay.response as DirectMessageResult }
+    }
     if (fresh.phase === 'staged') throw new RuntimeControlError(409, 'cannot message members while team is still staged')
     if (fresh.halted === true) throw new RuntimeControlError(409, 'team is halted; resume it before messaging')
 
@@ -910,7 +987,7 @@ export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<
 
     let selectiveWake = false
     const current = effectiveRuntimeControl(fresh)
-    if (recipientKey !== CAPTAIN_KEY && (current.status === 'paused' || current.status === 'partial')) {
+    if (recipientKey !== CAPTAIN_KEY && !isMemberSupervisionPaused(fresh, recipientKey) && (current.status === 'paused' || current.status === 'partial')) {
       // Selective wake: admit ONLY this member (plus any previously selectively
       // woken members in the same partial state) without unsuspending the team
       // scheduler or waking untouched paused teammates.
@@ -934,23 +1011,39 @@ export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<
         activeMemberNames: nextActive,
       }
       selectiveWake = true
-      await writeTeam(stateRoot, fresh)
     }
 
     const message: TeamMessage = {
       ...createMessage('user', recipientKey, content),
       ...openTask === undefined ? {} : { taskId: openTask.id, ...(openTask.attemptId ? { attemptId: openTask.attemptId } : {}) },
+      ...requestId === undefined ? {} : { requestId },
       deliveryClaimedAt: Date.now(),
     }
     await appendMailbox(stateRoot, fresh.id, recipientKey, message)
+    const provisional: DirectMessageResult = {
+      ok: true,
+      messageId: message.id,
+      delivered: false,
+      selectiveWake,
+      ...requestId === undefined ? {} : { requestId },
+      deliveryState: 'queued',
+    }
+    // Persist the receipt together with any selective-wake transition. The
+    // message file is already durable, so a replay or restart returns this
+    // message instead of appending or dispatching it twice.
+    if (requestId !== undefined) recordControlReceipt(fresh, receiptAction, requestId, fingerprint, provisional)
+    if (requestId !== undefined || selectiveWake) await writeTeam(stateRoot, fresh)
     return {
+      replay: false as const,
       team: structuredClone(fresh),
       recipientKey,
       message,
       openAttemptId: openTask?.attemptId,
       selectiveWake,
+      provisional,
     }
   })
+  if (prepared.replay) return { ...prepared.response, replayed: true }
 
   let leadCaptain = input.captain ?? ctx.agents.get(prepared.team.captainSessionId as SessionId)
   if (leadCaptain === undefined && input.attachCaptain !== undefined) {
@@ -958,7 +1051,8 @@ export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<
   }
 
   let delivered = false
-  if (leadCaptain !== undefined) {
+  const supervisionPaused = prepared.recipientKey !== CAPTAIN_KEY && isMemberSupervisionPaused(prepared.team, prepared.recipientKey)
+  if (leadCaptain !== undefined && !supervisionPaused) {
     if (prepared.recipientKey === CAPTAIN_KEY) {
       try {
         leadCaptain.steer(createUserMessage({
@@ -975,18 +1069,23 @@ export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<
     }
   }
 
-  await withTeamLock(teamLockKey(stateRoot, teamId), () => (
-    delivered
-      ? markMailboxDelivered(stateRoot, teamId, prepared.recipientKey, [prepared.message.id])
-      : releaseMailboxDelivery(stateRoot, teamId, prepared.recipientKey, [prepared.message.id])
-  ))
-
-  return {
+  const result: DirectMessageResult = {
     ok: true,
     messageId: prepared.message.id,
     delivered,
     selectiveWake: prepared.selectiveWake,
+    ...requestId === undefined ? {} : { requestId },
+    deliveryState: delivered ? 'delivered' : 'queued',
   }
+  await withTeamLock(teamLockKey(stateRoot, teamId), async () => {
+    if (delivered) await markMailboxDelivered(stateRoot, teamId, prepared.recipientKey, [prepared.message.id])
+    else await releaseMailboxDelivery(stateRoot, teamId, prepared.recipientKey, [prepared.message.id])
+    if (requestId !== undefined) {
+      const fresh = await readTeam(stateRoot, teamId)
+      if (fresh !== undefined && updateControlReceiptResponse(fresh, requestId, result)) await writeTeam(stateRoot, fresh)
+    }
+  })
+  return result
 }
 
 export interface CompactMemberInput {

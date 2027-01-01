@@ -1,0 +1,20 @@
+✔ detached worker completes after supervisor closes, persists completion, disposes once, and timer watchdog emits digests (596.9997ms)
+✔ pause finishes the in-flight step, releases the lease, and resume starts a fresh worker without repeating completed effects (1067.839ms)
+✔ cancelRun aborts a running step through the real worker signal and records a terminal cancellation (321.7796ms)
+✔ approval and plan validation fail closed, and a step failure is terminal with a durable alert (1514.8767ms)
+✔ crash after a non-retry-safe effect blocks as unknown, raises/acks alerts, and resumes only after explicit reconciliation without repeating completed effects (1393.0801ms)
+✔ retrySafe opts an interrupted step into automatic replay, records the reset, and can duplicate its safe effect (1163.1119ms)
+✔ stopRun is graceful for a responsive worker and forced revocation kills an unresponsive worker, whose running step then requires reconciliation (1224.2137ms)
+✔ a live worker excludes duplicate workers through the durable lease and kernel OS lock, including a separate CLI process (1186.685ms)
+✔ a revoked lease fences a still-running worker so its resolved step effect and completion cannot commit (434.5243ms)
+✔ per-run logs rotate at a strict byte bound, keep only current and one predecessor, and tail reads are bounded (492.0253ms)
+✔ absolute path helpers and worker missing-run handling are explicit (5.3377ms)
+✔ repeated watchdog recovery ticks reserve one replacement and never spawn a stampede (1466.684ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10987.617

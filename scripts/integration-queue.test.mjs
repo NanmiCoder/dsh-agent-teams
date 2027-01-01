@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, rmSync, readdirSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, rmSync, readdirSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -512,10 +512,30 @@ test('separate-process lock contention, live heartbeat, crash stale recovery and
   crash.child.kill('SIGKILL')
   await crash.exited
   assert.equal(existsSync(lockFile), true, 'SIGKILL leaves the lock file for stale recovery')
-  assert.equal(JSON.parse(readFileSync(lockFile, 'utf8')).pid, crashOwner.pid)
+  const crashedRaw = readFileSync(lockFile, 'utf8')
+  const crashedLock = JSON.parse(crashedRaw)
+  assert.equal(crashedLock.pid, crashOwner.pid)
+  assert.equal(crashedLock.token, crashOwner.token)
+  // The real child may have died up to a heartbeat after its last renewal, and a loaded host can deschedule this process before or during the contender. Pin the crashed lock's mtime just ahead of real time, with a forward guard longer than the whole 260 ms contention timeout, immediately before the contender. That makes freshness independent of scheduler delay while production still applies its real 350 ms staleAfterMs threshold. This is test setup on the real crashed lock file, not an owner heartbeat: its bytes and dead PID/token stay untouched.
+  const freshnessGuardMs = 60_000
+  const freshAt = new Date(Date.now() + freshnessGuardMs)
+  utimesSync(lockFile, freshAt, freshAt)
+  assert.equal(readFileSync(lockFile, 'utf8'), crashedRaw, 'freshness setup must not rewrite the crashed owner lock')
   // An immediate contender must fail closed, not steal a lock that is not yet stale.
-  await expectLockError(queue.engine.provisionWorktree({ memberId: 'too-early', taskId: 'task-y', name: 'Too Early' }), 'REPOSITORY_LOCK_TIMEOUT')
-  await new Promise((resolve) => setTimeout(resolve, 320))
+  const immediate = await expectLockError(queue.engine.provisionWorktree({ memberId: 'too-early', taskId: 'task-y', name: 'Too Early' }), 'REPOSITORY_LOCK_TIMEOUT')
+  assert.equal(immediate.owner?.pid, crashOwner.pid, 'timeout must report the crashed owner PID')
+  assert.equal(immediate.owner?.token, crashOwner.token, 'timeout must report the crashed owner token')
+  assert.equal(immediate.owner?.purpose, 'separate-process-holder')
+  assert.equal(existsSync(lockFile), true, 'a timed-out contender must leave the crashed owner lock in place')
+  assert.equal(readFileSync(lockFile, 'utf8'), crashedRaw, 'a timed-out contender must not rewrite or replace the crashed owner lock')
+  assert.ok(Date.now() - statSync(lockFile).mtimeMs < shortRepoLock.staleAfterMs, 'the immediate contender must have timed out while the crashed lock was still fresh')
+  const recordsAfterTimeout = await queue.engine.listWorktrees()
+  assert.deepEqual(recordsAfterTimeout.map((record) => record.memberId), ['alice'], 'a timed-out provision must not create a worktree record')
+  // Now move the real crashed lock's mtime across the stale threshold explicitly, instead of sleeping for a wall-clock race. The next engine contender must recover that same dead owner and complete its own provision.
+  const staleAt = new Date(Date.now() - shortRepoLock.staleAfterMs - 100)
+  utimesSync(lockFile, staleAt, staleAt)
+  assert.equal(readFileSync(lockFile, 'utf8'), crashedRaw, 'aging setup must not rewrite the crashed owner lock')
+  assert.ok(Date.now() - statSync(lockFile).mtimeMs >= shortRepoLock.staleAfterMs, 'the crashed lock must be past staleAfterMs before recovery is attempted')
   const bob = await queue.engine.provisionWorktree({ memberId: 'bob', taskId: 'task-bob', name: 'Bob' })
   assert.equal(bob.state, 'ready')
   assert.equal((await queue.engine.getStatus(bob.id)).clean, true)

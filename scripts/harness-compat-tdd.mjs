@@ -488,6 +488,41 @@ await test('depth deny entries resolve against the host tool registry (#163, #16
   assert.equal(member.id, 'child')
 })
 
+await test('restrictable names exclude the scope own tools on the DSH 0.4 registry shape', async () => {
+  // DSH 0.4 dropped view(); tools.restrict() now checks its allow list against
+  // names(scope).restrictable: inherited layers only. names(scope) expects the
+  // context's opaque scope key, not the context object. Its `known` set also
+  // includes the scope's own layer (for example ops_write_file); those names
+  // cannot be put in an allow list even though the host knows them (#423).
+  const inheritedNames = new Set(['subagent_fork', 'send_message', 'todo_write', ...CAPTAIN_TOOL_NAMES])
+  const scopeNames = new Set([...inheritedNames, 'skill', 'ops_write_file'])
+  const scopeKey = {}
+  const modernNames = { ctx: { [Symbol('dsh.scope')]: scopeKey, tools: { names(scope) {
+    assert.equal(scope, scopeKey)
+    return { restrictable: inheritedNames, known: scopeNames }
+  } } } }
+  assert.equal(restrictableToolNames(modernNames), inheritedNames, 'only inherited names are restrictable')
+  assert.ok(!restrictableToolNames(modernNames).has('ops_write_file'), 'the scope own layer is not an allow-list candidate')
+  const resolved = memberToolFilter(0, restrictableToolNames(modernNames))
+  assert.ok(resolved.deny.includes('send_message'), 'parent-report channel stays denied')
+  assert.ok(CAPTAIN_TOOL_NAMES.every(name => resolved.deny.includes(name)), 'captain tools stay denied')
+  assert.ok(!resolved.deny.includes('subagent'), 'depth entries unknown to the host are dropped')
+
+  const scope = Symbol('dsh.scope')
+  assert.throws(
+    () => restrictableToolNames({ ctx: { tools: { names: () => ({ restrictable: inheritedNames }) } } }),
+    /cannot read host tool registry names: the agent context carries no DSH scope key/u,
+  )
+  assert.throws(
+    () => restrictableToolNames({ ctx: { [scope]: scopeKey, tools: { names: () => { throw new Error('unscoped') } } } }),
+    /cannot read host tool registry names: unscoped/u,
+  )
+  assert.throws(
+    () => restrictableToolNames({ ctx: { [scope]: scopeKey, tools: { names: () => ({ known: scopeNames }) } } }),
+    /cannot read host tool registry names: the registry returned no restrictable tool set/u,
+  )
+})
+
 await test('0.1.5 delivery queues team jobs and guards both host modes across HMR', async () => {
   const calls = []
   const runtime = {

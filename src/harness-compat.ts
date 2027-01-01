@@ -691,28 +691,65 @@ export function guardSubagentDelivery(
   }, 'agent-teams: retired member guard')
 }
 
-/** Structural shape of the host tool registry view (dsh-tools `view()`). */
+/**
+ * Structural shape of the host tool registry view: dsh-tools `view()` on
+ * older hosts (`restrictableNames`) and `names(scope)` on 0.4
+ * (`restrictable`). They describe the inherited tools `tools.restrict()`
+ * accepts; the scope's own tools are not part of either set.
+ */
 interface ToolsRegistryView {
   restrictableNames?: ReadonlySet<string>
+  restrictable?: ReadonlySet<string>
 }
 
 /**
- * Names the host's `tools.restrict()` would admit for this agent's layer
- * chain, or undefined when the host does not expose its registry view.
- * restrict() rejects unknown names with a hard error, so the spawn path must
- * check entries against this view before forwarding them. Source:
- * dsh-tools view()/restrict() in 0.1.5-rc.1; older Harness generations lack
- * the surface and keep the verbatim list.
+ * Names the host's `tools.restrict()` would admit for this agent's children,
+ * or undefined when the host lacks its registry view. restrict() rejects
+ * unknown names with a hard error, so the spawn path must check entries
+ * against this view before forwarding them. On 0.4, names(scope) takes the
+ * opaque scope key carried by the agent's context and returns both
+ * `restrictable` and `known`; only `restrictable` is accepted in an allow
+ * list. `known` also contains the scope's own tools, which `restrict()`
+ * neither validates nor masks. A 0.4 registry that cannot report its
+ * restrictable set fails loud instead of letting an unchecked allow list
+ * reach a persisted member. Source: dsh-tools view()/restrict() in
+ * 0.1.5-rc.1, names(scope)/restrict() and dsh-scope in 0.4; older Harness
+ * generations lack the surface and keep the verbatim list.
  */
 export function restrictableToolNames(agent: Agent): ReadonlySet<string> | undefined {
-  const tools = (agent?.ctx as unknown as { tools?: { view?: (scope?: unknown) => ToolsRegistryView } })?.tools
-  if (typeof tools?.view !== 'function') return undefined
-  try {
-    const names = tools.view.call(tools, agent.ctx)?.restrictableNames
-    return names instanceof Set ? names : undefined
-  } catch {
-    return undefined
+  const tools = (agent?.ctx as unknown as {
+    tools?: {
+      view?: (scope?: unknown) => ToolsRegistryView
+      names?: (scope?: unknown) => ToolsRegistryView
+    }
+  })?.tools
+  if (tools === undefined) return undefined
+  if (typeof tools.view === 'function') {
+    try {
+      const view = tools.view.call(tools, agent.ctx)
+      const names = view?.restrictableNames ?? view?.restrictable
+      return names instanceof Set ? names : undefined
+    } catch {
+      // Older hosts may expose a different view shape; keep the legacy
+      // verbatim path unless the 0.4 names(scope) surface is present.
+      return undefined
+    }
   }
+  if (typeof tools.names !== 'function') return undefined
+  const scopeTag = Object.getOwnPropertySymbols(agent.ctx).find(key => key.description === 'dsh.scope')
+  if (scopeTag === undefined) {
+    throw new Error('agent-teams: cannot read host tool registry names: the agent context carries no DSH scope key')
+  }
+  let view: ToolsRegistryView
+  try {
+    view = tools.names.call(tools, (agent.ctx as unknown as Record<PropertyKey, unknown>)[scopeTag])
+  } catch (error: unknown) {
+    throw new Error(`agent-teams: cannot read host tool registry names: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+  }
+  if (!(view?.restrictable instanceof Set)) {
+    throw new Error('agent-teams: cannot read host tool registry names: the registry returned no restrictable tool set')
+  }
+  return view.restrictable
 }
 
 /**

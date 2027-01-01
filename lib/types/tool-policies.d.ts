@@ -49,7 +49,7 @@ export interface MemberToolFilter {
 export interface ToolPolicyContext {
     /** Member delegation depth cap; `0` denies the host delegation tools when they exist. */
     maxDepth?: number;
-    /** Names the host's `tools.restrict()` would admit, or undefined without a registry view. */
+    /** Inherited names the host's `tools.restrict()` accepts in an allow list, or undefined without a registry view. */
     knownTools?: ReadonlySet<string>;
 }
 /** Trim, drop blanks, and de-duplicate names, preserving first-seen order. */
@@ -113,9 +113,10 @@ export declare function requireToolPolicy(policies: Record<string, MemberToolPol
  * Without `knownTools` the host's delegation names are forwarded verbatim, as
  * before #163: the spawn retry drops whatever the host reports unknown.
  * With `knownTools`, every name in the effective `allow` must be one the host
- * can restrict; otherwise `tools.restrict()` would reject the child at spawn
- * time, after the member was already persisted. The spawn retry only relaxes
- * `deny`, so such a member would never start.
+ * can restrict on a child (its inherited layers, never its own tools);
+ * otherwise `tools.restrict()` would reject the child at spawn time, after the
+ * member was already persisted. The spawn retry only relaxes `deny`, so such a
+ * member would never start.
  * @param policy - the normalized policy, or undefined for the legacy behavior.
  * @param context - depth cap and the host's restrictable-name view.
  * @returns the effective filter handed to `startContinuable`.

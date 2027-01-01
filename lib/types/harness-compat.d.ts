@@ -183,15 +183,17 @@ export declare function steerMemberPrompt(runtime: Context['subagents'], parent:
 export declare function guardSubagentDelivery(ctx: Context, isRetired: (sender: Agent, targetId: SessionId) => Promise<boolean>): void;
 /**
  * Names the host's `tools.restrict()` would admit for this agent's children,
- * or undefined when the host does not expose its registry view. restrict()
- * rejects unknown names with a hard error, so the spawn path must check
- * entries against this view before forwarding them. On 0.4, names(scope) takes
- * the opaque scope key carried by the agent's context, not the context itself;
- * its `known` set is the child's inherited layers, including tools registered
- * by the parent itself (for example `skill`), because children inherit and can
- * restrict both. Source: dsh-tools view()/restrict() in 0.1.5-rc.1,
- * names(scope)/restrict() and dsh-scope in 0.4; older Harness generations lack
- * the surface and keep the verbatim list.
+ * or undefined when the host lacks its registry view. restrict() rejects
+ * unknown names with a hard error, so the spawn path must check entries
+ * against this view before forwarding them. On 0.4, names(scope) takes the
+ * opaque scope key carried by the agent's context and returns both
+ * `restrictable` and `known`; only `restrictable` is accepted in an allow
+ * list. `known` also contains the scope's own tools, which `restrict()`
+ * neither validates nor masks. A 0.4 registry that cannot report its
+ * restrictable set fails loud instead of letting an unchecked allow list
+ * reach a persisted member. Source: dsh-tools view()/restrict() in
+ * 0.1.5-rc.1, names(scope)/restrict() and dsh-scope in 0.4; older Harness
+ * generations lack the surface and keep the verbatim list.
  */
 export declare function restrictableToolNames(agent: Agent): ReadonlySet<string> | undefined;
 /**

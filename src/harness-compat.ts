@@ -420,6 +420,59 @@ export function onAgentReady(ctx: Context, listener: (agent: Agent, vetoable: bo
   return () => { stopCreated(); stopLegacy() }
 }
 
+/** Failed request shape shared by the legacy and 0.4 recovery seams. */
+export interface HostRequestFailure {
+  agent: Agent
+  turn: number
+  step: number
+  failure: { code: string; message: string }
+  signal: AbortSignal
+}
+
+type RequestRecoveryAction = { kind: 'retry'; beforeResend?: () => Promise<void> } | undefined
+type RequestRecoveryNext = () => Promise<RequestRecoveryAction>
+
+/**
+ * Subscribe to the host's request recovery seam across the 0.4 boundary.
+ * Legacy hosts emit `agent/request-error`; 0.4 replaced it with the
+ * `agent/request-finish` waterfall, which also reports completed and aborted
+ * attempts. Only failed attempts reach `listener`, and other finishes keep
+ * delegating downstream. Returning `retry` remains the legacy same-step path;
+ * 0.4 callers switch through the native model selection and a fresh turn.
+ */
+export function onRequestFailure(
+  ctx: Context,
+  listener: (payload: HostRequestFailure, next: RequestRecoveryNext) => Promise<RequestRecoveryAction>,
+): () => void {
+  const legacy = ctx as unknown as {
+    on(name: 'agent/request-error', listener: (payload: HostRequestFailure, next: RequestRecoveryNext) => Promise<RequestRecoveryAction>): () => void
+  }
+  const stopLegacy = legacy.on('agent/request-error', listener)
+  const modern = ctx as unknown as {
+    on(name: 'agent/request-finish', listener: (payload: {
+      agent: Agent
+      turn: number
+      step: number
+      reason: { kind: string; failure?: { code?: unknown; message?: unknown } }
+      signal: AbortSignal
+    }, next: RequestRecoveryNext) => Promise<RequestRecoveryAction>): () => void
+  }
+  const stopModern = modern.on('agent/request-finish', async (payload, next) => {
+    if (payload.reason.kind !== 'error') return next()
+    const code = payload.reason.failure?.code
+    if (typeof code !== 'string') return next()
+    const message = payload.reason.failure?.message
+    return listener({
+      agent: payload.agent,
+      turn: payload.turn,
+      step: payload.step,
+      failure: { code, message: typeof message === 'string' ? message : code },
+      signal: payload.signal,
+    }, next)
+  })
+  return () => { stopLegacy(); stopModern() }
+}
+
 function legacyOwnSessionEvents(session: Session): readonly SessionEvent[] {
   const current = session as unknown as { ownEvents?: () => readonly SessionEvent[] }
   if (typeof current.ownEvents === 'function') return current.ownEvents.call(session)
@@ -694,6 +747,44 @@ export function guardSubagentDelivery(
 /** Structural shape of the host tool registry view (dsh-tools `view()`). */
 interface ToolsRegistryView {
   restrictableNames?: ReadonlySet<string>
+}
+
+/**
+ * Directory owned by one workspace record. Legacy hosts store `path` on the
+ * entity; 0.4 moved it behind `workspaceRegistry.environments.mainDirectory`
+ * and identifies it with `defaultEnvironmentId`. Throws when a record has
+ * neither a usable legacy path nor a directory its environment registry can
+ * resolve, so routes report the broken record instead of silently omitting
+ * its teams.
+ * @param registry - the host workspace registry.
+ * @param workspace - one workspace record from that registry.
+ * @returns the non-empty workspace directory.
+ */
+export function workspaceDirectory(registry: object, workspace: object): string {
+  const legacy = workspace as { path?: unknown }
+  if (typeof legacy.path === 'string' && legacy.path !== '') return legacy.path
+  const current = workspace as { defaultEnvironmentId?: unknown }
+  const unavailable = (detail: string, cause?: unknown): Error => new Error(
+    `agent-teams: cannot resolve workspace directory: ${detail}`,
+    cause === undefined ? undefined : { cause },
+  )
+  if (typeof current.defaultEnvironmentId !== 'string' || current.defaultEnvironmentId === '') {
+    throw unavailable('the workspace has neither a path nor a default environment id')
+  }
+  const environments = (registry as { environments?: { mainDirectory?: (id: unknown) => unknown } }).environments
+  if (typeof environments?.mainDirectory !== 'function') {
+    throw unavailable('the host workspace registry cannot resolve environment directories')
+  }
+  let directory: unknown
+  try {
+    directory = environments.mainDirectory(current.defaultEnvironmentId)
+  } catch (error: unknown) {
+    throw unavailable(error instanceof Error ? error.message : String(error), error)
+  }
+  if (typeof directory !== 'string' || directory === '') {
+    throw unavailable('the default environment has no directory')
+  }
+  return directory
 }
 
 /**

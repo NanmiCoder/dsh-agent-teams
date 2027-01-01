@@ -26,7 +26,7 @@ import {
   guardSubagentCreation, startMember, supportsContinuableMembers, usesManagedActivations, guardSubagentDelivery,
   installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames,
   startMemberWithLenientFilter, steerMemberPrompt, findOwnSessionEvent, hostDelegationBudget,
-  hostDelegationDepth, isHostDepthRefusal, explainDelegationRefusal,
+  hostDelegationDepth, isHostDepthRefusal, explainDelegationRefusal, onRequestFailure,
 } from './harness-compat.ts'
 import {
   markMailboxDelivered, appendMailbox, CAPTAIN_KEY, createMessage, isMemberAdmitted,
@@ -942,7 +942,7 @@ export function installMemberSelectionRuntime(
     const fallback = selection.fallback
     let switched = false
     const recoveryLifetime = new AbortController()
-    const disposeFallback = childCtx.on('agent/request-error', async (payload, next) => {
+    const disposeFallback = onRequestFailure(childCtx, async (payload, next) => {
       if (payload.agent.id !== child.id) return next()
       const transition = selectFallbackRoute(selectionRef.current, fallback, payload.failure.code, switched)
       if (fallback === undefined || !transition.retry) return next()

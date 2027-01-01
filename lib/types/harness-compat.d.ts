@@ -159,6 +159,31 @@ export declare function agentTeamsSource(modern: AgentTeamsSource, observed?: nu
  * Keep the removed event's type confined to this audited compatibility seam.
  */
 export declare function onAgentReady(ctx: Context, listener: (agent: Agent, vetoable: boolean) => void): () => void;
+/** Failed request shape shared by the legacy and 0.4 recovery seams. */
+export interface HostRequestFailure {
+    agent: Agent;
+    turn: number;
+    step: number;
+    failure: {
+        code: string;
+        message: string;
+    };
+    signal: AbortSignal;
+}
+type RequestRecoveryAction = {
+    kind: 'retry';
+    beforeResend?: () => Promise<void>;
+} | undefined;
+type RequestRecoveryNext = () => Promise<RequestRecoveryAction>;
+/**
+ * Subscribe to the host's request recovery seam across the 0.4 boundary.
+ * Legacy hosts emit `agent/request-error`; 0.4 replaced it with the
+ * `agent/request-finish` waterfall, which also reports completed and aborted
+ * attempts. Only failed attempts reach `listener`, and other finishes keep
+ * delegating downstream. Returning `retry` remains the legacy same-step path;
+ * 0.4 callers switch through the native model selection and a fresh turn.
+ */
+export declare function onRequestFailure(ctx: Context, listener: (payload: HostRequestFailure, next: RequestRecoveryNext) => Promise<RequestRecoveryAction>): () => void;
 /**
  * Search child-owned history in bounded reads on hosts with ranged snapshots.
  * Stop at the first match in the requested direction without copying the full log.
@@ -181,6 +206,18 @@ export declare function queueMemberPrompt(runtime: Context['subagents'], parent:
 export declare function steerMemberPrompt(runtime: Context['subagents'], parent: Agent, childId: SessionId, content: ContentBlock[], signal: AbortSignal, live?: Agent): Promise<MessageId>;
 /** Guard all resumable delivery paths, preserving the native service receiver. */
 export declare function guardSubagentDelivery(ctx: Context, isRetired: (sender: Agent, targetId: SessionId) => Promise<boolean>): void;
+/**
+ * Directory owned by one workspace record. Legacy hosts store `path` on the
+ * entity; 0.4 moved it behind `workspaceRegistry.environments.mainDirectory`
+ * and identifies it with `defaultEnvironmentId`. Throws when a record has
+ * neither a usable legacy path nor a directory its environment registry can
+ * resolve, so routes report the broken record instead of silently omitting
+ * its teams.
+ * @param registry - the host workspace registry.
+ * @param workspace - one workspace record from that registry.
+ * @returns the non-empty workspace directory.
+ */
+export declare function workspaceDirectory(registry: object, workspace: object): string;
 /**
  * Names the host's `tools.restrict()` would admit for this agent's layer
  * chain, or undefined when the host does not expose its registry view.

@@ -975,6 +975,16 @@
   background: var(--dsw-alias-state-business-primary);
 }
 
+.dagLegendPill[data-tone='waiting'] {
+  border-color: var(--at-pill-warn-border);
+  background: var(--at-pill-warn-bg);
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.dagLegendPill[data-tone='waiting'] i {
+  background: var(--dsw-alias-state-warn-primary);
+}
+
 .sectionCollapseBtn {
   display: inline-flex;
   align-items: center;
@@ -1132,9 +1142,12 @@
 }
 
 .team[data-workspace-team] .dagNode[data-state='blocked']::before,
-.team[data-workspace-team] .dagNode[data-state='claimed']::before,
 .team[data-workspace-team] .dagNode[data-stalled]::before {
   background: var(--dsw-alias-state-warn-primary);
+}
+
+.team[data-workspace-team] .dagNode[data-state='claimed']:not([data-stalled])::before {
+  background: var(--dsw-alias-state-done-primary);
 }
 
 .team[data-workspace-team] .dagNode[data-state='failed']::before {
@@ -3322,15 +3335,18 @@
 ============================================================================ */
 
 .progressSegments > span[data-state='claimed'],
-.dagNode[data-state='claimed'] .dagNodeDot {
-  background: var(--dsw-alias-state-warn-primary);
+.dagNode[data-state='claimed']:not([data-stalled]) .dagNodeDot {
+  background: var(--dsw-alias-state-done-primary);
 }
 
 .progressLegend > span[data-state='claimed'] {
-  color: var(--dsw-alias-state-warn-primary);
+  color: var(--dsw-alias-state-done-primary);
 }
 
-.dagNode[data-state='claimed'],
+.dagNode[data-state='claimed']:not([data-stalled]) {
+  border-color: var(--at-pill-claimed-border);
+}
+
 .dagNode[data-stalled] {
   border-color: var(--at-pill-warn-border);
 }
@@ -3351,6 +3367,12 @@
   white-space: nowrap;
 }
 
+.dagClaimedState:not([data-stalled-label]) {
+  border-color: var(--at-pill-claimed-border);
+  background: var(--at-pill-claimed-bg);
+  color: var(--dsw-alias-state-done-primary);
+}
+
 .team[data-workspace-team] .dagClaimedState {
   position: static;
   margin-left: auto;
@@ -3358,9 +3380,9 @@
 
 .assignmentChip[data-state='claimed'],
 .taskDetailBadge[data-state='claimed'] {
-  border-color: var(--at-pill-warn-border);
-  background: var(--at-pill-warn-bg);
-  color: var(--dsw-alias-state-warn-primary);
+  border-color: var(--at-pill-claimed-border);
+  background: var(--at-pill-claimed-bg);
+  color: var(--dsw-alias-state-done-primary);
 }
 
 /* ============================================================================

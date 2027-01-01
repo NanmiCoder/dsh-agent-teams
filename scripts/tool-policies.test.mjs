@@ -69,7 +69,7 @@ test('a deny-only policy unions the captain-only deny list', () => {
 })
 
 test('the legacy filter of a member without a policy is unchanged', () => {
-  const hostNames = new Set(['subagent_fork', 'send_message', 'skill', ...CAPTAIN_TOOL_NAMES])
+  const hostNames = new Set(['subagent_fork', 'send_message', 'skill', 'read', ...CAPTAIN_TOOL_NAMES, ...MEMBER_TOOL_NAMES])
   assert.deepEqual(resolveMemberToolFilter(undefined, { maxDepth: 0 }), memberToolFilter(0, undefined))
   assert.deepEqual(
     memberToolFilter(0, undefined).deny,
@@ -79,6 +79,24 @@ test('the legacy filter of a member without a policy is unchanged', () => {
   assert.deepEqual(memberToolFilter(0, hostNames).deny, [...CAPTAIN_TOOL_NAMES, 'send_message'])
   assert.deepEqual(memberToolFilter(1, undefined).deny, [...CAPTAIN_TOOL_NAMES])
   assert.deepEqual(resolveMemberToolFilter({ allow: ['read'] }, { maxDepth: 0, knownTools: hostNames }).deny, memberToolFilter(0, hostNames).deny)
+})
+
+test('an allow list is validated against the host restrictable set when it is known', () => {
+  const hostNames = new Set(['read', ...MEMBER_TOOL_NAMES])
+  assert.throws(
+    () => resolveMemberToolFilter({ allow: ['read', 'ops_read_files'] }, { maxDepth: 0, knownTools: hostNames }),
+    /tool policy allow list names tools the host cannot restrict: "ops_read_files"/u,
+  )
+  assert.deepEqual(
+    resolveMemberToolFilter({ allow: ['read'] }, { maxDepth: 0, knownTools: hostNames }).allow,
+    ['read', ...MEMBER_TOOL_NAMES],
+    'a valid allow list keeps its names plus the coordination tools',
+  )
+  assert.deepEqual(
+    resolveMemberToolFilter({ allow: ['read', 'ops_read_files'] }, { maxDepth: 0 }).allow,
+    ['read', 'ops_read_files', ...MEMBER_TOOL_NAMES],
+    'without a registry view the allow list passes through verbatim',
+  )
 })
 
 test('malformed policies fail before a member could ever be persisted', () => {

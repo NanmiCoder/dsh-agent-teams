@@ -488,6 +488,23 @@ await test('depth deny entries resolve against the host tool registry (#163, #16
   assert.equal(member.id, 'child')
 })
 
+await test('restrictable names come from names(scope) on the DSH 0.4 registry shape', async () => {
+  // DSH 0.4 dropped view(); tools.restrict() now checks its allow list against
+  // names(scope).restrictable. Without this shape the spawn path loses the
+  // host's view and persists allow names the host later rejects.
+  const hostNames = new Set(['subagent_fork', 'send_message', 'skill', 'todo_write', ...CAPTAIN_TOOL_NAMES])
+  const modernNames = { ctx: { tools: { names(scope) {
+    assert.equal(scope, modernNames.ctx)
+    return { restrictable: hostNames, known: hostNames }
+  } } } }
+  assert.equal(restrictableToolNames(modernNames), hostNames)
+  const resolved = memberToolFilter(0, restrictableToolNames(modernNames))
+  assert.ok(resolved.deny.includes('send_message'), 'parent-report channel stays denied')
+  assert.ok(CAPTAIN_TOOL_NAMES.every(name => resolved.deny.includes(name)), 'captain tools stay denied')
+  assert.ok(!resolved.deny.includes('subagent'), 'depth entries unknown to the host are dropped')
+  assert.equal(restrictableToolNames({ ctx: { tools: { names: () => { throw new Error('unscoped') } } } }), undefined)
+})
+
 await test('0.1.5 delivery queues team jobs and guards both host modes across HMR', async () => {
   const calls = []
   const runtime = {

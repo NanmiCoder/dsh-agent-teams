@@ -198,6 +198,10 @@ export function requireToolPolicy(policies: Record<string, MemberToolPolicy>, id
  *
  * Without `knownTools` the host's delegation names are forwarded verbatim, as
  * before #163: the spawn retry drops whatever the host reports unknown.
+ * With `knownTools`, every name in the effective `allow` must be one the host
+ * can restrict; otherwise `tools.restrict()` would reject the child at spawn
+ * time, after the member was already persisted. The spawn retry only relaxes
+ * `deny`, so such a member would never start.
  * @param policy - the normalized policy, or undefined for the legacy behavior.
  * @param context - depth cap and the host's restrictable-name view.
  * @returns the effective filter handed to `startContinuable`.
@@ -215,5 +219,12 @@ export function resolveMemberToolFilter(policy: MemberToolPolicy | undefined, co
   // host, and the snapshot must say the same thing the host will enforce.
   const allow = dedupeToolNames([...policy.allow, ...MEMBER_TOOL_NAMES]).filter(name => !deny.includes(name))
   if (allow.length === 0) throw new Error('a tool policy allow list cannot be empty once captain-only tools are removed')
+  const knownTools = context.knownTools
+  if (knownTools !== undefined) {
+    const unknown = allow.filter(name => !knownTools.has(name))
+    if (unknown.length > 0) {
+      throw new Error(`a tool policy allow list names tools the host cannot restrict: ${unknown.map(name => `"${name}"`).join(', ')}`)
+    }
+  }
   return { allow, deny }
 }

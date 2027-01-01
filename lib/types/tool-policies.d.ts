@@ -112,6 +112,10 @@ export declare function requireToolPolicy(policies: Record<string, MemberToolPol
  *
  * Without `knownTools` the host's delegation names are forwarded verbatim, as
  * before #163: the spawn retry drops whatever the host reports unknown.
+ * With `knownTools`, every name in the effective `allow` must be one the host
+ * can restrict; otherwise `tools.restrict()` would reject the child at spawn
+ * time, after the member was already persisted. The spawn retry only relaxes
+ * `deny`, so such a member would never start.
  * @param policy - the normalized policy, or undefined for the legacy behavior.
  * @param context - depth cap and the host's restrictable-name view.
  * @returns the effective filter handed to `startContinuable`.

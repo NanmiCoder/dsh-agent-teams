@@ -186,8 +186,8 @@ export declare function guardSubagentDelivery(ctx: Context, isRetired: (sender: 
  * chain, or undefined when the host does not expose its registry view.
  * restrict() rejects unknown names with a hard error, so the spawn path must
  * check entries against this view before forwarding them. Source:
- * dsh-tools view()/restrict() in 0.1.5-rc.1; older Harness generations lack
- * the surface and keep the verbatim list.
+ * dsh-tools view()/restrict() in 0.1.5-rc.1, names(scope)/restrict() in 0.4;
+ * older Harness generations lack the surface and keep the verbatim list.
  */
 export declare function restrictableToolNames(agent: Agent): ReadonlySet<string> | undefined;
 /**

@@ -691,9 +691,14 @@ export function guardSubagentDelivery(
   }, 'agent-teams: retired member guard')
 }
 
-/** Structural shape of the host tool registry view (dsh-tools `view()`). */
+/**
+ * Structural shape of the host tool registry view: dsh-tools `view()` on
+ * older hosts (`restrictableNames`) and `names(scope)` on 0.4
+ * (`restrictable`, alongside `known` which includes the scope's own tools).
+ */
 interface ToolsRegistryView {
   restrictableNames?: ReadonlySet<string>
+  restrictable?: ReadonlySet<string>
 }
 
 /**
@@ -701,14 +706,25 @@ interface ToolsRegistryView {
  * chain, or undefined when the host does not expose its registry view.
  * restrict() rejects unknown names with a hard error, so the spawn path must
  * check entries against this view before forwarding them. Source:
- * dsh-tools view()/restrict() in 0.1.5-rc.1; older Harness generations lack
- * the surface and keep the verbatim list.
+ * dsh-tools view()/restrict() in 0.1.5-rc.1, names(scope)/restrict() in 0.4;
+ * older Harness generations lack the surface and keep the verbatim list.
  */
 export function restrictableToolNames(agent: Agent): ReadonlySet<string> | undefined {
-  const tools = (agent?.ctx as unknown as { tools?: { view?: (scope?: unknown) => ToolsRegistryView } })?.tools
-  if (typeof tools?.view !== 'function') return undefined
+  const tools = (agent?.ctx as unknown as {
+    tools?: {
+      view?: (scope?: unknown) => ToolsRegistryView
+      names?: (scope?: unknown) => ToolsRegistryView
+    }
+  })?.tools
+  if (tools === undefined) return undefined
+  if (typeof tools.view !== 'function' && typeof tools.names !== 'function') return undefined
   try {
-    const names = tools.view.call(tools, agent.ctx)?.restrictableNames
+    const view = typeof tools.view === 'function'
+      ? tools.view.call(tools, agent.ctx)
+      : typeof tools.names === 'function'
+        ? tools.names.call(tools, agent.ctx)
+        : undefined
+    const names = view?.restrictableNames ?? view?.restrictable
     return names instanceof Set ? names : undefined
   } catch {
     return undefined

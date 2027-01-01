@@ -23,7 +23,15 @@ export interface TemplateRouteDeps {
  *   PUT    /plugins/dsh-agent-teams/templates/:id                 replace a custom template (version + 1)
  *   DELETE /plugins/dsh-agent-teams/templates/:id                 delete a custom template
  *   POST   /plugins/dsh-agent-teams/templates/:id/duplicate       copy any template into a new custom template
- *   POST   /plugins/dsh-agent-teams/templates/:id/instantiate     stage a team draft (approval is always required)
+ *   POST   /plugins/dsh-agent-teams/templates/:id/instantiate     stage a team draft (approval is always required; optional variables)
+ *   POST   /plugins/dsh-agent-teams/templates/:id/preview         render template variables (read-only)
+ *   POST   /plugins/dsh-agent-teams/templates/:id/dry-run         estimate tasks/tokens/time/cost (read-only, estimates only)
+ *   GET    /plugins/dsh-agent-teams/templates/:id/revisions       immutable revision history
+ *   GET    /plugins/dsh-agent-teams/templates/:id/revisions/:v    one revision
+ *   GET    /plugins/dsh-agent-teams/templates/:id/diff?from=&to=  structural revision diff
+ *   POST   /plugins/dsh-agent-teams/templates/:id/rollback       append a rollback revision (version + 1)
+ *   GET    /plugins/dsh-agent-teams/templates/:id/export          portable redacted package (head only)
+ *   POST   /plugins/dsh-agent-teams/templates/import              import package with collision policy
  */
 export declare function registerTemplateRoutes(webServer: WebRouteHost, runtime: Pick<AgentTeamsRuntime, 'stageTeamFromTemplate' | 'snapshotTeamTemplate'>, deps: TemplateRouteDeps, logger?: {
     warn(message: string): void;

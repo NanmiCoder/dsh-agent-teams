@@ -35,7 +35,7 @@ import {
 } from './tools.ts'
 import { installAgentTeamsGestureBoundary, registerAgentTeamsCommand } from './command.ts'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { collectArchivedTeamsActivity, collectTeamsActivity } from './snapshot.ts'
 import { findTeamByCaptain, readTeam } from './state.ts'
@@ -66,6 +66,15 @@ import { createIntegrationRoute, INTEGRATION_ROUTE_PATH } from './integration-ro
 import { createInsightsRoute, INSIGHTS_ROUTE_PATH } from './insights-routes.ts'
 import { createAuditVerifyRoute, AUDIT_VERIFY_ROUTE_PATH } from './audit-verify-routes.ts'
 import { createRecoveryRoute, RECOVERY_ROUTE_PATH } from './recovery-routes.ts'
+import { registerLifecycleRoutes } from './lifecycle-routes.ts'
+import { registerSharedWorkspaceRoutes } from './shared-workspace-routes.ts'
+import { registerReportRoutes } from './report-routes.ts'
+import { registerSearchRoutes } from './search-routes.ts'
+import { registerSupervisionRoutes } from './supervision-routes.ts'
+import { registerAutomationRoutes } from './automation-routes.ts'
+import { registerIntegrationRoutes as registerRuntimeIntegrationRoutes } from './runtime-integration-routes.ts'
+import { AutomationEngine } from './automation.ts'
+import { locateLifecycleTeam } from './team-lifecycle.ts'
 
 /** Web-server service key candidates, newest first. */
 const WEB_SERVER_KEYS = ['webServer', 'httpServer'] as const
@@ -982,6 +991,145 @@ export function apply(ctx: Context, config: Config): void {
       kind: 'exact', path: RECOVERY_ROUTE_PATH,
       handler: createRecoveryRoute({ recovery: agentTeamsRuntime.recovery, resolveTeamTarget, warn: message => ctx.logger.warn(message) }),
     }), 'agent-teams: recovery route')
+    // ---- v0.5.0 backend surfaces A (owner-authenticated, mounted through authenticatedWebRoutes) ----
+    // Workspace discovery for the new owner routes. A live session resolves to its
+    // canonical workspace state root; a cold session must be indexed to a workspace
+    // by the host registry (its durable account), never guessed from a caller path.
+    type SurfaceTarget = { workspace: string; stateRoot: string }
+    const resolveOwnerWorkspace = async (sessionId: string): Promise<SurfaceTarget | undefined> => {
+      const live = ctx.agents.get(sessionId as import('@deepseek-ai/dsh-session').SessionId)
+      if (live !== undefined) {
+        const workspace = canonicalTeamWorkspace(live.session.header.cwd ?? process.cwd())
+        return { workspace, stateRoot: join(workspace, resolved.stateDir) }
+      }
+      try {
+        for (const workspace of workspaceRegistry.list() as unknown as readonly { path?: unknown; sessionIds?: readonly string[] }[]) {
+          if (!Array.isArray(workspace.sessionIds) || !workspace.sessionIds.includes(sessionId)) continue
+          if (typeof workspace.path !== 'string' || workspace.path.trim() === '') continue
+          const canonical = canonicalTeamWorkspace(workspace.path)
+          return { workspace: canonical, stateRoot: join(canonical, resolved.stateDir) }
+        }
+      } catch { /* registry unavailable: no cold-session workspace */ }
+      return undefined
+    }
+    const surfaceTargetsForSession = (sessionId: string): SurfaceTarget[] => {
+      const targets: SurfaceTarget[] = []
+      const seen = new Set<string>()
+      const add = (workspace: string, stateRoot: string): void => {
+        const key = resolvePath(stateRoot)
+        if (seen.has(key)) return
+        seen.add(key)
+        targets.push({ workspace, stateRoot })
+      }
+      const live = ctx.agents.get(sessionId as import('@deepseek-ai/dsh-session').SessionId)
+      if (live !== undefined) {
+        const workspace = canonicalTeamWorkspace(live.session.header.cwd ?? process.cwd())
+        add(workspace, join(workspace, resolved.stateDir))
+      }
+      for (const root of workspaceStateRoots(workspaceRegistry, resolved.stateDir)) add(root.workspacePath, root.stateRoot)
+      return targets
+    }
+    // Shared workspace/artifacts/handoff: only a team that exists (live, archived
+    // or trashed) and whose durable captainSessionId is this session resolves.
+    const resolveOwnedSharedTarget = async (sessionId: string, teamId: string): Promise<SurfaceTarget | undefined> => {
+      for (const target of surfaceTargetsForSession(sessionId)) {
+        try {
+          const located = await locateLifecycleTeam(target.stateRoot, teamId)
+          if (located !== undefined && located.team.captainSessionId === sessionId) return target
+        } catch { continue }
+      }
+      return undefined
+    }
+    // Lifecycle: existing teams are ownership-checked against captainSessionId.
+    // A team with no locatable directory may still have a durable purge journal,
+    // staging directory or redacted tombstone (which deliberately carries no
+    // captain identity). Only the authenticated owner route reaches this resolver;
+    // continuing a purge additionally requires the unguessable preview token.
+    // For that tombstone/pending case we fall back to the caller's own workspace.
+    const resolveOwnedLifecycleTarget = async (sessionId: string, teamId: string): Promise<SurfaceTarget | undefined> => {
+      let locatedSomewhere = false
+      for (const target of surfaceTargetsForSession(sessionId)) {
+        try {
+          const located = await locateLifecycleTeam(target.stateRoot, teamId)
+          if (located === undefined) continue
+          locatedSomewhere = true
+          if (located.team.captainSessionId === sessionId) return target
+        } catch { continue }
+      }
+      if (locatedSomewhere) return undefined
+      return resolveOwnerWorkspace(sessionId)
+    }
+    // Extra live-host quiescence signal: a running captain or member session makes
+    // a team in use even if its durable record has not caught up yet. Errors from
+    // state reads propagate and fail closed inside the lifecycle core.
+    const lifecycleTeamActive = async (teamId: string, stateRoot: string): Promise<boolean> => {
+      const located = await locateLifecycleTeam(stateRoot, teamId)
+      if (located === undefined) return false
+      const ids = [located.team.captainSessionId, ...located.team.members.filter(member => member.status !== 'removed').map(member => member.id)]
+      return ids.some(id => ctx.agents.get(id as import('@deepseek-ai/dsh-session').SessionId)?.status === 'running')
+    }
+    const surfaceWarn = (message: string): void => { ctx.logger.warn(message) }
+    ctx.effect(() => registerLifecycleRoutes(webServer, {
+      resolveTeamTarget: resolveOwnedLifecycleTarget,
+      resolveWorkspace: resolveOwnerWorkspace,
+      isTeamActive: lifecycleTeamActive,
+      actor: 'owner-route',
+      warn: surfaceWarn,
+    }), 'agent-teams: lifecycle routes')
+    ctx.effect(() => registerSharedWorkspaceRoutes(webServer, {
+      resolveTeamTarget: resolveOwnedSharedTarget,
+      actor: 'owner-route',
+      warn: surfaceWarn,
+    }), 'agent-teams: shared workspace routes')
+    ctx.effect(() => registerReportRoutes(webServer, {
+      resolveWorkspace: resolveOwnerWorkspace,
+      usageReport: async (stateRoot, atMs) => (await agentTeamsRuntime.observability.budgetReport(stateRoot, atMs))?.report,
+      warn: surfaceWarn,
+    }), 'agent-teams: report routes')
+    ctx.effect(() => registerSearchRoutes(webServer, { resolveWorkspace: resolveOwnerWorkspace, warn: surfaceWarn }), 'agent-teams: search routes')
+    // Direct human supervision: only an existing team (live, archived or trashed)
+    // whose durable captainSessionId is the admitted session resolves; mutations
+    // then require a live team under the core's own lock.
+    ctx.effect(() => registerSupervisionRoutes(webServer, {
+      runtime: agentTeamsRuntime,
+      resolveTeamTarget: resolveOwnedSharedTarget,
+      actor: 'owner-route',
+      warn: surfaceWarn,
+    }), 'agent-teams: supervision routes')
+    // Workspace automation queue: admitted owner routes only, scoped to the
+    // caller's own workspace state root. Engines are created lazily per root
+    // and closed when this web surface is disposed. The HTTP surface exposes
+    // queue control and schedule materialization; it installs no default
+    // executor, so `tick` only claims/reports ready work unless a host-configured
+    // engine/CLI worker supplies the executor. No raw webhook endpoint is mounted.
+    const automationEngines = new Map<string, AutomationEngine>()
+    const getAutomationEngine = (stateRoot: string): AutomationEngine => {
+      const key = resolvePath(stateRoot)
+      let engine = automationEngines.get(key)
+      if (engine === undefined) { engine = new AutomationEngine(key, { now: () => Date.now() }); automationEngines.set(key, engine) }
+      return engine
+    }
+    ctx.effect(() => {
+      const dispose = registerAutomationRoutes(webServer, { getEngine: getAutomationEngine, resolveWorkspace: resolveOwnerWorkspace, actor: 'owner-route', warn: surfaceWarn })
+      return () => {
+        try { dispose() } finally {
+          for (const engine of automationEngines.values()) { try { engine.close() } catch { /* best effort */ } }
+          automationEngines.clear()
+        }
+      }
+    }, 'agent-teams: automation routes')
+    // v0.5 runtime integrations: live security hardening controls, scoped usage
+    // preflight/ingestion, control of supervised background runs and read-only
+    // GitHub publication inspection. Owner-authenticated, workspace-resolved;
+    // no worker launcher, provider hard gate, raw webhook or secret plaintext route.
+    ctx.effect(() => registerRuntimeIntegrationRoutes(webServer, {
+      security: agentTeamsRuntime.security,
+      observability: agentTeamsRuntime.observability,
+      resolveWorkspace: resolveOwnerWorkspace,
+      resolveTeamTarget: resolveOwnedSharedTarget,
+      actor: 'owner-route',
+      warn: surfaceWarn,
+    }), 'agent-teams: integration routes')
   }
 
   registerWebSurface()

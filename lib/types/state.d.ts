@@ -90,6 +90,7 @@ export declare function sanitizeKey(name: string): string;
  * @param dependencies - task ids the candidate depends on.
  * @returns the ids that are still unsatisfied, empty when claimable.
  */
+export declare function isTaskResultAccepted(task: Pick<TeamTask, 'status' | 'humanReview'>): boolean;
 export declare function unsatisfiedDependencies(tasks: TeamTask[], dependencies: string[]): string[];
 /**
  * The allowed task status transitions, keyed by current status.

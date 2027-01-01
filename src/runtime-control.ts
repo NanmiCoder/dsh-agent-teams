@@ -47,6 +47,7 @@ import {
   writeTeam,
 } from './state.ts'
 import { mailboxPrompt } from './mailbox.ts'
+import { isMemberSupervisionPaused } from './human-supervision.ts'
 import { appendTeamEvent, captainSessionOf } from './events.ts'
 import { reconcileRecoveryCheckpoint } from './recovery-checkpoints.ts'
 import {
@@ -120,7 +121,7 @@ export function computeResumeEligibleMembers(team: TeamState): string[] {
       }
     }
   }
-  return [...names]
+  return [...names].filter(name => !isMemberSupervisionPaused(team, name))
 }
 
 function assertExpectedRevision(team: TeamState, expectedRevision: number | undefined): void {
@@ -986,7 +987,7 @@ export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<
 
     let selectiveWake = false
     const current = effectiveRuntimeControl(fresh)
-    if (recipientKey !== CAPTAIN_KEY && (current.status === 'paused' || current.status === 'partial')) {
+    if (recipientKey !== CAPTAIN_KEY && !isMemberSupervisionPaused(fresh, recipientKey) && (current.status === 'paused' || current.status === 'partial')) {
       // Selective wake: admit ONLY this member (plus any previously selectively
       // woken members in the same partial state) without unsuspending the team
       // scheduler or waking untouched paused teammates.
@@ -1050,7 +1051,8 @@ export async function sendDirectTeamMessage(input: DirectMessageInput): Promise<
   }
 
   let delivered = false
-  if (leadCaptain !== undefined) {
+  const supervisionPaused = prepared.recipientKey !== CAPTAIN_KEY && isMemberSupervisionPaused(prepared.team, prepared.recipientKey)
+  if (leadCaptain !== undefined && !supervisionPaused) {
     if (prepared.recipientKey === CAPTAIN_KEY) {
       try {
         leadCaptain.steer(createUserMessage({

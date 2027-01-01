@@ -9,6 +9,8 @@ export interface ApprovalPreview {
     readonly riskSignals: readonly string[];
     readonly summary: string;
     readonly preview: readonly string[];
+    /** Sanitized network origins/hosts the call is likely to contact (scheme + host + port only; never path, query or credentials). */
+    readonly networkTargets: readonly string[];
     readonly truncated: boolean;
     readonly redactions: number;
 }

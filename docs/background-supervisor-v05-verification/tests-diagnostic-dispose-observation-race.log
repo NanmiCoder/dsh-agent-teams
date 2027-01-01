@@ -1,0 +1,39 @@
+✔ detached worker completes after supervisor closes, persists completion, disposes once, and timer watchdog emits digests (600.6883ms)
+✖ pause finishes the in-flight step, releases the lease, and resume starts a fresh worker without repeating completed effects (1022.0824ms)
+✔ cancelRun aborts a running step through the real worker signal and records a terminal cancellation (400.0443ms)
+✔ approval and plan validation fail closed, and a step failure is terminal with a durable alert (1516.9633ms)
+✔ crash after a non-retry-safe effect blocks as unknown, raises/acks alerts, and resumes only after explicit reconciliation without repeating completed effects (1415.0212ms)
+✔ retrySafe opts an interrupted step into automatic replay, records the reset, and can duplicate its safe effect (1274.4143ms)
+✔ stopRun is graceful for a responsive worker and forced revocation kills an unresponsive worker, whose running step then requires reconciliation (1306.5852ms)
+✔ a live worker excludes duplicate workers through the durable lease and kernel OS lock, including a separate CLI process (1225.0951ms)
+✔ a revoked lease fences a still-running worker so its resolved step effect and completion cannot commit (591.3307ms)
+✔ per-run logs rotate at a strict byte bound, keep only current and one predecessor, and tail reads are bounded (647.3118ms)
+✔ absolute path helpers and worker missing-run handling are explicit (5.163ms)
+✔ repeated watchdog recovery ticks reserve one replacement and never spawn a stampede (1597.3446ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11726.7743
+
+✖ failing tests:
+
+test at scripts\background-supervisor.test.mjs:128:1
+✖ pause finishes the in-flight step, releases the lease, and resume starts a fresh worker without repeating completed effects (1022.0824ms)
+  AssertionError [ERR_ASSERTION]: each normally exiting worker disposes its executor exactly once
+  
+  1 !== 2
+  
+      at TestContext.<anonymous> (file:///E:/Projeccctt/dsh-agent-teams/scripts/background-supervisor.test.mjs:161:10)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

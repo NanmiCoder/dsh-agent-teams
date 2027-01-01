@@ -287,9 +287,18 @@ export function sanitizeKey(name: string): string {
  * @param dependencies - task ids the candidate depends on.
  * @returns the ids that are still unsatisfied, empty when claimable.
  */
+export function isTaskResultAccepted(task: Pick<TeamTask, 'status' | 'humanReview'>): boolean {
+  if (task.status !== 'completed') return false
+  if (task.humanReview?.required === true && task.humanReview.state !== 'accepted') return false
+  return true
+}
+
 export function unsatisfiedDependencies(tasks: TeamTask[], dependencies: string[]): string[] {
   const byId = new Map(tasks.map((task) => [task.id, task]))
-  return dependencies.filter((id) => byId.get(id)?.status !== 'completed')
+  return dependencies.filter((id) => {
+    const task = byId.get(id)
+    return task === undefined || !isTaskResultAccepted(task)
+  })
 }
 
 /**

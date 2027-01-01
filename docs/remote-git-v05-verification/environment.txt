@@ -1,0 +1,8 @@
+platform: win32 x64
+os: Windows NT 10.0.26300 (os.release 10.0.26300)
+node: v24.24.0
+pnpm: 10.6.0
+git: git version 2.54.0.windows.1
+repository baseline HEAD: 025fc3ae2b53fa2b3a3835b97cac32d50cc8bbc9 (branch fix/dsh-0.4.1-support plus uncommitted team work)
+external network mutation: none
+GitHub REST target in tests: loopback synthetic HTTP server only

@@ -99,7 +99,7 @@ import {
 import type { ModelSwitchRequest } from './members.ts'
 import { memberSpawnRelaxableAllow, memberSpawnRelaxableDeny, optionalToolPolicy, resolveMemberToolFilter, resolveRoleToolPolicy, withRoleToolPolicyPresets, type MemberToolFilter, type MemberToolPolicy } from './tool-policies.ts'
 import type { ContractAmendmentInput } from './state.ts'
-import type { AcceptanceResult, ArtifactDigest, ArtifactSnapshot, CommandResult, ReviewFinding, ReviewVerdict, TaskKind } from './types.ts'
+import type { AcceptanceResult, ArtifactDigest, ArtifactSnapshot, CommandResult, ReviewFinding, ReviewVerdict, TaskKind, TaskPriority } from './types.ts'
 import {
   deliverToMember,
   effectiveMemberRoute,
@@ -147,6 +147,21 @@ import { installTeamSecurity, parseTeamSecurityConfig, type SecuritySnapshot, ty
 import { readSessionTelemetry } from './telemetry.ts'
 import { installRecoveryRuntime, type RecoveryRuntime } from './recovery-hooks.ts'
 import { canonicalTeamWorkspace } from './workspace-identity.ts'
+import {
+  applySupervisionMutation,
+  beginPauseMember,
+  finalizePauseMember,
+  finalizeReassignTask,
+  getSupervisionSnapshot,
+  isMemberSupervisionPaused,
+  prepareReassignTask,
+  recordSupervisionMessageAudit,
+  type ReassignSupervisionInput,
+  type SupervisionAction,
+  type SupervisionActionResult,
+  type SupervisionSnapshot,
+} from './human-supervision.ts'
+import { registerSurfaceTools } from './surface-tools.ts'
 import {
   createRuntimeOperations,
   type BudgetSnapshotInput,
@@ -257,6 +272,10 @@ export interface AgentTeamsRuntime {
   resumeTeam(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; requestId?: string; reason?: string; signal?: AbortSignal }): Promise<ResumeTeamResult>
   switchModels(input: { workspace: string; teamId: string; captain?: Agent; expectedRevision?: number; captainModel?: ModelSwitchRequest; members?: readonly MemberModelChangeInput[]; signal?: AbortSignal }): Promise<SwitchTeamModelsResult>
   sendDirectMessage(input: { workspace: string; teamId: string; captain?: Agent; to: string; content: string; requestId?: string; signal?: AbortSignal }): Promise<DirectMessageResult>
+  /** Durable per-member pause state, task readiness including human review, and bounded metadata audit. */
+  supervisionState(input: { workspace: string; teamId: string }): Promise<SupervisionSnapshot>
+  /** Human supervision mutations. Actor is attributed by the authenticated calling surface, never by free-form input content. */
+  supervision(input: SupervisionRuntimeInput): Promise<SupervisionRuntimeResult>
   stopMember(input: StopMemberRuntimeInput): Promise<StopMemberResult>
   retryTask(input: RetryTaskRuntimeInput): Promise<RetryTaskResult>
   retryMember(input: RetryMemberRuntimeInput): Promise<RetryMemberResult>
@@ -268,6 +287,8 @@ export interface AgentTeamsRuntime {
   stageTeamFromTemplate(input: StageTeamFromTemplateInput): Promise<TemplateStageResult>
   /** Save the team led by `captain` (staged or live) as a new custom template, stripping runtime IDs/status and secrets. */
   snapshotTeamTemplate(input: { captain: Agent; teamId: string; name?: string; goal?: string }): Promise<TeamTemplateView>
+  /** Live team security runtime shared with member tool hooks. Routing and ownership checks belong to the caller. */
+  readonly security: TeamSecurityRuntime
   /** Read-only security mode, probed sandbox capabilities and bounded redacted team audit trail. */
   securitySnapshot(input: { workspace: string; teamId: string; limit?: number; signal?: AbortSignal }): Promise<SecuritySnapshot>
   /** Read-only budget/worktree state for a team. Never ticks or enforces. */
@@ -298,6 +319,57 @@ export interface AgentTeamsRuntime {
   fallbackPolicies(input: { readonly workspace: string; readonly teamId: string }): Promise<FallbackPolicySnapshot>
   /** Compare-and-swap a complete fallback chain ([] clears legacy and ordered policy), applying it live when resident. */
   updateMemberFallbackPolicy(input: { readonly workspace: string; readonly teamId: string; readonly memberId: string; readonly revision: string; readonly fallbackChain: readonly unknown[] }): Promise<MemberFallbackPolicyView>
+}
+
+/** Input accepted by the runtime supervision dispatcher; routes and tools normalize fields before calling. */
+export interface SupervisionRuntimeInput {
+  workspace: string
+  teamId: string
+  captain?: Agent
+  actor?: string
+  action: SupervisionAction
+  expectedRevision?: number
+  requestId?: string
+  memberName?: string
+  reason?: string
+  content?: string
+  taskId?: string
+  subject?: string
+  description?: string | null
+  assignee?: string | null
+  dependencies?: string[]
+  priority?: TaskPriority
+  requiresReview?: boolean
+  unassign?: boolean
+  note?: string
+  output?: string
+  kind?: string
+  round?: number
+  objective?: string
+  inScope?: string[]
+  outOfScope?: string[]
+  acceptance?: string[]
+  verify?: string[]
+  deliverables?: string[]
+  nonGoals?: string[]
+  reviewedTaskId?: string
+  sourceTaskId?: string
+  sourceFindingIds?: string[]
+  coverageOf?: string[]
+  signal?: AbortSignal
+}
+
+/** Supervision mutation response, optionally enriched with the durable direct-message receipt. */
+export type SupervisionRuntimeResult = SupervisionActionResult & {
+  memberId?: string
+  updatedAt?: number
+  messageId?: string
+  delivered?: boolean
+  selectiveWake?: boolean
+  deliveryState?: string
+  target?: string
+  handoffId?: string
+  previousAssignee?: string
 }
 
 export interface StopMemberRuntimeInput {
@@ -338,6 +410,8 @@ export interface StageTeamFromTemplateInput {
   name?: string
   /** Optional goal/description override; defaults to the template definition goal. */
   description?: string
+  /** Optional declared template variable values (validated by the template engine). */
+  variables?: unknown
   signal?: AbortSignal
 }
 
@@ -1994,6 +2068,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
       name: { type: 'string', description: 'Optional new team name; defaults to the template name.' },
       description: { type: 'string', description: 'Optional goal override for this team; defaults to the template goal.' },
       approval: { type: 'string', enum: ['required'], description: 'Always required. Templates only produce staged drafts awaiting explicit user approval.' },
+      variables: { type: 'object', additionalProperties: true, description: 'Optional declared template variable values by name. Validated and rendered by the template engine before staging; missing required or invalid values fail without creating a team.' },
     },
     output: {
       schema: {
@@ -2028,6 +2103,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         templateId: args.template_id,
         ...args.name === undefined ? {} : { name: args.name },
         ...args.description === undefined ? {} : { description: args.description },
+        ...args.variables === undefined ? {} : { variables: args.variables },
         ...exec.signal === undefined ? {} : { signal: exec.signal },
       })
       const stateRoot = stateRootOf(workspaceOf(captain), config)
@@ -3331,6 +3407,8 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
             tool_policy: member.toolPolicy ?? '',
             status: member.status,
             activity: member.id !== '' ? (activity.get(member.id) ?? 'unknown') : 'unspawned',
+            paused: isMemberSupervisionPaused(team, member.name),
+            ...(isMemberSupervisionPaused(team, member.name) && team.supervision?.members?.[member.name]?.pausedAt !== undefined ? { paused_at: team.supervision.members[member.name]!.pausedAt } : {}),
             ...member.spawnError === undefined ? {} : { spawn_error: member.spawnError },
           }
         })
@@ -3339,6 +3417,17 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         subject: task.subject,
         status: task.status,
         assignee: task.assignee ?? '',
+        priority: task.priority ?? 'normal',
+        ...task.humanReview === undefined ? {} : {
+          human_review: {
+            required: task.humanReview.required,
+            state: task.humanReview.state,
+            ...task.humanReview.revision === undefined ? {} : { revision: task.humanReview.revision },
+            ...task.humanReview.reviewedAt === undefined ? {} : { reviewed_at: task.humanReview.reviewedAt },
+            ...task.humanReview.reviewer === undefined ? {} : { reviewer: task.humanReview.reviewer },
+            ...task.humanReview.editedAt === undefined ? {} : { edited_at: task.humanReview.editedAt },
+          },
+        },
         dependencies: task.dependencies,
         attempt: task.attempt ?? 0,
         attempt_id: task.attemptId ?? '',
@@ -3380,6 +3469,12 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
         phase: team.phase ?? 'running',
         halted: loop.halted,
         paused: isTeamPaused(team),
+        supervision: {
+          revision: team.supervision?.revision ?? 0,
+          paused_members: team.members.filter(member => member.status !== 'removed' && isMemberSupervisionPaused(team, member.name)).map(member => member.name),
+          pending_human_review: team.tasks.filter(task => task.humanReview?.required === true && task.humanReview.state === 'pending').map(task => task.id),
+          pending_rework: team.tasks.filter(task => task.humanReview?.required === true && task.humanReview.state === 'rework_requested').map(task => task.id),
+        },
         ...team.runtimeControl === undefined ? {} : {
           runtime_control: {
             status: rc.status,
@@ -4237,7 +4332,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
           teamName: requestedName,
           teamId,
           profileName: `template:${template.id}`,
-          inlinePlan: templateToProfileConfig(template.definition),
+          inlinePlan: templateToProfileConfig(template.definition, input.variables),
           description,
           // Templates always land as staged drafts: the user reviews and approves them explicitly.
           staged: true,
@@ -4303,6 +4398,169 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     return createTemplate(snapshot, { ...templateStoreOptions(), source: 'snapshot' })
   }
 
+  const supervisionState: AgentTeamsRuntime['supervisionState'] = ({ workspace, teamId }) => (
+    getSupervisionSnapshot(stateRootOf(canonicalTeamWorkspace(workspace), config), teamId)
+  )
+
+  const supervision: AgentTeamsRuntime['supervision'] = async input => {
+    const workspace = canonicalTeamWorkspace(input.workspace)
+    const stateRoot = stateRootOf(workspace, config)
+    const teamId = input.teamId
+    const options: { actor?: string } = input.actor === undefined ? {} : { actor: input.actor }
+    const trace = (result: SupervisionRuntimeResult, status: 'ok' | 'error' | 'pending' = 'ok'): void => {
+      try {
+        observability.recordRuntimeStatus({
+          stateRoot, teamId, action: ('supervision.' + input.action).slice(0, 64), status,
+          ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+          ...(result.memberName === undefined ? {} : { memberName: result.memberName }),
+          ...(result.memberId === undefined ? {} : { memberId: result.memberId }),
+          ...(result.taskId === undefined ? {} : { taskId: result.taskId }),
+          metadata: { revision: result.revision, changed: result.changed === true, ...(input.actor === undefined ? {} : { actor: input.actor.slice(0, 64) }) },
+        })
+      } catch (error: unknown) { ctx.logger.debug('agent-teams: supervision trace failed: ' + String(error)) }
+    }
+    const anchorFor = async (): Promise<Agent | undefined> => {
+      const team = await readTeam(stateRoot, teamId)
+      if (team === undefined) return undefined
+      let anchor = input.captain?.id === team.captainSessionId ? input.captain : ctx.agents.get(team.captainSessionId as SessionId)
+      if (anchor === undefined) anchor = await attachCaptainInWorkspace(workspace, team)
+      return anchor
+    }
+    const wake = async (result: SupervisionActionResult): Promise<void> => {
+      if (result.changed !== true || result.replayed === true || result.shouldWake !== true) return
+      const names = result.wakeMembers ?? []
+      if (names.length === 0) return
+      try {
+        const anchor = await anchorFor()
+        if (anchor === undefined) return
+        for (const name of names) {
+          try { await scheduler.kickMember(workspace, teamId, name, anchor) }
+          catch (error: unknown) { ctx.logger.warn('agent-teams: supervision wake failed for ' + name + ': ' + (error instanceof Error ? error.message : String(error))) }
+        }
+      } catch (error: unknown) { ctx.logger.debug('agent-teams: supervision wake skipped: ' + String(error)) }
+    }
+    if (input.action === 'pause_member') {
+      const first = await beginPauseMember(stateRoot, teamId, {
+        expectedRevision: input.expectedRevision as number,
+        ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+        memberName: input.memberName as string,
+        ...(input.reason === undefined ? {} : { reason: input.reason }),
+      }, options)
+      const firstResult: SupervisionRuntimeResult = { ...first, action: 'pause_member', paused: true }
+      if (first.quiescence === 'quiescent' && first.replayed === true) { trace(firstResult); return firstResult }
+      const team = await readTeam(stateRoot, teamId)
+      if (team === undefined) throw new RuntimeControlError(404, 'team not found', undefined, 'team_not_found', { teamId })
+      const member = team.members.find(candidate => candidate.name === first.memberName && candidate.status !== 'removed')
+      let drainError: unknown
+      if (member !== undefined) {
+        try {
+          const liveMember = member.id === '' ? undefined : ctx.agents.get(member.id as SessionId)
+          if (liveMember !== undefined && liveMember.status === 'running' && typeof liveMember.cancel === 'function') {
+            liveMember.cancel({ kind: 'user' }, { keepInbox: true })
+          }
+          let anchor = input.captain?.id === team.captainSessionId ? input.captain : ctx.agents.get(team.captainSessionId as SessionId)
+          if (anchor === undefined) anchor = await attachCaptainInWorkspace(workspace, team)
+          if (anchor !== undefined) {
+            await stopTeamMemberActivations(ctx, anchor, [member], input.signal)
+          } else if (member.id !== '' && ctx.agents.get(member.id as SessionId) !== undefined) {
+            drainError = new RuntimeControlError(409, 'captain session ' + team.captainSessionId + ' could not be attached to confirm pause of "' + member.name + '"')
+          }
+        } catch (error: unknown) { drainError = error }
+      }
+      const errorText = drainError === undefined ? undefined : drainError instanceof Error ? drainError.message : String(drainError)
+      const finalized = await finalizePauseMember(stateRoot, teamId, {
+        memberName: first.memberName ?? input.memberName ?? '',
+        ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+        ok: drainError === undefined,
+        ...(errorText === undefined ? {} : { error: errorText }),
+      })
+      if (drainError !== undefined) {
+        const incomplete: SupervisionRuntimeResult = { ...firstResult, quiescence: 'error', revision: finalized.revision }
+        trace(incomplete, 'error')
+        throw new RuntimeControlError(409, errorText ?? 'member did not confirm pause', finalized.revision, 'member_pause_incomplete', {
+          memberName: finalized.memberName, paused: true, recoverable: true, ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+        })
+      }
+      const result: SupervisionRuntimeResult = { ...firstResult, ...finalized, ok: true, action: 'pause_member', paused: true, changed: first.changed, quiescence: 'quiescent' }
+      trace(result)
+      return result
+    }
+    if (input.action === 'message_member') {
+      const to = (input.memberName ?? '').trim()
+      const sent = await sendDirectMessage({ workspace, teamId, ...(input.captain === undefined ? {} : { captain: input.captain }), to, content: input.content ?? '', ...(input.requestId === undefined ? {} : { requestId: input.requestId }), ...(input.signal === undefined ? {} : { signal: input.signal }) })
+      const audited = await recordSupervisionMessageAudit(stateRoot, teamId, { ...(input.actor === undefined ? {} : { actor: input.actor }), memberName: to, messageId: sent.messageId, ...(input.requestId === undefined ? {} : { requestId: input.requestId }) })
+      const result: SupervisionRuntimeResult = {
+        ok: true, action: 'message_member', teamId, revision: audited.revision, changed: sent.replayed !== true && audited.recorded === true, replayed: sent.replayed === true,
+        memberName: to, messageId: sent.messageId, delivered: sent.delivered, selectiveWake: sent.selectiveWake, deliveryState: sent.deliveryState,
+        ...(sent.requestId === undefined ? {} : { requestId: sent.requestId }),
+      }
+      trace(result)
+      return result
+    }
+    if (input.action === 'reassign_task' || input.action === 'revoke_task') {
+      const prepared = await prepareReassignTask(stateRoot, teamId, {
+        expectedRevision: input.expectedRevision as number,
+        ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+        taskId: input.taskId as string,
+        ...(input.assignee === undefined ? {} : { assignee: input.assignee }),
+        ...(input.unassign === undefined ? {} : { unassign: input.unassign }),
+        ...(input.reason === undefined ? {} : { reason: input.reason }),
+        ...(input.actor === undefined ? {} : { actor: input.actor }),
+      }, options)
+      const preparedResult: SupervisionRuntimeResult = { ...prepared }
+      if (prepared.quiescence === 'quiescent' && (prepared.replayed === true || prepared.changed === false)) { trace(preparedResult); return preparedResult }
+      let drainError: unknown
+      if (prepared.previousMember !== undefined) {
+        const team = await readTeam(stateRoot, teamId)
+        if (team === undefined) throw new RuntimeControlError(404, 'team not found', undefined, 'team_not_found', { teamId })
+        let anchor = input.captain?.id === team.captainSessionId ? input.captain : ctx.agents.get(team.captainSessionId as SessionId)
+        if (anchor === undefined) anchor = await attachCaptainInWorkspace(workspace, team)
+        try {
+          // The old assignee must stop producing before its task capability is handed to anyone else.
+          const livePrevious = prepared.previousMember.id === '' ? undefined : ctx.agents.get(prepared.previousMember.id as SessionId)
+          if (livePrevious !== undefined && livePrevious.status === 'running' && typeof livePrevious.cancel === 'function') {
+            livePrevious.cancel({ kind: 'user' }, { keepInbox: true })
+          }
+          if (anchor !== undefined) await stopTeamMemberActivations(ctx, anchor, [prepared.previousMember], input.signal)
+          else if (prepared.previousMember.id !== '' && ctx.agents.get(prepared.previousMember.id as SessionId) !== undefined) drainError = new RuntimeControlError(409, 'captain session ' + team.captainSessionId + ' could not be attached to stop previous assignee "' + prepared.previousMember.name + '"')
+        } catch (error: unknown) { drainError = error }
+      }
+      const errorText = drainError === undefined ? undefined : drainError instanceof Error ? drainError.message : String(drainError)
+      const finalized = await finalizeReassignTask(stateRoot, teamId, {
+        action: prepared.action, taskId: prepared.taskId, handoffId: prepared.handoffId, target: prepared.target,
+        quiescent: drainError === undefined,
+        ...(errorText === undefined ? {} : { error: errorText }),
+        ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+        ...(input.reason === undefined ? {} : { reason: input.reason }),
+        ...(input.actor === undefined ? {} : { actor: input.actor }),
+      })
+      const result: SupervisionRuntimeResult = { ...finalized }
+      if (drainError !== undefined) {
+        trace({ ...result, quiescence: 'error' }, 'error')
+        throw new RuntimeControlError(409, errorText ?? 'previous assignee did not confirm handoff', finalized.revision, 'member_reassign_incomplete', {
+          taskId: finalized.taskId, handoffId: finalized.handoffId, recoverable: true, ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+        })
+      }
+      if (result.changed === true && result.replayed !== true && typeof result.target === 'string' && result.target !== '') {
+        try {
+          const team = await readTeam(stateRoot, teamId)
+          if (team !== undefined && team.halted !== true) {
+            let anchor = input.captain?.id === team.captainSessionId ? input.captain : ctx.agents.get(team.captainSessionId as SessionId)
+            if (anchor === undefined) anchor = await attachCaptainInWorkspace(workspace, team)
+            if (anchor !== undefined) await scheduler.kickMember(workspace, teamId, result.target, anchor)
+          }
+        } catch (error: unknown) { ctx.logger.warn('agent-teams: supervision handoff wake failed: ' + (error instanceof Error ? error.message : String(error))) }
+      }
+      trace(result)
+      return result
+    }
+    const { workspace: _workspace, teamId: _teamId, captain: _captain, actor: _actor, action, signal: _signal, ...mutation } = input
+    const result = await applySupervisionMutation(stateRoot, teamId, action as Exclude<SupervisionAction, 'pause_member' | 'message_member' | 'reassign_task' | 'revoke_task'>, mutation, options)
+    await wake(result)
+    trace(result)
+    return result
+  }
+
   const runtime: AgentTeamsRuntime = {
     isPendingMember: memberSelections.isPendingMember,
     updateStagedPlan,
@@ -4314,6 +4572,8 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     resumeTeam,
     switchModels,
     sendDirectMessage,
+    supervisionState,
+    supervision,
     stopMember,
     retryTask,
     retryMember,
@@ -4323,6 +4583,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     archiveTeam: archiveTeamFromUi,
     stageTeamFromTemplate,
     snapshotTeamTemplate,
+    security,
     securitySnapshot: security.snapshot,
     operationsSnapshot: input => operations.operationsSnapshot(input),
     checkpointWorktree: input => operations.checkpointWorktree(input),
@@ -4363,6 +4624,7 @@ export function registerAgentTeamsTools(ctx: Context, config: ToolsConfig): Agen
     void recovery.close().catch((error: unknown) => { try { ctx.logger.warn(`agent-teams: recovery shutdown failed: ${String(error)}`) } catch { /* logging must not break teardown */ } })
   }, 'agent-teams: recovery lifetime')
 
+  registerSurfaceTools({ ctx, config, runtime })
   return runtime
 }
 

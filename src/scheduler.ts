@@ -42,6 +42,7 @@ import {
   withTeamLock,
   writeTeam,
 } from './state.ts'
+import { isMemberSupervisionPaused } from './human-supervision.ts'
 import { contractStaleness, isVerdictKind, taskKindOf, verdictScopePatterns } from './quality-gates.ts'
 import { digestWorkspacePaths, snapshotWorkspacePaths } from './artifacts.ts'
 import type { TeamMember, TeamMessage, TeamState, TeamTask } from './types.ts'
@@ -393,6 +394,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
         if (captain === undefined) return
         let member = team.members.find(candidate => candidate.name === memberName && candidate.status !== 'removed')
         if (member === undefined || !isMemberAvailable(ctx, member)) return
+        if (isMemberSupervisionPaused(team, memberName)) return
 
         // A mailbox-only fallback is real pending work. Deliver it before a
         // fresh task and acknowledge only after Harness accepts the follow-up.
@@ -428,6 +430,7 @@ export function installTeamScheduler(ctx: Context, config: SchedulerConfig): Tea
           if (fresh === undefined || isTeamSuspended(fresh) || fresh.phase === 'staged') return undefined
           const currentMember = fresh.members.find(candidate => candidate.name === memberName && candidate.status !== 'removed')
           if (currentMember === undefined || !isMemberAvailable(ctx, currentMember)) return undefined
+          if (isMemberSupervisionPaused(fresh, memberName)) return undefined
           const owned = ownedOpenTask(fresh.tasks, currentMember.name)
           // An idle edge observed by this scheduler parks the exact open
           // capability. Harness may dispose its AgentHandle after settlement,

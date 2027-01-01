@@ -30,7 +30,8 @@ function loadClient(modules) {
   const ctx = {
     get: key => key === 'modules' ? modules : undefined,
     effect: setup => disposers.push(setup()),
-    locale: { register: () => noop, bind: () => key => key },
+    locale: { register: () => noop, bind: () => key => key, getSnapshot: () => ({ active: 'vi' }), subscribe: () => noop },
+    sessions: { list: { subscribe: () => noop, getSnapshot: () => ({ current: undefined, byId: {}, ids: [] }) } },
     inject: (_, setup) => setup(ctx),
     sidebarRight: {},
     sidebarRightTabs: { register: () => noop },

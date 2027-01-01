@@ -8,7 +8,11 @@ import type { ConsoleReturnTarget, ConsoleReturnTargetStore } from './session-na
 import type { ConsolePollingController, TeamConsoleStore } from './team-console-state.ts'
 import type { AgentTeamsTranslate } from './locales.ts'
 import { subscribeActivityRefresh } from './activity-monitor.ts'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import { currentSessionId } from './session-navigation.ts'
 import { TeamSection } from './ActivityPanel.tsx'
+import { TeamDashboard } from './TeamDashboard.tsx'
 import { TeamList, WorkspaceFilter, consoleWorkspaceLabel } from './TeamList.tsx'
 import { IconPanelLeftOutline16, IconTemplatesOutline16, IconWarningOutline16 } from './icons.tsx'
 import { LEAD_ART } from './artwork.ts'
@@ -30,7 +34,19 @@ export interface TeamConsoleInjected {
   readonly navigation: ConsoleReturnTargetStore
   /** Leave the console for the conversation; returns true when the layout accepted the switch. */
   readonly showConversation?: () => boolean
+  /** Host session list used only to resolve the current session for global search. */
+  readonly sessionsList?: ObservableSnapshot<SessionListState>
+  /** Active host locale id (reactive). */
+  readonly readLocale?: () => string
+  /** Subscription to host locale changes. */
+  readonly subscribeLocale?: (listener: () => void) => () => void
 }
+
+const NO_LOCALE_SUBSCRIBE = (): (() => void) => () => undefined
+const DEFAULT_LOCALE = (): string => 'en'
+const NO_SESSIONS_SUBSCRIBE = (): (() => void) => () => undefined
+const EMPTY_SESSION_SNAPSHOT = { byId: {} }
+const EMPTY_SESSIONS_GET = (): unknown => EMPTY_SESSION_SNAPSHOT
 
 export type TeamConsoleProps = PropsRuntime<'main'> & PropsLocale<'agentTeams'> & TeamConsoleInjected
 
@@ -63,9 +79,12 @@ function ConsoleLoading({ t }: { readonly t: AgentTeamsTranslate }) {
  * while the main key is selected and the document is visible, and every
  * controller is stopped on cleanup, panel switch, or unmount.
  */
-export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirectories, remote, navigation, showConversation, usePanelInfo, t }: TeamConsoleProps) {
+export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirectories, remote, navigation, showConversation, usePanelInfo, t, sessionsList, readLocale, subscribeLocale }: TeamConsoleProps) {
   const active = usePanelInfo((info) => info.activePanelId === CONSOLE_PANEL_ID)
   const snapshot = useSyncExternalStore(state.subscribe, state.getSnapshot, state.getSnapshot)
+  const locale = useSyncExternalStore(subscribeLocale ?? NO_LOCALE_SUBSCRIBE, readLocale ?? DEFAULT_LOCALE, readLocale ?? DEFAULT_LOCALE)
+  const sessionsSnapshot = useSyncExternalStore(sessionsList?.subscribe ?? NO_SESSIONS_SUBSCRIBE, sessionsList?.getSnapshot ?? EMPTY_SESSIONS_GET, sessionsList?.getSnapshot ?? EMPTY_SESSIONS_GET)
+  const activeSessionId = currentSessionId(sessionsSnapshot as Parameters<typeof currentSessionId>[0])
   const [retry, setRetry] = useState(0)
   const [templateOpen, setTemplateOpen] = useState(false)
   const controllerRef = useRef<ConsolePollingController | null>(null)
@@ -247,20 +266,36 @@ export function TeamConsole({ state, openMember, openMemberInSidebar, modelDirec
                   <span>{consoleWorkspaceLabel(selected.team.workspace, t)}</span>
                   <span>{selected.historic ? t('console.readOnly') : t('console.interactive')}</span>
                 </header>
-                <TeamSection
+                <TeamDashboard
                   key={selected.key}
                   team={selected.team}
-                  workspace
+                  rowKey={selected.key}
+                  rows={visibleRows}
                   historic={selected.historic}
                   readOnly={selected.historic}
-                  modelDirectory={stagedDirectory}
-                  remote={remote}
-                  onRefresh={refreshConsole}
-                  onContinuePlanning={refreshConsole}
-                  onDiscarded={refreshConsole}
-                  onOpenSidePane={openMemberInSidebar}
-                  onNavigate={(parentId, childId) => { openMember(parentId, childId, selected.key) }}
+                  workspaceSessionId={selected.team.captainSessionId}
+                  searchSessionId={activeSessionId ?? selected.team.captainSessionId}
                   t={t}
+                  locale={locale}
+                  onSelectRow={(row) => { state.selectTeam(row.key) }}
+                  onRefresh={refreshConsole}
+                  onOpenMember={(memberSessionId) => { openMember(selected.team.captainSessionId as SessionId, memberSessionId as SessionId, selected.key) }}
+                  advanced={(
+                    <TeamSection
+                      team={selected.team}
+                      workspace
+                      historic={selected.historic}
+                      readOnly={selected.historic}
+                      modelDirectory={stagedDirectory}
+                      remote={remote}
+                      onRefresh={refreshConsole}
+                      onContinuePlanning={refreshConsole}
+                      onDiscarded={refreshConsole}
+                      onOpenSidePane={openMemberInSidebar}
+                      onNavigate={(parentId, childId) => { openMember(parentId, childId, selected.key) }}
+                      t={t}
+                    />
+                  )}
                 />
               </section>
             )

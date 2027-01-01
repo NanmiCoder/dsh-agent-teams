@@ -1,0 +1,1376 @@
+{
+  "schema": "agent-teams.v05-surfaces.browser-evidence.v1",
+  "target": {
+    "kind": "synthetic-browser-harness",
+    "description": "Standalone local React harness rendering the real src/client v05 components against an in-page SYNTHETIC mock fetch host, not a real DSH host, backend, Desktop app, or Windows OS.",
+    "realHostExercised": false,
+    "realBackendExercised": false,
+    "realDesktopExercised": false,
+    "realOsNotificationExercised": false
+  },
+  "startedAt": "2027-01-01T16:24:50.582Z",
+  "finishedAt": "2027-01-01T16:25:41.104Z",
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "platform": "Win32",
+    "language": "en-US",
+    "timezone": "Asia/Saigon"
+  },
+  "summary": {
+    "assertions": 100,
+    "passed": 100,
+    "failed": 0,
+    "sectionErrors": 0,
+    "runtimeExceptions": 0,
+    "consoleErrors": 0,
+    "screenshots": 32
+  },
+  "sectionErrors": [],
+  "runtimeExceptions": [],
+  "consoleErrors": [],
+  "assertions": [
+    {
+      "section": "workspace-notes-evidence",
+      "name": "synthetic harness is clearly labelled",
+      "passed": true,
+      "details": "SYNTHETIC local mock UI harness — not real host/backend/OS"
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "workspace shows shared counts and filtered result summary",
+      "passed": true,
+      "details": {
+        "counts": "Không gian đội: 1 ghi chú · 2 quyết định · 2 tệp",
+        "results": "3 mục · 1 ghi chú · 2 quyết định"
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "initial server items render notes and decisions",
+      "passed": true,
+      "details": [
+        "n1",
+        "d1",
+        "d2"
+      ]
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "decision statuses are localized",
+      "passed": true,
+      "details": {
+        "d1": "Quyết định Đã chấp nhận Dùng bảng mật độ gọn An 08:00 2 thg 2, 2026 Bản 2 Mặc định gọn, vẫn có tùy chọn thoáng. #design Sửa quyết định",
+        "d2": "Quyết định Đề xuất Đề xuất bật thông báo OS Bình 08:33 2 thg 2, 2026 Bản 1 Chỉ bật khi người dùng đồng ý. #privacy Nhiệm vụ t2 Sửa quyết định"
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "search sends encoded scope and query to the host contract",
+      "passed": true,
+      "details": {
+        "sessionId": "sess-synthetic",
+        "teamId": "team-a",
+        "q": "390px",
+        "type": "all",
+        "limit": "100"
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "search narrows visible items to n1",
+      "passed": true
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "type and status filters return only the proposed decision",
+      "passed": true
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "new note editor autofocuses the title",
+      "passed": true
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "empty note is refused inline with localized field messages",
+      "passed": true,
+      "details": {
+        "errs": [
+          "Tiêu đề là bắt buộc và phải nằm trên một dòng.",
+          "Nội dung là bắt buộc."
+        ],
+        "invalid": [
+          "body",
+          "title"
+        ]
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "invalid note never sends a mutation",
+      "passed": true
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "note_add sends scope, author, tags and task link",
+      "passed": true,
+      "details": {
+        "title": "Ghi chú phát hành v0.5",
+        "body": "Kiểm thử 390px và chế độ tối đã đạt trên khung mô phỏng tổng hợp.",
+        "tags": [
+          "release",
+          "ui",
+          "an-toàn"
+        ],
+        "author": "Minh",
+        "taskId": "t3",
+        "sessionId": "sess-synthetic",
+        "teamId": "team-a",
+        "action": "note_add"
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "successful save announces and lists the new note",
+      "passed": true,
+      "details": "Ghi chú Ghi chú phát hành v0.5 Minh 09:40 2 thg 2, 2026 Bản 1 Kiểm thử 390px và chế độ tối đã đạt trên khung mô phỏng tổng hợp. #release #ui #an-toàn Nhiệm vụ t3 Sửa ghi chú"
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "focus returns to Thêm ghi chú after saving",
+      "passed": true
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "stale edit maps backend revision_conflict to actionable Vietnamese error",
+      "passed": true,
+      "details": {
+        "body": {
+          "noteId": "n1",
+          "expectedRevision": 1,
+          "title": "Chốt phạm vi phát hành (đã sửa)",
+          "body": "Chỉ phát hành sau khi kiểm thử 390px đạt.",
+          "tags": [
+            "release",
+            "ui"
+          ],
+          "taskId": "t1",
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "action": "note_edit"
+        },
+        "errorText": "Mục này đã được cập nhật ở nơi khác. Hãy tải lại rồi thử lại."
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "conflict keeps draft title and does not announce saved",
+      "passed": true
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "retry sends expectedRevision and updates the note to revision 2",
+      "passed": true,
+      "details": {
+        "body": {
+          "noteId": "n1",
+          "expectedRevision": 1,
+          "title": "Chốt phạm vi phát hành (đã sửa)",
+          "body": "Chỉ phát hành sau khi kiểm thử 390px đạt.",
+          "tags": [
+            "release",
+            "ui"
+          ],
+          "taskId": "t1",
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "action": "note_edit"
+        },
+        "item": "Ghi chú Chốt phạm vi phát hành (đã sửa) Minh 09:40 2 thg 2, 2026 Bản 2 Chỉ phát hành sau khi kiểm thử 390px đạt. #release #ui Nhiệm vụ t1 Sửa ghi chú"
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "focus returns to Sửa ghi chú for n1 after successful retry",
+      "passed": true,
+      "details": "<button type=\"button\" class=\"ULRTIW_button\" data-ws-edit=\"n1\">Sửa ghi chú</button>"
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "task link opens the referenced task through the dashboard callback",
+      "passed": true,
+      "details": "t1"
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "artifact inventory shows doc and diff with redaction badge",
+      "passed": true,
+      "details": [
+        "doc",
+        "diff"
+      ]
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "only host-advertised blobs expose download",
+      "passed": true
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "artifact preview requests metadata without download flag",
+      "passed": true,
+      "details": {
+        "sessionId": "sess-synthetic",
+        "teamId": "team-a",
+        "artifactId": "art-1"
+      }
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "markdown preview is displayed verbatim as escaped text",
+      "passed": true,
+      "details": "Bản xem trước text/markdown # Biên bản kiểm thử - Tệp mẫu tổng hợp - Không phải dữ liệu máy chủ thật"
+    },
+    {
+      "section": "workspace-notes-evidence",
+      "name": "download fetches blob URL with download flag and saves sanitized server filename",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "artifactId": "art-1",
+          "download": "1"
+        },
+        "download": {
+          "name": "bien-ban.md",
+          "href": "blob:null/3b6720bc-d192-"
+        }
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "initial replay page uses bounded host paging",
+      "passed": true,
+      "details": {
+        "sessionId": "sess-synthetic",
+        "teamId": "team-a",
+        "limit": "25",
+        "offset": "0"
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "replay reports 25 of 32 synthetic events and preserves raw kind data attributes",
+      "passed": true,
+      "details": {
+        "results": "Hiển thị 25 trên 32 sự kiện",
+        "rawKinds": [
+          "task",
+          "attempt",
+          "decision",
+          "lifecycle",
+          "message",
+          "trace"
+        ]
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "event kind pills are localized in Vietnamese",
+      "passed": true,
+      "details": [
+        "Nhiệm vụ\n09:08:00\nKiểm thử hồi quy #1\nChi\nt1",
+        "Lần thực thi\n09:09:00\nKiểm thử hồi quy #2\nMinh\nt2",
+        "Quyết định\n09:10:00\nKiểm thử hồi quy #3\nChi\nt2",
+        "Vòng đời\n09:11:00\nKiểm thử hồi quy #4\nMinh\nt1",
+        "Tin nhắn\n09:12:00\nTin nhắn từ Chi tới Minh #5\nChi\nt2",
+        "Tóm tắt công cụ\n09:13:00\nVết suy luận #6\nMinh\nt2",
+        "Nhiệm vụ\n09:14:00\nKiểm thử hồi quy #7\nChi\nt1"
+      ]
+    },
+    {
+      "section": "replay-evidence",
+      "name": "replay diagnostics remain visible",
+      "passed": true,
+      "details": "Bản ghi công cụ bị giới hạn hoặc cắt bớt. Chẩn đoán tổng hợp: bản ghi lâu nhất có thể chưa đầy đủ."
+    },
+    {
+      "section": "replay-evidence",
+      "name": "replay viewer is keyboard focusable",
+      "passed": true
+    },
+    {
+      "section": "replay-evidence",
+      "name": "viewer arrow, End and Home keys step through events",
+      "passed": true,
+      "details": {
+        "afterRight": "ev-02",
+        "afterLeft": "ev-01",
+        "afterEnd": "ev-25",
+        "afterHome": "ev-01"
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "step-next updates aria-current event and viewer text",
+      "passed": true
+    },
+    {
+      "section": "replay-evidence",
+      "name": "event raw JSON is progressively disclosed on demand",
+      "passed": true,
+      "details": "Xem chi tiết Chi tiết dữ liệu (JSON thô do máy chủ trả về, đã che thông tin nhạy cảm) { \"index\": 2, \"synthetic\": true }"
+    },
+    {
+      "section": "replay-evidence",
+      "name": "next page requests offset 25 and disables further paging",
+      "passed": true,
+      "details": {
+        "sessionId": "sess-synthetic",
+        "teamId": "team-a",
+        "limit": "25",
+        "offset": "25"
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "previous page returns to ev-01 and re-enables next",
+      "passed": true
+    },
+    {
+      "section": "replay-evidence",
+      "name": "invalid date range is refused locally without a host request",
+      "passed": true,
+      "details": "Thời điểm bắt đầu phải trước thời điểm kết thúc."
+    },
+    {
+      "section": "replay-evidence",
+      "name": "kind chips expose pressed state",
+      "passed": true
+    },
+    {
+      "section": "replay-evidence",
+      "name": "combined kind, task, member and text filters request the exact host query",
+      "passed": true,
+      "details": {
+        "actual": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "kinds": "task,attempt",
+          "q": "Kiểm thử",
+          "taskId": "t2",
+          "member": "Minh",
+          "limit": "25",
+          "offset": "0"
+        },
+        "expected": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "kinds": "task,attempt",
+          "q": "Kiểm thử",
+          "taskId": "t2",
+          "member": "Minh",
+          "limit": "25",
+          "offset": "0"
+        }
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "filtered events are the six matching attempts in order",
+      "passed": true,
+      "details": [
+        "ev-02",
+        "ev-08",
+        "ev-14",
+        "ev-20",
+        "ev-26",
+        "ev-32"
+      ]
+    },
+    {
+      "section": "replay-evidence",
+      "name": "export json keeps active filters, drops paging, and reports truncation",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "format": "json",
+          "kinds": "task,attempt",
+          "q": "Kiểm thử",
+          "taskId": "t2",
+          "member": "Minh"
+        },
+        "download": {
+          "name": "replay.json",
+          "href": "blob:null/188c17df-ed9e-"
+        },
+        "notice": "Bản xuất bị giới hạn: 6 sự kiện, có cắt bớt."
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "export jsonl keeps active filters, drops paging, and reports truncation",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "format": "jsonl",
+          "kinds": "task,attempt",
+          "q": "Kiểm thử",
+          "taskId": "t2",
+          "member": "Minh"
+        },
+        "download": {
+          "name": "replay.jsonl",
+          "href": "blob:null/6756803c-3d18-"
+        },
+        "notice": "Bản xuất bị giới hạn: 6 sự kiện, có cắt bớt."
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "export markdown keeps active filters, drops paging, and reports truncation",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "format": "markdown",
+          "kinds": "task,attempt",
+          "q": "Kiểm thử",
+          "taskId": "t2",
+          "member": "Minh"
+        },
+        "download": {
+          "name": "replay.md",
+          "href": "blob:null/bd61595b-f2a6-"
+        },
+        "notice": "Bản xuất bị giới hạn: 6 sự kiện, có cắt bớt."
+      }
+    },
+    {
+      "section": "replay-evidence",
+      "name": "empty replay result explains the filter and avoids a blank viewer",
+      "passed": true,
+      "details": "Không có sự kiện nào khớp bộ lọc hiện tại."
+    },
+    {
+      "section": "reports-evidence",
+      "name": "run report uses documented report route with format json",
+      "passed": true,
+      "details": {
+        "sessionId": "sess-synthetic",
+        "teamId": "team-a",
+        "format": "json"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "run report renders localized team summary, status and task verdicts",
+      "passed": true,
+      "details": "BÁO CÁO ĐỘI Phát hành giao diện v0.5 Phát hành bản giao diện gọn, an toàn. Hoàn tất fix/dsh-0.4.1-support NHIỆM VỤ HOÀN TẤT 1 NHIỆM VỤ THẤT BẠI 1 NHIỆM VỤ CÒN MỞ 1 THÀNH VIÊN 2 RỦI RO MỞ 2 TOKEN ƯỚC TÍNH 240.000 TOKEN THỰC TẾ ĐÃ GHI 1.500 Tổng quan lần chạy TÊN ĐỘI Phát hành giao diện v0.5 MÃ ĐỘI run-1 NHÁNH fix/dsh-0.4.1-support MẪU Phát hành sản phẩm · v2 THỜI ĐIỂM LẬP BÁO CÁO 09:40 2 thg 2, 2026 THỜI LƯỢNG ĐÃ GHI 50 phút Mã toàn vẹn báo cáo cccccccccccccccccccc… Sao chép Đội hình đã ghi Tên V"
+    },
+    {
+      "section": "reports-evidence",
+      "name": "run report exposes KPIs, member rows, tasks table and usage table",
+      "passed": true,
+      "details": {
+        "kpi": 7,
+        "members": 2,
+        "tasks": 3
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "unpriced actual usage is shown as unavailable rather than a fabricated zero US dollar total",
+      "passed": true,
+      "details": "Thực tế (tổng) 2 1.200 300 0 0 1.500 0 1.500 — Thực tế · chưa xác thực nguồn 2 1.200 300 0 0 1.500 0 1.500 — Đơn giá có thể thay đổi. Một phần dữ liệu thực tế chưa có đơn giá. Rủi ro đang mở Cao Nhiệm vụ t2 thất bại. Thấp An đang dùng mô hình dự phòng. Bước tiếp theo được đề xuất — review_failure — Xem lại t2 trước khi phát hành. Giới hạn cần biết Báo cáo chỉ phản ánh trạng thái đã ghi. Máy chủ không tạo PDF nhị phân; dùng hộp thoại in và Lưu thành PDF. Xem chi tiết"
+    },
+    {
+      "section": "reports-evidence",
+      "name": "raw report JSON is collapsed in progressive disclosure",
+      "passed": true
+    },
+    {
+      "section": "reports-evidence",
+      "name": "run json export fetches canonical export format and downloads Đội-Bình-Minh-report.json",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "format": "export"
+        },
+        "download": {
+          "name": "Đội-Bình-Minh-report.json",
+          "href": "blob:null/049acf4d-2608-"
+        },
+        "notice": "Đã tạo tệp Đội-Bình-Minh-report.json"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "run markdown export fetches canonical export format and downloads Đội-Bình-Minh-report.md",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "format": "export"
+        },
+        "download": {
+          "name": "Đội-Bình-Minh-report.md",
+          "href": "blob:null/1090a47f-ba82-"
+        },
+        "notice": "Đã tạo tệp Đội-Bình-Minh-report.md"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "run PDF action requests the print view, appends a self-contained printable document and never claims a server-generated PDF binary",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "teamId": "team-a",
+          "format": "view"
+        },
+        "chars": 3023,
+        "framesBefore": 0,
+        "framesAfter": 1,
+        "notice": "Máy chủ chỉ trả mô tả PDF, không tạo tệp nhị phân. Nút này tạo tài liệu in sạch và mở hộp thoại in của trình duyệt để bạn chọn “Lưu thành PDF”."
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "compare requests baseline, candidate and labels from host contract",
+      "passed": true,
+      "details": {
+        "sessionId": "sess-synthetic",
+        "baselineTeamId": "team-b",
+        "candidateTeamId": "team-a",
+        "baselineLabel": "Đội Phát Hành",
+        "candidateLabel": "Đội Bình Minh"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "compare shows mixed outcome, comparability and localized task transitions",
+      "passed": true,
+      "details": "SO SÁNH HAI ĐỘI ĐÃ GHI Kết luận quan sát: Tín hiệu trái chiều So sánh chỉ mang tính quan sát. Tín hiệu trái chiều Độ tương đồng tập nhiệm vụ Có thể so sánh: khớp 2 nhiệm vụ. Thay đổi trạng thái nhiệm vụ Mã Nội dung Trước Sau t2 Bản vá bị lỗi Thất bại Hoàn tất Cải thiện Chỉ số Chỉ số Đội nền (baseline) Đội ứng viên Chênh lệch Chiều mong muốn Đánh giá Nhiệm vụ hoàn tất 1 2 +1 Cao hơn tốt hơn Cải thiện Thời lượng chạy 50 phút 41,7 phút −8,3 phút Thấp hơn tốt hơn Cải thiện Chi phí ước tính 0,42 US$ 0,50 US$ +0,08 US$ Trung tính Thay đổi Lưu ý khi diễn giải Chỉ so sánh các nhiệm vụ khớp khóa. Xem chi tiết"
+    },
+    {
+      "section": "reports-evidence",
+      "name": "comparison metrics are localized with deltas and assessments",
+      "passed": true,
+      "details": [
+        {
+          "key": "tasks.completed",
+          "text": "Nhiệm vụ hoàn tất\t1\t2\t+1\tCao hơn tốt hơn\tCải thiện"
+        },
+        {
+          "key": "duration",
+          "text": "Thời lượng chạy\t50 phút\t41,7 phút\t−8,3 phút\tThấp hơn tốt hơn\tCải thiện"
+        },
+        {
+          "key": "usage.cost",
+          "text": "Chi phí ước tính\t0,42 US$\t0,50 US$\t+0,08 US$\tTrung tính\tThay đổi"
+        }
+      ]
+    },
+    {
+      "section": "reports-evidence",
+      "name": "compare json export fetches canonical export format and downloads compare-report.json",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "baselineTeamId": "team-b",
+          "candidateTeamId": "team-a",
+          "baselineLabel": "Đội Phát Hành",
+          "candidateLabel": "Đội Bình Minh",
+          "format": "export"
+        },
+        "download": {
+          "name": "compare-report.json",
+          "href": "blob:null/d0b2a5ef-6386-"
+        },
+        "notice": "Đã tạo tệp compare-report.json"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "compare PDF action requests the print view, appends a self-contained printable document and never claims a server-generated PDF binary",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "baselineTeamId": "team-b",
+          "candidateTeamId": "team-a",
+          "baselineLabel": "Đội Phát Hành",
+          "candidateLabel": "Đội Bình Minh",
+          "format": "view"
+        },
+        "chars": 3023,
+        "framesBefore": 1,
+        "framesAfter": 2,
+        "notice": "Máy chủ chỉ trả mô tả PDF, không tạo tệp nhị phân. Nút này tạo tài liệu in sạch và mở hộp thoại in của trình duyệt để bạn chọn “Lưu thành PDF”."
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "comparing a team with itself shows inline validation and hides the report",
+      "passed": true,
+      "details": "Hãy chọn hai đội khác nhau."
+    },
+    {
+      "section": "reports-evidence",
+      "name": "invalid comparison disables JSON, Markdown and PDF export actions and never requests them",
+      "passed": true,
+      "details": {
+        "exportsDisabled": true,
+        "before": 3,
+        "after": 3
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "scorecards request minimum samples and describe advisory scope",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "minSamples": "5"
+        },
+        "text": "BẢNG ĐIỂM TƯ VẤN 3 lần chạy · 12 nhiệm vụ đã kết thúc · tối thiểu 5 mẫu Bảng điểm chỉ để tham khảo, không tự áp dụng. Tư vấn · cần con người rà soát · không tự động áp dụng Ngưỡng: tỷ lệ hoàn tất thấp dưới 60% · tỷ lệ thử lại cao trên 30%. Bảng điểm chỉ dựa trên kết quả nhiệm vụ cuối cùng đã ghi. Mẫu nhỏ không tạo khuyến nghị; tương quan không chứng minh nguyên nhân. Theo vai trò Đối tượng Mẫu Hoàn tất Thất bại Tỷ lệ hoàn tất Tỷ lệ thử lại Thời lượng trung bình Đủ mẫu engineer 8 6 1 75% 25% 8,3 phút Đủ mẫu reviewer"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "scorecard completion and retry rates render as whole percentages, not raw fractions",
+      "passed": true,
+      "details": {
+        "roleText": "Theo vai trò Đối tượng Mẫu Hoàn tất Thất bại Tỷ lệ hoàn tất Tỷ lệ thử lại Thời lượng trung bình Đủ mẫu engineer 8 6 1 75% 25% 8,3 phút Đủ mẫu reviewer 2 2 0 100% 0% 5 phút Chưa đủ mẫu",
+        "modelText": "Theo mô hình Đối tượng Mẫu Hoàn tất Thất bại Tỷ lệ hoàn tất Tỷ lệ thử lại Thời lượng trung bình Đủ mẫu deepseek-chat 10 8 1 80% 10% 8,3 phút Đủ mẫu"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "scorecards show all three cohort groups with visible localized summaries",
+      "passed": true,
+      "details": {
+        "groups": 3,
+        "roleText": "Theo vai trò Đối tượng Mẫu Hoàn tất Thất bại Tỷ lệ hoàn tất Tỷ lệ thử lại Thời lượng trung bình Đủ mẫu engineer 8 6 1 75",
+        "modelText": "Theo mô hình Đối tượng Mẫu Hoàn tất Thất bại Tỷ lệ hoàn tất Tỷ lệ thử lại Thời lượng trung bình Đủ mẫu deepseek-chat 10 ",
+        "templateText": "Theo mẫu Chưa có nhóm dữ liệu nào được ghi."
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "changing minimum samples refetches and updates the advisory title",
+      "passed": true,
+      "details": {
+        "sessionId": "sess-synthetic",
+        "minSamples": "2"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "scorecards json export fetches canonical export format and downloads scorecards-report.json",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "minSamples": "2",
+          "format": "export"
+        },
+        "download": {
+          "name": "scorecards-report.json",
+          "href": "blob:null/1d0fd1d7-a2ec-"
+        },
+        "notice": "Đã tạo tệp scorecards-report.json"
+      }
+    },
+    {
+      "section": "reports-evidence",
+      "name": "scorecards PDF action requests the print view, appends a self-contained printable document and never claims a server-generated PDF binary",
+      "passed": true,
+      "details": {
+        "query": {
+          "sessionId": "sess-synthetic",
+          "minSamples": "2",
+          "format": "view"
+        },
+        "chars": 3023,
+        "framesBefore": 2,
+        "framesAfter": 3,
+        "notice": "Máy chủ chỉ trả mô tả PDF, không tạo tệp nhị phân. Nút này tạo tài liệu in sạch và mở hộp thoại in của trình duyệt để bạn chọn “Lưu thành PDF”."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "studio opens as a dedicated v2 experience with two selectable templates",
+      "passed": true,
+      "details": {
+        "text": "← Quay lại thư viện mẫu Studio mẫu nâng cao Khai báo biến, xem trước bản kết xuất, ước tính chi phí, so sánh phiên bản và trao đổi gói mẫu. Mọi thao tác ghi đều có xác nhận; tạo đội vẫn cần bạn phê duyệt. Mẫu cần xem Phát hành sản phẩm · v2 · Có sẵn Đội tùy chỉnh · v3 Làm mới Phát hành sản phẩm Có sẵn Phiên bản 2 Phát hành {{target}} an toàn Mẫu tích hợp có biến và phê duyệt của {{approver}}. 2 thành viên · 2 nhiệm v"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "built-in template exposes required target and optional approver variables with defaults",
+      "passed": true,
+      "details": {
+        "target": "",
+        "approver": "Minh"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "missing required variable returns an unresolved preview and keeps draft insertion disabled",
+      "passed": true,
+      "details": {
+        "variables": {
+          "target": "",
+          "approver": "Minh"
+        },
+        "text": "Bản kết xuất Không Còn biến chưa đủ hoặc lỗi cần sửa trước khi dùng bản nháp. Biến chưa giải quyết: target Vấn đề cần xử lý target: target là bắt buộc Phát hành {{target}} an toàn Thành viên sau khi kết xuất TÊN BIẾN VAI TRÒ NHÀ CUNG CẤP / MÔ HÌNH Minh captain deepseek-chat An engineer deepseek-chat Nhiệm vụ sau khi kết xuất MÃ NỘI DUNG NGƯỜI NHẬN PHỤ THUỘC t1 Kiểm thử {{target",
+        "useDisabledMissing": true
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "editing a variable immediately clears the previous render and estimate; no ready preview can be inserted",
+      "passed": true,
+      "details": {
+        "previews": 0,
+        "estimates": 0,
+        "useButtons": 0,
+        "targetValue": "v0.5"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "preview sends the declared variables and renders goal, members and dependent tasks",
+      "passed": true,
+      "details": {
+        "variables": {
+          "target": "v0.5",
+          "approver": "Minh"
+        },
+        "goal": "Phát hành v0.5 an toàn",
+        "tasks": "MÃ NỘI DUNG NGƯỜI NHẬN PHỤ THUỘC t1 Kiểm thử v0.5 An Không phụ thuộc t2 Phát hành v0.5 Minh t1"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "ready preview permits draft insertion and only then shows estimate data",
+      "passed": true,
+      "details": {
+        "previews": 1,
+        "useDisabled": false
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "estimate is visibly advisory and reports agents, tasks, duration, cost, basis, waves and per-model breakdown",
+      "passed": true,
+      "details": {
+        "estAgent": "2",
+        "estTasks": "2 nhiệm vụ (chính xác từ đồ thị)",
+        "estTime": "10 phút – 20 phút",
+        "estCost": "0,01 US$ – 0,03 US$",
+        "estBasis": "Cơ sở ước tính: Giả định tổng hợp: 800 token đầu vào, 300 đầu ra mỗi nhiệm vụ."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "Use as draft inserts only a localized /agent-teams composer draft with rendered goal and tasks, without writing templates or actions",
+      "passed": true,
+      "details": {
+        "draftStart": "/agent-teams Phát hành v0.5 an toàn\n\nHãy lập kế hoạch cho một đội AgentTeams theo các gợi ý bên dưới. Trước tiên hãy kiểm tra trạng thái đội hiện tại: nếu đội đã tồn tại, hãy tiếp tục đội đó mà không tạo lại thành viên; nếu chưa, chỉ chuẩn bị bản kế hoạch chờ duyệt và dừng lại để tôi xem xét. Không phê duyệt, tạo thành viên hay bắt đầu bất cứ việc gì trước khi tôi xác nhận.\n\nHã",
+        "insertedText": "Đã chèn bản nháp vào trình soạn thảo. Mở lại studio"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "custom editable template shows its own metadata and no declared variables",
+      "passed": true,
+      "details": {
+        "kind": "Tùy chỉnh",
+        "version": "Phiên bản 3"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "editing a custom template opens an inline editor prefilled from the selected template without a write",
+      "passed": true,
+      "details": {
+        "editName0": "Đội tùy chỉnh",
+        "editGoal0": "Nghiên cứu giao diện"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "editor validates required goal inline and does not send an invalid update",
+      "passed": true,
+      "details": {
+        "error": "Mục tiêu không được để trống."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "leaving dirty editor asks for confirmation instead of discarding silently",
+      "passed": true,
+      "details": {
+        "dirtyText": "Bản nháp chỉnh sửa chưa lưu Nếu rời trình chỉnh sửa, các thay đổi chưa lưu sẽ mất. Ở lại chỉnh sửa Bỏ thay đổi"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "staying in editor keeps unsaved values",
+      "passed": true,
+      "details": {
+        "name": "Đội tùy chỉnh đã sửa"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "saving an edited template sends its complete definition and reports the new version",
+      "passed": true,
+      "details": {
+        "body": {
+          "goal": "Nghiên cứu giao diện cập nhật",
+          "description": "Mẫu nội bộ có thể sửa.",
+          "protocol": "",
+          "taskPlanning": "seed",
+          "members": [
+            {
+              "name": "Minh",
+              "role": "captain",
+              "model": "deepseek-chat"
+            }
+          ],
+          "tasks": [
+            {
+              "id": "t1",
+              "subject": "Khảo sát",
+              "description": "Khảo sát mẫu.",
+              "assignee": "Minh",
+              "dependencies": []
+            }
+          ],
+          "name": "Đội tùy chỉnh đã sửa",
+          "id": "tpl-custom"
+        },
+        "savedNotice": "Đã lưu “Đội tùy chỉnh đã sửa” · phiên bản 4."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "new revision appears as Current with localized update action",
+      "passed": true,
+      "details": {
+        "rev4": "Phiên bản 4 Hiện tại Cập nhật 07:00 4 thg 1, 2026 4444444444444444… Nhân bản thành mẫu mới"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "rollback requires explicit inline confirmation and explains that history is preserved",
+      "passed": true,
+      "details": {
+        "confirm": "Khôi phục phiên bản này",
+        "parent": "Phiên bản 2 Cập nhật 07:00 2 thg 1, 2026 2222222222222222… Khôi phục phiên bản 2? Lịch sử hiện tại được giữ nguyên; một phiên bản mới sẽ được thêm vào. Khôi phục phiên bản này Hủy Nhân bản thành mẫu mới"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "confirmed rollback appends a restored version and announces it",
+      "passed": true,
+      "details": {
+        "body": {
+          "version": 2
+        },
+        "notice": "Đã tạo phiên bản 5 từ bản khôi phục."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "revision comparison shows localized structural changes with paths and before/after values",
+      "passed": true,
+      "details": {
+        "query": {
+          "from": "1",
+          "to": "5"
+        },
+        "diffText": "3 thay đổi · 1 thêm · 1 xóa · 1 đổi Đổi goal \"Mục tiêu cũ\" → \"Mục tiêu mới\" Xóa tasks[0].description \"Mô tả cũ đã xóa\" → (trống) Thêm variables[0].description (trống) → \"Mô tả biến mới\""
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "cloning a revision creates a separate editable template with no accidental version overwrite",
+      "passed": true,
+      "details": {
+        "cloneId": "tpl-clone-1",
+        "cloneOptions": 3,
+        "cloneBodyKeys": [
+          "goal",
+          "description",
+          "protocol",
+          "taskPlanning",
+          "members",
+          "tasks",
+          "name"
+        ],
+        "cloneGoal": "Nghiên cứu giao diện cập nhật (bản cũ) (bản cũ)"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "export downloads a revision-specific JSON package and reports server redaction fields",
+      "passed": true,
+      "details": {
+        "name": "tpl-clone-1-v1.json",
+        "notice": "Đã xuất “Bản sao Đội tùy chỉnh”. Trường đã che: members[].fallback."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "invalid package JSON is rejected locally with a localized error and no import request",
+      "passed": true,
+      "details": {
+        "notice": "Nội dung không phải JSON hợp lệ."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "explicit error collision forwards the chosen policy and maps the host refusal",
+      "passed": true,
+      "details": {
+        "onCollision": "error",
+        "notice": "Dữ liệu đã thay đổi hoặc tên/mã đã tồn tại."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "overwrite is two-step: first click only warns, keeps content and sends no import request",
+      "passed": true,
+      "details": {
+        "warnText": "Ghi đè sẽ thay thế mẫu hiện có cùng tên hoặc mã. Hãy chắc chắn trước khi tiếp tục.",
+        "confirmLabel": "Xác nhận ghi đè"
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "confirmed overwrite sends the package once and announces the updated template",
+      "passed": true,
+      "details": {
+        "notice": "Đã nhập “Phát hành sản phẩm”: đã cập nhật."
+      }
+    },
+    {
+      "section": "template-studio",
+      "name": "renamed import reports localized import warnings, selects the new copy and keeps prior templates",
+      "passed": true,
+      "details": {
+        "renamedNotice": "Đã nhập “Bản nhập mới”: đã đổi tên để tránh trùng. Cảnh báo khi nhập: Tên đã tồn tại, đã đổi tên.",
+        "importedId": "tpl-imported",
+        "optsAfterImport": 4
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "shared workspace renders in English in dark theme with synthetic harness clearly marked",
+      "passed": true,
+      "details": {
+        "darkBg": "rgb(15, 20, 28)",
+        "excerpt": "shared workspace team notes, decisions and evidence — searchable, and read-only while a team is archived. refresh team workspace: 1 notes · 2 decisions · 2 files notes & decisions files & evidence search shared workspace item type all notes decisions decision status any status proposed accepted rejected superseded search clear filters add note add decision 3"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "activity replay renders English controls and localized event kinds in dark theme",
+      "passed": true,
+      "details": {
+        "excerpt": "activity replay step through decisions, tasks, attempts, lifecycle, messages and tool summaries in chronological order. refresh filter by event kind task attempt decision lifecycle message tool summary from to task id member keyword local time; leave blank for no bound. apply filters clear filters export replay export json export jsonl export markdown exports use the applied fi"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "reports render English run analytics in dark theme",
+      "passed": true,
+      "details": {
+        "excerpt": "reports & advisory analytics facts derived from recorded team state. comparisons are observational; scorecards and recommendations are advisory only and never auto-applied. refresh report run report compare runs scorecards & recommendations export json export markdown export pdf (print dialog) the host returns only a pdf descriptor, not a binary. this button builds a clean print document and opens the browser print d"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "template studio renders English in dark theme with built-in badge and preview action",
+      "passed": true,
+      "details": {
+        "darkBg": "rgb(15, 20, 28)",
+        "excerpt": "← back to template library advanced template studio declare variables, preview the rendered definition, estimate cost, compare revisions and exchange packages. writes are explicit; staging a team still needs your approval. template to inspect phát hành sản phẩm · v2 · built-in đội tùy chỉnh · v3 refresh phát hành sản phẩm built-in version 2 phát hành {{target}} an toàn mẫu tích"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "shared workspace renders Chinese labels in light theme",
+      "passed": true,
+      "details": {
+        "excerpt": "共享空间 团队共享的笔记、决策与证据，可搜索；归档时只读。 刷新 团队空间：1 条笔记 · 2 条决策 · 2 个文件 笔记与决策 文件与证据 搜索共享空间 项目类型 全部 笔记 决策 决策状态 所有状态 提议 已接受 已拒绝 已被取代 搜索 清除筛选 添加笔记 添加决策 3 项 · 1 条笔记 · 2 条决策 笔记 Chốt phạm vi phát hành Minh 2026年2月2日 07:26 修订 1 Chỉ phát hành sau khi kiểm thử 390px đạt. #release #ui 任务 t1 编辑笔记 决策 已接受 Dùng bảng mật độ g"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "activity replay renders Chinese controls in light theme",
+      "passed": true,
+      "details": {
+        "excerpt": "活动回放 按时间顺序逐步查看决策、任务、执行、生命周期、消息与工具摘要。 刷新 按事件类型筛选 任务 执行尝试 决策 生命周期 消息 工具摘要 起始时间 结束时间 任务 ID 成员 关键词 本地时间；留空表示不限。 应用筛选 清除筛选 导出回放 导出 JSON 导出 JSONL 导出 Markdown 导出使用已应用的筛选条件，不含分页。 工具轨迹受限或被截断。 Chẩn đoán tổng hợp: bản ghi lâu nhất có thể chưa đầy đủ. 显示 25 / 32 个事件 第 1 / 25 步 任务 09:08:00 Kiểm thử hồi quy #1 Ch"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "reports render Chinese headings in light theme",
+      "passed": true,
+      "details": {
+        "excerpt": "报告与建议分析 基于已记录团队状态的事实。比较仅作观察；评分卡与建议仅供参考，不会自动应用。 刷新报告 团队报告 比较运行 评分卡与建议 导出 JSON 导出 Markdown 导出 PDF（打印对话框） 主机仅返回 PDF 描述，不生成二进制文件。此按钮生成干净的打印文档并打开浏览器打印对话框，可选择“另存为 PDF”。 团队报告 Phát hành giao diện v0.5 Phát hành bản giao diện gọn, an toàn. 已完成 fix/dsh-0.4.1-support 已完成任务 1 失败任务 1 未完成任务 1 成员 2 未解决风险 2 估算 TOKE"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "template studio renders Chinese labels in light theme",
+      "passed": true,
+      "details": {
+        "excerpt": "← 返回模板库 高级模板工作室 声明变量、预览渲染结果、估算成本、比较修订并交换模板包。写入操作均需明确确认；创建团队仍需您的批准。 要查看的模板 Phát hành sản phẩm · v2 · 内置 Đội tùy chỉnh · v3 刷新 Phát hành sản phẩm 内置 版本 2 Phát hành {{target}} an toàn Mẫu tích hợp có biến và phê duyệt của {{approver}}. 2 名成员 · 2 项任务 · deepseek-chat tpl-builtin 自定义副本 填写已声明的变量。空值将使用默认值（如有）。 target 字符串 * Phi"
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "shared workspace fits 390px mobile viewport without horizontal document overflow",
+      "passed": true,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "overflow": false
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "replay panel fits 390px mobile viewport without horizontal overflow",
+      "passed": true,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "overflow": false
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "reports run view fits 390px mobile viewport without horizontal overflow",
+      "passed": true,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "overflow": false
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "template studio initial list fits 390px without horizontal overflow",
+      "passed": true,
+      "details": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "overflow": false
+      }
+    },
+    {
+      "section": "dark-locales-responsive",
+      "name": "mobile studio ready preview and estimate stay within the 390px viewport",
+      "passed": true,
+      "details": {
+        "vp5": {
+          "width": 390,
+          "height": 844,
+          "scrollWidth": 390,
+          "overflow": false
+        },
+        "est": {
+          "left": 8,
+          "right": 382,
+          "width": 374
+        },
+        "preview": {
+          "left": 8,
+          "right": 382,
+          "width": 374
+        }
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "01-workspace-light-vi.png",
+      "file": "screenshots/01-workspace-light-vi.png",
+      "bytes": 72013,
+      "width": 1280,
+      "height": 900,
+      "sha256": "67f96d5bb159818df81ab8aa2712cce2cdd86dc356c9381092be167ea868a326"
+    },
+    {
+      "name": "02-workspace-conflict-light-vi.png",
+      "file": "screenshots/02-workspace-conflict-light-vi.png",
+      "bytes": 59412,
+      "width": 1280,
+      "height": 900,
+      "sha256": "061f37964cea33adf58f4a0c3f44273dedb288dc5e684ce72cc646d97739caad"
+    },
+    {
+      "name": "03-workspace-artifact-preview-light-vi.png",
+      "file": "screenshots/03-workspace-artifact-preview-light-vi.png",
+      "bytes": 66017,
+      "width": 1280,
+      "height": 900,
+      "sha256": "f3a51d8fb18c08b4c63f491b278aa1eb43cfdc8293c4256e832a0c80ff41f3e0"
+    },
+    {
+      "name": "04-replay-light-vi.png",
+      "file": "screenshots/04-replay-light-vi.png",
+      "bytes": 87861,
+      "width": 1280,
+      "height": 900,
+      "sha256": "a3946cb8f7944d010d27b536e621d4c4014bf32ccd8ec0bc7d71a8b4724f4fec"
+    },
+    {
+      "name": "05-replay-filtered-light-vi.png",
+      "file": "screenshots/05-replay-filtered-light-vi.png",
+      "bytes": 88280,
+      "width": 1280,
+      "height": 900,
+      "sha256": "5e736ff7d6565a04a2fcbd8616660c0f1b675fa3498741b83a9b53fd10dd8cb5"
+    },
+    {
+      "name": "06-reports-run-light-vi.png",
+      "file": "screenshots/06-reports-run-light-vi.png",
+      "bytes": 86628,
+      "width": 1280,
+      "height": 900,
+      "sha256": "6874e6f5fa4503051d2a0f2467941b216ae331c825565e71252ec43e0a668a45"
+    },
+    {
+      "name": "07-reports-compare-light-vi.png",
+      "file": "screenshots/07-reports-compare-light-vi.png",
+      "bytes": 74264,
+      "width": 1280,
+      "height": 900,
+      "sha256": "261c3358e9ec13d28d12ad39e4a6c76f9691ef98a952b1fceded52d786842986"
+    },
+    {
+      "name": "08-reports-scorecards-light-vi.png",
+      "file": "screenshots/08-reports-scorecards-light-vi.png",
+      "bytes": 83209,
+      "width": 1280,
+      "height": 900,
+      "sha256": "a8b7abf5990fd34368ac0630f02a3a00275b2d1b4f7676845a9c27c7a30b0013"
+    },
+    {
+      "name": "09-template-studio-light-vi.png",
+      "file": "screenshots/09-template-studio-light-vi.png",
+      "bytes": 71576,
+      "width": 1280,
+      "height": 900,
+      "sha256": "628fe4322b9d588758a2c8561c74a1f1b9e44a47df4603fa89fda2d16d1433a4"
+    },
+    {
+      "name": "10-template-missing-variable-light-vi.png",
+      "file": "screenshots/10-template-missing-variable-light-vi.png",
+      "bytes": 59982,
+      "width": 1280,
+      "height": 900,
+      "sha256": "8fd66ad442671e3bf395f001033cff665f94d7576a4161877e211001e404ff33"
+    },
+    {
+      "name": "11-template-preview-ready-light-vi.png",
+      "file": "screenshots/11-template-preview-ready-light-vi.png",
+      "bytes": 72872,
+      "width": 1280,
+      "height": 900,
+      "sha256": "b43c6c92fcaad546e722a79892f5cea1cb5677807b11a21ede2cf394f5e7e8f2"
+    },
+    {
+      "name": "12-template-estimate-light-vi.png",
+      "file": "screenshots/12-template-estimate-light-vi.png",
+      "bytes": 73288,
+      "width": 1280,
+      "height": 900,
+      "sha256": "5da5c99b7662238a34831544138457a835b2676ac4244619d3a5aaef5b61945b"
+    },
+    {
+      "name": "13-template-draft-inserted-light-vi.png",
+      "file": "screenshots/13-template-draft-inserted-light-vi.png",
+      "bytes": 15842,
+      "width": 1280,
+      "height": 900,
+      "sha256": "25aa31486da7c0cf36f1dde1bc5997c1ee85d62d3ccd0d64b5a88cf02f6db468"
+    },
+    {
+      "name": "14-template-custom-saved-light-vi.png",
+      "file": "screenshots/14-template-custom-saved-light-vi.png",
+      "bytes": 66828,
+      "width": 1280,
+      "height": 900,
+      "sha256": "4242bb9abc631dfd9a22dbe4ac6f37f40cdab3c0b73635735b5d0e06b2b33e16"
+    },
+    {
+      "name": "15-template-diff-light-vi.png",
+      "file": "screenshots/15-template-diff-light-vi.png",
+      "bytes": 63757,
+      "width": 1280,
+      "height": 900,
+      "sha256": "6431eb92045f28455ed9d03f59ab2274c0c3ad779dc3d2772188afab0bdd07dc"
+    },
+    {
+      "name": "16-template-overwrite-warning-light-vi.png",
+      "file": "screenshots/16-template-overwrite-warning-light-vi.png",
+      "bytes": 66791,
+      "width": 1280,
+      "height": 900,
+      "sha256": "ac92aa3278c651624c6d3203019f5105932d1feaf60a07e148d861dc495cb935"
+    },
+    {
+      "name": "17-template-import-renamed-light-vi.png",
+      "file": "screenshots/17-template-import-renamed-light-vi.png",
+      "bytes": 70070,
+      "width": 1280,
+      "height": 900,
+      "sha256": "6caedbc0529e0b8ad8e057fdc3d04f4e6a069eea91ab855035fe571cb053f1b7"
+    },
+    {
+      "name": "18-workspace-dark-en.png",
+      "file": "screenshots/18-workspace-dark-en.png",
+      "bytes": 67935,
+      "width": 1280,
+      "height": 900,
+      "sha256": "2af0020fe1e5bf27521dc95787508347efb90d24a5bbeb006e442959568c12cf"
+    },
+    {
+      "name": "19-replay-dark-en.png",
+      "file": "screenshots/19-replay-dark-en.png",
+      "bytes": 84478,
+      "width": 1280,
+      "height": 900,
+      "sha256": "110de486b409ee538175a17b43a1c542d07a68d90df521e9c57a1706bbdabeb7"
+    },
+    {
+      "name": "20-reports-run-dark-en.png",
+      "file": "screenshots/20-reports-run-dark-en.png",
+      "bytes": 82394,
+      "width": 1280,
+      "height": 900,
+      "sha256": "2f0163280ac8a9b7a492761049937ce14153e34000fd3793c486544ee3765707"
+    },
+    {
+      "name": "21-template-studio-dark-en.png",
+      "file": "screenshots/21-template-studio-dark-en.png",
+      "bytes": 71646,
+      "width": 1280,
+      "height": 900,
+      "sha256": "663181a3bcc89acdf23e7dd317c6ce4218de2ff827cda1871ed5aa288ad5d6d4"
+    },
+    {
+      "name": "22-workspace-light-zh.png",
+      "file": "screenshots/22-workspace-light-zh.png",
+      "bytes": 81213,
+      "width": 1280,
+      "height": 900,
+      "sha256": "c827d4096511f275a2aa68dafea3930289c6efa5f9b2c5c7c4c0c5ebc93d96a8"
+    },
+    {
+      "name": "23-replay-light-zh.png",
+      "file": "screenshots/23-replay-light-zh.png",
+      "bytes": 102188,
+      "width": 1280,
+      "height": 900,
+      "sha256": "9fb002489654d62e9b30f2d83dcff934a020ffc40dd7541c68e4ec1dafb9d170"
+    },
+    {
+      "name": "24-reports-run-light-zh.png",
+      "file": "screenshots/24-reports-run-light-zh.png",
+      "bytes": 113660,
+      "width": 1280,
+      "height": 900,
+      "sha256": "2b7923b12311e42419391b57cc092018dce71ff09ccd341c8083da0cf8700e81"
+    },
+    {
+      "name": "25-template-studio-light-zh.png",
+      "file": "screenshots/25-template-studio-light-zh.png",
+      "bytes": 89744,
+      "width": 1280,
+      "height": 900,
+      "sha256": "c82f2008772305732107c3f30d3a408c5554e4c5718cfc7800dc3b70a04b69c6"
+    },
+    {
+      "name": "26-workspace-mobile390-light-vi.png",
+      "file": "screenshots/26-workspace-mobile390-light-vi.png",
+      "bytes": 52799,
+      "width": 390,
+      "height": 844,
+      "sha256": "c0ddae552f7a2fe9769e8b81488965afac87644094eae04ed81513f4589886e4"
+    },
+    {
+      "name": "27-replay-mobile390-light-vi.png",
+      "file": "screenshots/27-replay-mobile390-light-vi.png",
+      "bytes": 51417,
+      "width": 390,
+      "height": 844,
+      "sha256": "1105829f6adaa9298f90aec2802bda9eb24567b14cfdfc1de5871842b4f3fd04"
+    },
+    {
+      "name": "28-reports-run-mobile390-light-vi.png",
+      "file": "screenshots/28-reports-run-mobile390-light-vi.png",
+      "bytes": 49768,
+      "width": 390,
+      "height": 844,
+      "sha256": "c691cd0608e3924cae9dc29b1a902501bc3e9658022f1685ce5da3b27a8f7214"
+    },
+    {
+      "name": "29-template-studio-mobile390-light-vi.png",
+      "file": "screenshots/29-template-studio-mobile390-light-vi.png",
+      "bytes": 48087,
+      "width": 390,
+      "height": 844,
+      "sha256": "3647f772233a219a18c58afd10705d3c42a70d48ef293c983a7d29808480e656"
+    },
+    {
+      "name": "30-template-preview-mobile390-light-vi.png",
+      "file": "screenshots/30-template-preview-mobile390-light-vi.png",
+      "bytes": 47764,
+      "width": 390,
+      "height": 844,
+      "sha256": "bc38e13328180f87267569fbb27a8d42bc58c8e394ea940a897b97654a321d19"
+    },
+    {
+      "name": "31-template-preview-card-mobile390-light-vi.png",
+      "file": "screenshots/31-template-preview-card-mobile390-light-vi.png",
+      "bytes": 45491,
+      "width": 390,
+      "height": 844,
+      "sha256": "a8fcc5d2e1aed7169b5474f85c597c16a7ed34c299ee5ea025d6a54f78887928"
+    },
+    {
+      "name": "32-template-estimate-mobile390-light-vi.png",
+      "file": "screenshots/32-template-estimate-mobile390-light-vi.png",
+      "bytes": 52190,
+      "width": 390,
+      "height": 844,
+      "sha256": "9aade7847a8c7e31e3843077c1f3dbf5172b89127b02cdbd16ec890a7e5edd84"
+    }
+  ]
+}

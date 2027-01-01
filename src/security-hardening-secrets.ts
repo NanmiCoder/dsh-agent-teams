@@ -18,7 +18,7 @@ export interface SecretReference { readonly id: string; readonly name: string; r
 export interface SecretLease { readonly leaseId: string; readonly secretId: string; readonly agentId: string; readonly taskId?: string; readonly issuedAt: string; readonly expiresAt: string; readonly uses: number; readonly maxUses: number; readonly revokedAt?: string }
 export type SecretLeaseStatus = 'active' | 'expired' | 'revoked' | 'exhausted'
 export interface SecretStore { readonly version: 1; readonly references: readonly SecretReference[]; readonly leases: readonly SecretLease[] }
-export type SecretBrokerFailureCode = 'INVALID_REQUEST' | 'SECRET_NOT_FOUND' | 'SECRET_REFERENCE_EXISTS' | 'SECRET_REFERENCE_LIMIT' | 'LEASE_NOT_FOUND' | 'LEASE_LIMIT_REACHED' | 'LEASE_AGENT_MISMATCH' | 'LEASE_TASK_MISMATCH' | 'LEASE_EXPIRED' | 'LEASE_REVOKED' | 'LEASE_EXHAUSTED'
+export type SecretBrokerFailureCode = 'INVALID_REQUEST' | 'SECRET_NOT_FOUND' | 'SECRET_REFERENCE_EXISTS' | 'SECRET_REFERENCE_LIMIT' | 'LEASE_NOT_FOUND' | 'LEASE_LIMIT_REACHED' | 'LEASE_AGENT_MISMATCH' | 'LEASE_TASK_MISMATCH' | 'LEASE_EXPIRED' | 'LEASE_REVOKED' | 'LEASE_EXHAUSTED' | 'ROLE_DENIED' | 'VAULT_UNAVAILABLE'
 export class SecretBrokerError extends Error {
   readonly code: SecretBrokerFailureCode
   constructor(code: SecretBrokerFailureCode, message: string) { super(message); this.name = 'AgentTeamsSecretBrokerError'; this.code = code }

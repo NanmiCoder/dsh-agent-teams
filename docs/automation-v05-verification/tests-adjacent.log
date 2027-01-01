@@ -1,0 +1,44 @@
+✔ template v2 HTTP routes expose variables preview/dry-run/revisions/diff/rollback/packages and pass variables to instantiate (161.4281ms)
+✔ recorded report adapters, views, exports, compare and scorecards stay read-only and honest (182.1265ms)
+✔ global search covers live/archived teams, tasks, messages and errors with redaction, bounds and owner scope (217.4659ms)
+✔ installed plugin mounts lifecycle/shared/reports/search behind authenticatedWebRoutes and registers captain-only surface tools (758.9588ms)
+✔ canonical JSON is deterministic and rejects non-JSON values (2.5847ms)
+✔ open validation, genesis, CRUD, CAS, tombstones, deduplicated mutations and read-only transactions (73.3981ms)
+✔ invalid arguments and handles are rejected without changing committed state (21.9662ms)
+✔ thrown callbacks, constraint failures, async returns and beforeCommit interruptions roll back all writes and leave the anchor at the prior head (23.3765ms)
+✔ a real child transaction blocks another process with bounded busy errors and commits atomically when released (516.212ms)
+✔ SIGKILL during an uncommitted child transaction leaves no records, no commit row and no partial read or anchor advance (183.4083ms)
+✔ an acknowledged commit in a child survives SIGKILL with the connection open; the parent reads it from WAL and the anchor witnesses recovery (200.2635ms)
+✔ WAL tail damage and committed-frame damage are distinguished by the anchor; stale ancestors catch up only on the same commit chain (100.2366ms)
+✔ raw record and commit-chain corruption is reported without repair; malformed head and unsupported schema fail on open (129.4469ms)
+✔ three independent writer processes serialize increments and commits without lost updates, and reopen has intact chain and current anchor (490.5577ms)
+✔ v0.4.2 migration imports team.json and a valid recovery checkpoint atomically and idempotently, leaves legacy bytes untouched, and rejects changed sources (28.7519ms)
+✔ migration handles an absent or invalid recovery checkpoint honestly while importing the authoritative team state (37.0535ms)
+✔ torn or missing legacy team state fails closed before any write; beforeCommit interruption and a real killed migration child roll back completely and can be retried (304.2777ms)
+✔ two real migration processes race on one store: one commits, the other observes already_migrated, and the durable state is written once (120.6192ms)
+✔ full durable lifecycle: pause -> switch captain & member models -> idempotent resume & partial retry (151.5937ms)
+✔ restart ownership safety pauses running teams from a previous host process (0.4686ms)
+✔ direct steering while paused performs selective wake and manual compaction guards busy sessions (34.6993ms)
+✔ zero-filled team.json is detected, rejected with clear diagnostics, and safely quarantined (38.6173ms)
+✔ telemetry reader collects live and cold DSH projections and host catalog enumerates providers (3.7796ms)
+✔ client pure helpers & UI components render paused controls, inspector, feed, session panel, and 3-way merge (54.9883ms)
+✔ authenticated HTTP routes enforce auth/403 and execute pause, model switch, message, compact, reassign, resume, archive (422.6026ms)
+✔ Bug 1 (P0): fresh running teams stamp ownerId and partial teams pause safely across process restarts (0.437ms)
+✔ Bug 2 (P0): cold captain attachment calls sessionController.resolveAgent and never controller.create (103.7408ms)
+✔ Bug 3 (P1): selective direct wake keeps team scheduler suspended in partial state and only admits woken member (23.1141ms)
+✔ Bug 4 (P1): cold member compaction restores in maintenance mode, disposes cleanly, and maps ManualCompactionError (13.1508ms)
+✔ Bug 5 (P1): maintenance timing before resident.set, A->B->A native switch, and cold captain inspect (14.4805ms)
+✔ Harness 0.3 telemetry prefers the bound getProjections method over its deprecated alias (0.5422ms)
+✔ Bug 6 (P1): telemetry reads legacy snapshot() wire views and Record<string, { retry, retryId }> llmRetry state (1.7037ms)
+✔ Bug 7 (P1): findTeamByCaptain, findTeamByParticipant, and collectTeamsActivity quarantine zero-filled siblings (105.6061ms)
+✔ Bug 8 (P1): UI reassign retries failed drain cleanly and UI archive cancels live captain before moving files (118.7554ms)
+✔ StagingPlanEditor renders per-member checkboxes alongside the batch model bar (6.4526ms)
+✔ alias-spelled and canonical workspace spellings share one scheduler member lane (189.9531ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2388.6001

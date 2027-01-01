@@ -1,0 +1,928 @@
+{
+  "schema": "agent-teams.safety-console-v05.browser-evidence.v1",
+  "target": "SYNTHETIC local browser harness: file-based compiled React SafetyCenter with in-page mock integration facade. This is NOT the real DSH Desktop, not a real host API server, not a real vault/OS keychain, and not the Windows notification system.",
+  "startedAt": "2027-01-01T20:28:22.050Z",
+  "environment": {
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "platform": "Win32",
+    "url": "file:///E:/Projeccctt/dsh-agent-teams/.tmp-t18-browser/index.html",
+    "title": "AgentTeams v0.5 · An toàn & chi phí · Khung mô phỏng",
+    "viewport": [
+      1280,
+      900
+    ],
+    "browser": "Google Chrome headless (CDP)",
+    "transport": "Chrome DevTools Protocol over loopback 127.0.0.1:9336",
+    "source": "src/client/*.tsx compiled with .tmp-t18-browser/tsdown.harness.config.mjs",
+    "fixture": "SYNTHETIC state in .tmp-t18-browser/mock.ts; no host/provider/vault contacted"
+  },
+  "assertions": [
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "synthetic local file harness, not the real Desktop app",
+      "status": "passed",
+      "evidence": "file:///E:/Projeccctt/dsh-agent-teams/.tmp-t18-browser/index.html"
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "viewport is 1280x900",
+      "status": "passed",
+      "evidence": [
+        1280,
+        900
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "snapshot reaches ready state",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "scope is team-a with live lifecycle state",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "five direct-owner modes are accessible tabs with overview selected",
+      "status": "passed",
+      "evidence": [
+        {
+          "id": "overview",
+          "role": "tab",
+          "selected": "true",
+          "tabindex": "0",
+          "controls": "at-safety-panel-overview",
+          "label": "Tổng quan"
+        },
+        {
+          "id": "approvals",
+          "role": "tab",
+          "selected": "false",
+          "tabindex": "-1",
+          "controls": "at-safety-panel-approvals",
+          "label": "Phê duyệt"
+        },
+        {
+          "id": "secrets",
+          "role": "tab",
+          "selected": "false",
+          "tabindex": "-1",
+          "controls": "at-safety-panel-secrets",
+          "label": "Bí mật & khóa"
+        },
+        {
+          "id": "audit",
+          "role": "tab",
+          "selected": "false",
+          "tabindex": "-1",
+          "controls": "at-safety-panel-audit",
+          "label": "Kiểm toán"
+        },
+        {
+          "id": "cost",
+          "role": "tab",
+          "selected": "false",
+          "tabindex": "-1",
+          "controls": "at-safety-panel-cost",
+          "label": "Chi phí & hạn mức"
+        }
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "tablist and panel are wired by accessible names",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "Vietnamese is the default synthetic locale",
+      "status": "passed",
+      "evidence": "An toàn vận hành & ngân sách"
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "role matrix card is published and marked enforced by mediated host hooks",
+      "status": "passed",
+      "evidence": "Đang được thực thi bởi hook máy chủ đã qua trung gian"
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "matrix is a labelled focusable region with a caption and role/capability headers",
+      "status": "passed",
+      "evidence": {
+        "label": "Ma trận quyền theo vai trò",
+        "caption": "Ma trận quyền theo vai trò",
+        "headers": [
+          "Vai trò",
+          "Công cụ được phép",
+          "Hệ thống tệp",
+          "Mạng",
+          "Tiến trình",
+          "Bí mật"
+        ]
+      }
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "matrix lists all five canonical roles in order",
+      "status": "passed",
+      "evidence": [
+        [
+          "lead",
+          "Trưởng nhóm / điều phối (lead)"
+        ],
+        [
+          "implementer",
+          "Triển khai (implementer)"
+        ],
+        [
+          "reviewer",
+          "Rà soát (reviewer)"
+        ],
+        [
+          "observer",
+          "Quan sát (observer)"
+        ],
+        [
+          "member",
+          "Thành viên mặc định (member)"
+        ]
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "every role publishes all five capabilities and each row has a row header",
+      "status": "passed",
+      "evidence": [
+        {
+          "role": "lead",
+          "head": "Trưởng nhóm / điều phối (lead)",
+          "values": [
+            "all",
+            "write",
+            "allowlist",
+            "confined",
+            "issue"
+          ]
+        },
+        {
+          "role": "implementer",
+          "head": "Triển khai (implementer)",
+          "values": [
+            "read_only,coordination,network,filesystem_write,shell",
+            "write",
+            "allowlist",
+            "confined",
+            "issue"
+          ]
+        },
+        {
+          "role": "reviewer",
+          "head": "Rà soát (reviewer)",
+          "values": [
+            "read_only,coordination,network,shell",
+            "read",
+            "allowlist",
+            "confined",
+            "lease"
+          ]
+        },
+        {
+          "role": "observer",
+          "head": "Quan sát (observer)",
+          "values": [
+            "read_only,coordination",
+            "read",
+            "none",
+            "none",
+            "none"
+          ]
+        },
+        {
+          "role": "member",
+          "head": "Thành viên mặc định (member)",
+          "values": [
+            "all",
+            "write",
+            "any",
+            "any",
+            "issue"
+          ]
+        }
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "lead grant exposes raw tool/file/network/process/secret values via data attributes",
+      "status": "passed",
+      "evidence": [
+        {
+          "capability": "tools",
+          "value": "all",
+          "text": "Tất cả lớp công cụ"
+        },
+        {
+          "capability": "filesystem",
+          "value": "write",
+          "text": "Đọc và ghi"
+        },
+        {
+          "capability": "network",
+          "value": "allowlist",
+          "text": "Danh sách cho phép"
+        },
+        {
+          "capability": "process",
+          "value": "confined",
+          "text": "Trong hộp cát"
+        },
+        {
+          "capability": "secrets",
+          "value": "issue",
+          "text": "Cấp thuê khóa"
+        }
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "matrix renders localized grant labels, not raw enum tokens",
+      "status": "passed",
+      "evidence": "Trưởng nhóm / điều phối (lead)\tTất cả lớp công cụ\tĐọc và ghi\tDanh sách cho phép\tTrong hộp cát\tCấp thuê khóa"
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "matrix discloses policy version, default and unknown roles",
+      "status": "passed",
+      "evidence": "Phiên bản chính sách 1 · Vai trò mặc định: Thành viên mặc định (member) · Vai trò không nhận diện: Quan sát (observer)"
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "desktop matrix fits without horizontal overflow",
+      "status": "passed",
+      "evidence": {
+        "width": 1154,
+        "clientWidth": 1152,
+        "scrollWidth": 1152
+      }
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "members card shows all five team members with effective policy mapping",
+      "status": "passed",
+      "evidence": [
+        [
+          "m1",
+          "lead",
+          "keyword"
+        ],
+        [
+          "m2",
+          "observer",
+          "unknown"
+        ],
+        [
+          "m3",
+          "reviewer",
+          "exact"
+        ],
+        [
+          "m4",
+          "reviewer",
+          "keyword"
+        ],
+        [
+          "m5",
+          "observer",
+          "keyword"
+        ]
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "unrecognized declared role is mapped conservatively and explicitly flagged as unknown",
+      "status": "passed",
+      "evidence": "An\nm2\nVai trò khai báo\nbackend-dev\nVai trò chính sách\nQuan sát (observer)\nKhông nhận diện → vai trò thận trọng\nTuyến mô hình hiện tại\ndeepseek · deepseek-chat\nĐang dùng mô hình dự phòng\nTuyến mô hình khởi tạo: anthropic · claude-sonnet-4\nNguồn tuyến: Tuyến dự phòng"
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "fallback-active member shows current route, initial route provider/model, localized route source, and warning pill",
+      "status": "passed",
+      "evidence": "An\nm2\nVai trò khai báo\nbackend-dev\nVai trò chính sách\nQuan sát (observer)\nKhông nhận diện → vai trò thận trọng\nTuyến mô hình hiện tại\ndeepseek · deepseek-chat\nĐang dùng mô hình dự phòng\nTuyến mô hình khởi tạo: anthropic · claude-sonnet-4\nNguồn tuyến: Tuyến dự phòng"
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "non-fallback members carry no fallback active flag",
+      "status": "passed",
+      "evidence": [
+        [
+          "m1",
+          "false"
+        ],
+        [
+          "m2",
+          "true"
+        ],
+        [
+          "m3",
+          "false"
+        ],
+        [
+          "m4",
+          "false"
+        ],
+        [
+          "m5",
+          "false"
+        ]
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "desktop members rows fit their card",
+      "status": "passed",
+      "evidence": [
+        [
+          "m1",
+          1152,
+          1152
+        ],
+        [
+          "m2",
+          1152,
+          1152
+        ],
+        [
+          "m3",
+          1152,
+          1152
+        ],
+        [
+          "m4",
+          1152,
+          1152
+        ],
+        [
+          "m5",
+          1152,
+          1152
+        ]
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "reference member names are rendered",
+      "status": "passed",
+      "evidence": [
+        "m1:Minh",
+        "m2:An",
+        "m3:Chi",
+        "m4:Bình",
+        "m5:Lan"
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "desktop page has no horizontal document overflow",
+      "status": "passed",
+      "evidence": {
+        "vw": 1280,
+        "vh": 900,
+        "docScroll": 1280,
+        "docClient": 1280,
+        "bodyScroll": 1280
+      }
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "English matrix, members and effective route labels are localized",
+      "status": "passed",
+      "evidence": []
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "Chinese matrix, members and effective route labels are localized",
+      "status": "passed",
+      "evidence": [
+        "回退模型已启用"
+      ]
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "Chinese locale keeps zero document overflow",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "dark theme switches real computed palette (dark background, light text)",
+      "status": "passed",
+      "evidence": {
+        "bg": "rgb(14, 19, 27)",
+        "color": "rgb(232, 237, 245)",
+        "head": "rgb(232, 237, 245)",
+        "theme": "dark"
+      }
+    },
+    {
+      "section": "baseline, role matrix, effective members and locales (desktop)",
+      "name": "matrix can be focused and scrolled with arrow keys without stealing scroll at desktop fit (focus ring present)",
+      "status": "passed",
+      "evidence": {
+        "scrollLeft": 0,
+        "active": true,
+        "outline": "solid",
+        "outlineWidth": "2px"
+      }
+    },
+    {
+      "section": "approvals disclosure and direct-owner tabs",
+      "name": "approvals tab selects and exposes a labelled tabpanel",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "approvals disclosure and direct-owner tabs",
+      "name": "approvals explicitly discloses that live preview approvals are not wired here",
+      "status": "passed",
+      "evidence": "Không có hàng đợi phê duyệt trong tích hợp đã cài\n\nMáy chủ chỉ công bố khả năng xem trước và các sự kiện kiểm toán đã che. Nó không cung cấp danh sách yêu cầu đang chờ, nội dung diff/lệnh đã làm sạch, cũng như thao tác cho phép, từ chối hoặc thu hồi. Quyết định phê duyệt thuộc về dịch vụ phê duyệt gốc của DSH.\n\nKhông có nút quyết định giả tại đây. Hãy xử lý phê duyệt trong giao diện máy chủ; màn hình này chỉ giải thích chính sách và bằng chứng kiểm toán, không thay thế hàng đợi đó."
+    },
+    {
+      "section": "approvals disclosure and direct-owner tabs",
+      "name": "approvals shows preview capabilities and approval audit history as read-only cards",
+      "status": "passed",
+      "evidence": {
+        "caps": "Máy chủ công bố khả năng gì\nBẢN XEM TRƯỚC THAY ĐỔI TỆP\nDiff hợp nhất đã làm sạch, nằm trong giới hạn kích thước\nBẢN XEM TRƯỚC LỆNH SHELL\nLệnh có giới hạn, đã che bí mật, kèm tín hiệu rủi ro\nTỰ ĐỘNG PHÊ DUYỆT\nKhông bao giờ tự động phê duyệt\n\nHost approval UI owns the interactive queue; this surface only summarizes preview capabilities.\n\nKhông có hàng đợi trực tiếp hoặc quyền quyết định nào được màn hình này gọi.",
+        "history": "Lịch sử kiểm toán phê duyệt (chỉ metadata)\n1\n\nĐây chỉ là loại sự kiện, công cụ, mức rủi ro và mã lý do. Nội dung lệnh hoặc diff không được ghi vào kiểm toán và không xuất hiện ở đây.\n\nThời gian\tLoại sự kiện\tThành viên\tCông cụ\tRủi ro\tMã / lý do\n08:30:00 2/2/26\tYêu cầu phê duyệt\tAn\tshell.exec\tshell\tpending_host_owner"
+      }
+    },
+    {
+      "section": "approvals disclosure and direct-owner tabs",
+      "name": "approvals panel provides no fabricated approve or deny buttons",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "first ArrowRight moves to the next tab (approvals)",
+      "status": "passed",
+      "evidence": {
+        "mode": "approvals",
+        "panel": "approvals"
+      }
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "arrow key moves roving focus and activates the secrets tab",
+      "status": "passed",
+      "evidence": {
+        "tag": "BUTTON",
+        "mode": "secrets"
+      }
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "initial synthetic references and leases render with statuses localized",
+      "status": "passed",
+      "evidence": "Mã thuê khóa\tThành viên\tTrạng thái\tLượt đã dùng\tHết hạn\t\nThu hồi thuê khóa\n\nlease-1\nrelease-token · Nhiệm vụ t1\n\tm2\tĐang hiệu lực\t1 / 3\t10:20:00 2/2/26\tThu hồi thuê khóa\nlease-2\nDEEPSEEK_API_KEY\n\tm3\tĐã hết hạn\t0 / 1\t08:30:00 2/2/26\t\nlease-3\nDEEPSEEK_API_KEY · Nhiệm vụ t9\n\tm4\tĐã thu hồi\t1 / 1\t10:30:00 2/2/26\t"
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "only active leases expose a revoke action",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "plaintext-looking token is rejected client-side with inline localized error",
+      "status": "passed",
+      "evidence": "Định vị trông giống bí mật thực (có dấu =, khoảng trắng hoặc mã thông báo dài). Chỉ nhập tên định vị không bí mật — tuyệt đối không dán giá trị khóa."
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "register sends only provider locator metadata and exactly one synthetic mutation",
+      "status": "passed",
+      "evidence": [
+        {
+          "team_id": "team-a",
+          "request": {
+            "name": "deploy-api-token",
+            "provider": "env",
+            "reference": "DEPLOY_API_TOKEN"
+          },
+          "sessionId": "sess-safety-synthetic",
+          "action": "secret_register"
+        }
+      ]
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "rejected plaintext value never reaches the API call log",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "registered reference appears in the table without revealing secret material",
+      "status": "passed",
+      "evidence": "ref-3\tdeploy-api-token\tenv\t09:40:00 2/2/26"
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "lease form offers registered references, non-captain members and bounded defaults",
+      "status": "passed",
+      "evidence": {
+        "sec": [
+          "",
+          "ref-1",
+          "ref-2",
+          "ref-3"
+        ],
+        "agents": [
+          "",
+          "m1",
+          "m2",
+          "m3",
+          "m4",
+          "m5"
+        ],
+        "ttl": "300",
+        "uses": "1"
+      }
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "issue lease sends bounded TTL in milliseconds, max uses, task and agent to backend",
+      "status": "passed",
+      "evidence": {
+        "secretId": "ref-3",
+        "agentId": "m2",
+        "ttlMs": 600000,
+        "maxUses": 2,
+        "taskId": "t-42"
+      }
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "new active lease is listed with its reference name, member and task",
+      "status": "passed",
+      "evidence": "lease-4\ndeploy-api-token · Nhiệm vụ t-42\n\tm2\tĐang hiệu lực\t0 / 2\t09:50:00 2/2/26\tThu hồi thuê khóa"
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "lease issuance adds one revocable active lease without altering expired or revoked rows",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "revoke confirmation is an accessible modal dialog describing the lease",
+      "status": "passed",
+      "evidence": {
+        "title": "Thu hồi thuê khóa lease-4?",
+        "lease": "lease-4 · deploy-api-token · m2"
+      }
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "opening confirmation does not revoke before explicit confirmation",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "Escape cancels dialog and restores focus to the originating revoke control",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "confirm sends exactly one revoke with lease id and owning agent id",
+      "status": "passed",
+      "evidence": [
+        {
+          "team_id": "team-a",
+          "lease_id": "lease-4",
+          "agent_id": "m2",
+          "sessionId": "sess-safety-synthetic",
+          "action": "secret_revoke_lease"
+        }
+      ]
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "revoked lease loses its revoke button and shows localized terminal status",
+      "status": "passed",
+      "evidence": "lease-4\ndeploy-api-token · Nhiệm vụ t-42\n\tm2\tĐã thu hồi\t0 / 2\t09:50:00 2/2/26\t"
+    },
+    {
+      "section": "secrets register, issue, revoke lease with synthetic mock facade",
+      "name": "successful revoke shows a status notice with no action error",
+      "status": "passed",
+      "evidence": "Đã thu hồi hạn mức lease-4.\n×"
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "audit panel shows local integrity, events, export and verify cards",
+      "status": "passed",
+      "evidence": "Toàn vẹn cục bộ\nNguyên vẹn\nBẢN GHI ĐÃ LƯU\n5\nCHUỖI BĂM\nĐã nối chuỗi 5 · chưa nối 0\nĐẦU MỐC CHUỖI\n#5 · 5555555555555555eeeeeeeeeeeeeeee\nTHUẬT TOÁN\nsha256\n\nSynthetic local hash-chain verification reported intact.\n\nIntegrity is checked locally over stored records; pin an independently trusted head for stronger assurance.\n\nExport contains redacted stored records only; this UI passes it back for verification."
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "synthetic stored events render as localized rows",
+      "status": "passed",
+      "evidence": {
+        "evCount": 5
+      }
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "export and raw JSON are progressively disclosed and raw JSON starts collapsed",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "invalid export limit is rejected inline before any backend call",
+      "status": "passed",
+      "evidence": "Giới hạn phải là số nguyên từ 1 đến 500."
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "bounded export requests explicitly limit=3 with current session and team",
+      "status": "passed",
+      "evidence": [
+        {
+          "team_id": "team-a",
+          "limit": 3,
+          "sessionId": "sess-safety-synthetic",
+          "action": "audit_export"
+        }
+      ]
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "export contains only the requested bounded records with a chain head",
+      "status": "passed",
+      "evidence": {
+        "schema": "agent-teams-security-audit-export",
+        "events": 3,
+        "records": 3,
+        "truncated": true,
+        "head": {
+          "seq": 5,
+          "hash": "5555555555555555eeeeeeeeeeeeeeee"
+        }
+      }
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "held export summary is visible, raw JSON disclosure stays collapsed by default",
+      "status": "passed",
+      "evidence": "Tệp xuất đang giữ trong màn hình\nTÊN\nsecurity-audit-team-a.json\n3 SỰ KIỆN · 3 LIÊN KẾT CHUỖI · XUẤT LÚC 09:40:00 2/2/26\nGIỚI HẠN SỐ SỰ KIỆN (TÙY CHỌN)\n3 · Tệp xuất bị giới hạn theo yêu cầu: 3 sự kiện.\nTHUẬT TOÁN SHA256\nagent-teams-security-audit-export v1\nMỨC CHE THÔNG TIN DO MÁY CHỦ CÔNG BỐ: STORED-RECORDS-ALREADY-REDACTED\nJSON gốc đã xuất"
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "verification of just-exported bundle is intact, fresh and unpinned by default",
+      "status": "passed",
+      "evidence": "Kết quả xác minh của máy chủ\nChuỗi khớp với bằng chứng đã xuất\nTRẠNG THÁI XÁC MINH\nNguyên vẹn\nSỐ BẢN GHI\n3\nBẢN GHI CÓ CHUỖI\n3\nBẢN GHI KHÔNG CHUỖI (DI SẢN)\n0\nĐẦU MỐC CHUỖI\n#5 · 5555555555555555eeeeeeeeeeeeeeee\nĐÃ ĐỐI CHIẾU ĐẦU MỐC GHIM\nKhông ghim đầu mốc — chỉ kiểm tra tính nhất quán cục bộ\n\nSynthetic verification result for UI mapping only."
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "first verify posts exported audit bundle without trusted head",
+      "status": "passed",
+      "evidence": {
+        "keys": [
+          "audit",
+          "sessionId",
+          "action"
+        ],
+        "auditEvents": 3,
+        "hasPin": false
+      }
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "editing checked draft immediately marks prior verification result stale",
+      "status": "passed",
+      "evidence": "Bằng chứng đã xuất đã thay đổi hoặc không còn khớp; hãy xuất và xác minh lại."
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "tampered export is reported failed with hash_mismatch after fresh backend check",
+      "status": "passed",
+      "evidence": "Kết quả xác minh của máy chủ\nKhông xác minh được — bằng chứng có thể đã bị sửa\nTRẠNG THÁI XÁC MINH\nĐã bị sửa\nSỐ BẢN GHI\n3\nBẢN GHI CÓ CHUỖI\n3\nBẢN GHI KHÔNG CHUỖI (DI SẢN)\n0\nĐẦU MỐC CHUỖI\n#5 · 5555555555555555eeeeeeeeeeeeeeee\nĐÃ ĐỐI CHIẾU ĐẦU MỐC GHIM\nKhông ghim đầu mốc — chỉ kiểm tra tính nhất quán cục bộ\nVấn đề phát hiện\nhash_mismatch Synthetic record content or hash no longer matches the chain.\n\nSynthetic verification result for UI mapping only."
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "changing pin fields invalidates freshness of the previous unpinned result",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "independently pinned head is sent and reports pin checked with intact chain",
+      "status": "passed",
+      "evidence": {
+        "third": {
+          "seq": 5,
+          "hash": "5555555555555555eeeeeeeeeeeeeeee"
+        },
+        "result": "Kết quả xác minh của máy chủ\nChuỗi khớp với bằng chứng đã xuất\nTRẠNG THÁI XÁC MINH\nNguyên vẹn\nSỐ BẢN GHI\n3\nBẢN GHI CÓ CHUỖI\n3\nBẢN GHI KHÔNG CHUỖI (DI SẢN)\n0\nĐẦU MỐC CHUỖI\n#5 · 5555555555555555eeeeeeeeeeeeeeee\nĐÃ ĐỐI CHIẾU ĐẦU MỐC GHIM\nCó\n\nSynthetic verification result for UI mapping only."
+      }
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "editing pinned hash immediately marks pinned result stale",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "audit export, tamper verification, stale result, independent head pin",
+      "name": "wrong independent pin fails verification with trusted_head_mismatch while pin remains checked",
+      "status": "passed",
+      "evidence": "Kết quả xác minh của máy chủ\nKhông xác minh được — bằng chứng có thể đã bị sửa\nTRẠNG THÁI XÁC MINH\nĐã bị sửa\nSỐ BẢN GHI\n3\nBẢN GHI CÓ CHUỖI\n3\nBẢN GHI KHÔNG CHUỖI (DI SẢN)\n0\nĐẦU MỐC CHUỖI\n#5 · 5555555555555555eeeeeeeeeeeeeeee\nĐÃ ĐỐI CHIẾU ĐẦU MỐC GHIM\nCó\nVấn đề phát hiện\ntrusted_head_mismatch The exported chain head does not match the independently pinned head.\n\nSynthetic verification result for UI mapping only."
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "live overview enables stop, renders clear disabled before activation",
+      "status": "passed",
+      "evidence": {
+        "stopDisabled": false,
+        "clearDisabled": true
+      }
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "stop opens an accessible modal dialog with reason textarea and safe cancel default",
+      "status": "passed",
+      "evidence": "Lý do được lưu vào nhật ký kiểm toán đã che thông tin nhạy cảm."
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "empty emergency reason is rejected inline without dispatched stop",
+      "status": "passed",
+      "evidence": "Cần nhập lý do dừng khẩn cấp."
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "confirmed stop sends exactly the typed reason and synthetic team id",
+      "status": "passed",
+      "evidence": [
+        {
+          "team_id": "team-a",
+          "reason": "Dừng khẩn cấp kiểm thử giao diện mô phỏng",
+          "sessionId": "sess-safety-synthetic",
+          "action": "emergency_stop"
+        }
+      ]
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "after stop the snapshot disables stop and enables clear",
+      "status": "passed",
+      "evidence": "Chế độ bảo vệ\nTăng cường\n\nHook máy chủ đã qua trung gian áp dụng ma trận vai trò; công cụ tổng hợp như run_code bị từ chối và công cụ trực tiếp chưa biết cần phê duyệt.\n\nCHẾ ĐỘ HIỆN TẠI\nhardened\nCHẾ ĐỘ THÀNH VIÊN ĐƯỢC CẤU HÌNH\nhardened\nĐANG ĐƯỢC THỰC THI BỞI HOOK MÁY CHỦ ĐÃ QUA TRUNG GIAN\nCưỡng chế bởi máy chủ\nDừng khẩn cấp đội\nĐang dừng khẩn cấp\n\nDừng khẩn cấp kiểm thử giao diện mô phỏng\n\nLần thay đổi gần nhất 09:40:00 2/2/26 bởi synthetic-owner · thế hệ 1\n\nDừng khẩn cấp hủy các thuê khóa đang hiệu lực và chặn lời gọi công cụ đi qua pipeline máy chủ đã qua trung gian. Tiến trình tự đọc/ghi hệ"
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "stop notice is warning-toned and reports generation and revoked active lease count",
+      "status": "passed",
+      "evidence": "Đã dừng khẩn cấp đội · thế hệ 1 · thu hồi 1 hạn mức bí mật.\n×"
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "emergency stop revoked previously active leases in the refreshed synthetic view",
+      "status": "passed",
+      "evidence": "Mã thuê khóa\tThành viên\tTrạng thái\tLượt đã dùng\tHết hạn\t\nThu hồi thuê khóa\n\nlease-1\nrelease-token · Nhiệm vụ t1\n\tm2\tĐã thu hồi\t1 / 3\t10:20:00 2/2/26\t\nlease-2\nDEEPSEEK_API_KEY\n\tm3\tĐã hết hạn\t0 / 1\t08:30:00 2/2/26\t\nlease-3\nDEEPSEEK_API_KEY · Nhiệm vụ t9\n\tm4\tĐã thu hồi\t1 / 1\t10:30:00 2/2/26\t"
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "clear opens an accessible dialog with optional reason and does not mutate on open",
+      "status": "passed",
+      "evidence": true
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "confirmed clear sends typed reason once",
+      "status": "passed",
+      "evidence": [
+        {
+          "team_id": "team-a",
+          "reason": "Tiếp tục phiên mô phỏng sau kiểm thử",
+          "sessionId": "sess-safety-synthetic",
+          "action": "emergency_clear"
+        }
+      ]
+    },
+    {
+      "section": "emergency stop requires a reason, revokes leases after confirm, and clear resumes",
+      "name": "after clear stop is enabled again, clear disabled, and success notice is status role",
+      "status": "passed",
+      "evidence": "Đã gỡ dừng khẩn cấp; trạng thái mới đã được tải lại.\n×"
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "screenshots/01-vi-light-overview-desktop-1280.png",
+      "bytes": 115151
+    },
+    {
+      "file": "screenshots/02-en-light-overview-desktop-1280.png",
+      "bytes": 103978
+    },
+    {
+      "file": "screenshots/03-zh-light-overview-desktop-1280.png",
+      "bytes": 175748
+    },
+    {
+      "file": "screenshots/04-vi-dark-overview-desktop-1280.png",
+      "bytes": 116850
+    },
+    {
+      "file": "screenshots/05-vi-overview-matrix-focus-desktop.png",
+      "bytes": 114195
+    },
+    {
+      "file": "screenshots/06-vi-approvals-desktop-1280.png",
+      "bytes": 69689
+    },
+    {
+      "file": "screenshots/07-vi-secrets-live-desktop-1280.png",
+      "bytes": 113604
+    },
+    {
+      "file": "screenshots/08-vi-secrets-plaintext-rejected.png",
+      "bytes": 96547
+    },
+    {
+      "file": "screenshots/09-vi-secrets-issued-lease-desktop.png",
+      "bytes": 108806
+    },
+    {
+      "file": "screenshots/10-vi-revoke-lease-dialog-desktop.png",
+      "bytes": 107677
+    },
+    {
+      "file": "screenshots/11-vi-secrets-revoked-lease-desktop.png",
+      "bytes": 108912
+    },
+    {
+      "file": "screenshots/12-vi-audit-integrity-desktop-1280.png",
+      "bytes": 95556
+    },
+    {
+      "file": "screenshots/13-vi-audit-exported-desktop-1280.png",
+      "bytes": 111614
+    },
+    {
+      "file": "screenshots/14-vi-audit-verified-intact-desktop-1280.png",
+      "bytes": 105961
+    },
+    {
+      "file": "screenshots/15-vi-audit-stale-after-edit-desktop-1280.png",
+      "bytes": 103720
+    },
+    {
+      "file": "screenshots/16-vi-audit-tampered-detected-desktop-1280.png",
+      "bytes": 86086
+    },
+    {
+      "file": "screenshots/17-vi-audit-verified-pinned-desktop-1280.png",
+      "bytes": 89303
+    },
+    {
+      "file": "screenshots/18-vi-audit-wrong-pin-rejected-desktop-1280.png",
+      "bytes": 89718
+    },
+    {
+      "file": "screenshots/19-vi-emergency-stop-dialog-desktop-1280.png",
+      "bytes": 136609
+    },
+    {
+      "file": "screenshots/20-vi-emergency-stopped-desktop-1280.png",
+      "bytes": 113641
+    },
+    {
+      "file": "screenshots/21-vi-emergency-clear-dialog-desktop-1280.png",
+      "bytes": 129890
+    },
+    {
+      "file": "screenshots/22-vi-emergency-cleared-desktop-1280.png",
+      "bytes": 113287
+    }
+  ],
+  "summary": {
+    "assertions": 74,
+    "passed": 74,
+    "failed": 0,
+    "screenshots": 22,
+    "runtimeExceptions": 0,
+    "consoleErrors": 0
+  },
+  "finishedAt": "2027-01-01T20:28:40.183Z",
+  "runtimeExceptions": [],
+  "consoleErrors": []
+}

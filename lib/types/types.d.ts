@@ -119,6 +119,89 @@ export interface TaskEvidence {
     acceptanceResults?: AcceptanceResult[];
     commandsRun?: CommandResult[];
 }
+/** Human supervisor priority for a live task. */
+export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+/** Immutable archived copy of a completed result replaced by a human rework request. */
+export interface TeamHumanResultSnapshot {
+    attempt?: number;
+    attemptId?: string;
+    output?: string;
+    verdict?: ReviewVerdict;
+    findings?: ReviewFinding[];
+    changedPaths?: string[];
+    acceptanceResults?: AcceptanceResult[];
+    commandsRun?: CommandResult[];
+    completedAt?: number;
+    archivedAt: number;
+    archivedBy: string;
+    reason: string;
+}
+/** Audit-preserved previous result text replaced by a direct human edit. */
+export interface TeamHumanResultEdit {
+    at: number;
+    by: string;
+    previousOutput: string;
+    previousOutputHash: string;
+    previousVerdict?: ReviewVerdict;
+    note?: string;
+}
+/** Per-task human result review gate. When required, downstream tasks stay blocked until accepted. */
+export interface TeamHumanReview {
+    required: boolean;
+    state: 'pending' | 'accepted' | 'rework_requested';
+    reviewedAt?: number;
+    reviewer?: string;
+    reviewNote?: string;
+    revision?: number;
+    editedAt?: number;
+    editedBy?: string;
+    lastEditNote?: string;
+    history?: TeamHumanResultSnapshot[];
+    edits?: TeamHumanResultEdit[];
+}
+/** Durable per-member supervision pause record. */
+export interface TeamSupervisionMember {
+    paused: boolean;
+    pausedAt?: number;
+    pausedBy?: string;
+    reason?: string;
+    resumedAt?: number;
+    resumedBy?: string;
+    /** Whether the member was admitted by runtime control when it was paused. */
+    readmitOnResume: boolean;
+    updatedAt: number;
+    lastError?: string;
+}
+/** Idempotent supervision mutation receipt. */
+export interface TeamSupervisionReceipt {
+    requestId: string;
+    action: string;
+    fingerprint: string;
+    createdAt: number;
+    response: string;
+}
+/** Metadata-only supervision audit event. Never contains message text, outputs, notes or reasons. */
+export interface TeamSupervisionAuditEvent {
+    id?: string;
+    at: number;
+    action: string;
+    actor: string;
+    revision: number;
+    teamId: string;
+    memberName?: string;
+    taskId?: string;
+    assignee?: string;
+    fields?: string[];
+    details?: Record<string, string | number | boolean>;
+}
+/** Durable direct-human-supervision state stored with the team record. */
+export interface TeamSupervisionState {
+    revision: number;
+    members: Record<string, TeamSupervisionMember>;
+    updatedAt: number;
+    receipts?: TeamSupervisionReceipt[];
+    audit?: TeamSupervisionAuditEvent[];
+}
 /** One task of a team's task list. */
 export interface TeamTask {
     /** Stable task id from the profile template; absent for ad-hoc tasks. */
@@ -226,6 +309,10 @@ export interface TeamTask {
     coverageOf?: string[];
     /** Captain-only contract amendments, oldest first (see amendTaskContract). */
     revisions?: TaskRevision[];
+    /** Human supervisor priority; absent means normal. */
+    priority?: TaskPriority;
+    /** Human result review gate and archived prior results. */
+    humanReview?: TeamHumanReview;
     createdAt: number;
     updatedAt: number;
 }
@@ -459,4 +546,6 @@ export interface TeamState {
     controlReceipts?: TeamControlReceipt[];
     /** Last host status event applied to durable control state; restart never replays an older cursor. */
     lastHostEventCursor?: TeamHostEventCursor;
+    /** Direct human supervision: member pauses, CAS revision, idempotency receipts and metadata audit. */
+    supervision?: TeamSupervisionState;
 }

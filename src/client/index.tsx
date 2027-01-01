@@ -22,7 +22,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ActivitySurface, WorkspaceActivity, createWorkspaceBridge, TEAM_TAB_ID, TEAM_TAB_KIND } from './WorkspaceActivity.tsx'
 import { TeamChatEntry, TeamTurnCard } from './TeamChatEntry.tsx'
 import { AgentTeamsComposerToggle } from './TeamDockAndEntry.tsx'
-import { AgentTeamsTemplateButton } from './TeamTemplatePicker.tsx'
+import { AgentTeamsTemplateButton, bindTemplateHostLocale } from './TeamTemplatePicker.tsx'
 import type { ComposerDraftActions } from './composer-draft.ts'
 import { IconTeamsConsole } from './icons.tsx'
 import { createWorkspaceState } from './workspace-state.ts'
@@ -40,6 +40,7 @@ import {
 import {
   AGENT_TEAMS_LOCALE_NAMESPACE, en, zh, type AgentTeamsLocaleKey,
 } from './locales.ts'
+import { vi } from './locale-vi.ts'
 import { openAgentTeamMember, type AgentTeamsLayoutNavigator, type AgentTeamsWorkspaceNavigator } from './session-navigation.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -94,6 +95,16 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(
     () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, { zh, en }),
     'agent-teams: dictionaries',
+  )
+  ctx.effect(
+    () => ctx.locale.register(AGENT_TEAMS_LOCALE_NAMESPACE, 'vi', vi),
+    'agent-teams: vietnamese dictionary',
+  )
+  ctx.effect(
+    () => typeof ctx.locale.addLanguage === 'function'
+      ? ctx.locale.addLanguage({ id: 'vi', label: 'Tiếng Việt', fallback: 'en' })
+      : () => {},
+    'agent-teams: vietnamese language',
   )
   const openMemberRequest = (parentId: SessionId, childId: SessionId): Promise<'subagent' | 'session' | 'cancelled' | 'failed'> => (
     openAgentTeamMember(ctx.sessions, parentId, childId, ctx.layout as AgentTeamsLayoutNavigator, ctx.get('uiWorkspace') as AgentTeamsWorkspaceNavigator | undefined).catch((error: unknown) => {
@@ -209,6 +220,8 @@ export function apply(ctx: ClientContext): void {
     locale: AGENT_TEAMS_LOCALE_NAMESPACE,
   }, Panel))
 
+  bindTemplateHostLocale(() => ctx.locale.getSnapshot().active, (listener) => ctx.locale.subscribe(listener))
+
   // Global console. Register the main panel before exposing the sidebar entry,
   // composer launcher and return button so a control can never target an
   // unregistered key. The fixed sidebar entry keeps the console reachable
@@ -227,6 +240,9 @@ export function apply(ctx: ClientContext): void {
         remote: remoteClient(),
         navigation: consoleNavigation,
         showConversation,
+        sessionsList: ctx.sessions.list,
+        readLocale: () => ctx.locale.getSnapshot().active,
+        subscribeLocale: (listener) => ctx.locale.subscribe(listener),
       }),
     }, TeamConsole)
     const disposeEntry = ctx.slots.inject('sidebar.panellist', () => {

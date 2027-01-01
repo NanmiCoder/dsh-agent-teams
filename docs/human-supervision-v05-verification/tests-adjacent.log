@@ -1,0 +1,30 @@
+✔ template v2 HTTP routes expose variables preview/dry-run/revisions/diff/rollback/packages and pass variables to instantiate (90.1064ms)
+✔ recorded report adapters, views, exports, compare and scorecards stay read-only and honest (93.4181ms)
+✔ global search covers live/archived teams, tasks, messages and errors with redaction, bounds and owner scope (97.638ms)
+✔ installed plugin mounts lifecycle/shared/reports/search behind authenticatedWebRoutes and registers captain-only surface tools (517.9772ms)
+✔ full durable lifecycle: pause -> switch captain & member models -> idempotent resume & partial retry (76.7939ms)
+✔ restart ownership safety pauses running teams from a previous host process (0.2496ms)
+✔ direct steering while paused performs selective wake and manual compaction guards busy sessions (21.8679ms)
+✔ zero-filled team.json is detected, rejected with clear diagnostics, and safely quarantined (39.5172ms)
+✔ telemetry reader collects live and cold DSH projections and host catalog enumerates providers (1.4829ms)
+✔ client pure helpers & UI components render paused controls, inspector, feed, session panel, and 3-way merge (31.6769ms)
+✔ authenticated HTTP routes enforce auth/403 and execute pause, model switch, message, compact, reassign, resume, archive (246.3284ms)
+✔ Bug 1 (P0): fresh running teams stamp ownerId and partial teams pause safely across process restarts (0.3064ms)
+✔ Bug 2 (P0): cold captain attachment calls sessionController.resolveAgent and never controller.create (68.5031ms)
+✔ Bug 3 (P1): selective direct wake keeps team scheduler suspended in partial state and only admits woken member (17.207ms)
+✔ Bug 4 (P1): cold member compaction restores in maintenance mode, disposes cleanly, and maps ManualCompactionError (9.3558ms)
+✔ Bug 5 (P1): maintenance timing before resident.set, A->B->A native switch, and cold captain inspect (13.2798ms)
+✔ Harness 0.3 telemetry prefers the bound getProjections method over its deprecated alias (0.3414ms)
+✔ Bug 6 (P1): telemetry reads legacy snapshot() wire views and Record<string, { retry, retryId }> llmRetry state (1.3285ms)
+✔ Bug 7 (P1): findTeamByCaptain, findTeamByParticipant, and collectTeamsActivity quarantine zero-filled siblings (106.4553ms)
+✔ Bug 8 (P1): UI reassign retries failed drain cleanly and UI archive cancels live captain before moving files (63.4928ms)
+✔ StagingPlanEditor renders per-member checkboxes alongside the batch model bar (4.7196ms)
+✔ alias-spelled and canonical workspace spellings share one scheduler member lane (184.6817ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1390.4827

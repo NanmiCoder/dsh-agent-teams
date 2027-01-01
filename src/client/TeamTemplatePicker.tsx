@@ -179,12 +179,14 @@ export interface TeamTemplateDialogProps {
   readonly onInsert: (text: string) => boolean | Promise<boolean>
   readonly t: AgentTeamsTranslate
   readonly initialTemplateId?: TeamTemplateId
+  /** Active host locale for the advanced v2 studio. */
+  readonly locale?: string
 }
 
 type TemplateDialogTab = 'quick' | 'library'
 const TEMPLATE_DIALOG_TABS: readonly TemplateDialogTab[] = ['quick', 'library']
 
-export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplateId = 'research' }: TeamTemplateDialogProps) {
+export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplateId = 'research', locale = 'vi' }: TeamTemplateDialogProps) {
   const [selectedId, setSelectedId] = useState<TeamTemplateId>(initialTemplateId)
   const [draft, setDraft] = useState<TemplateDraft>(() => templateDraft(initialTemplateId, t))
   const [notice, setNotice] = useState<string | undefined>(undefined)
@@ -342,6 +344,7 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
             ref={libraryRef}
             t={t}
             active
+            locale={locale}
             onInsert={onInsert}
             onClose={onClose}
           />
@@ -352,7 +355,29 @@ export function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplate
 }
 
 /** Composer toolbar chip: drafts a template into the composer, never sends it. */
-export function AgentTeamsTemplateButton({ t, inputActions }: { readonly t: AgentTeamsTranslate; readonly inputActions?: ComposerDraftActions }) {
+// The composer slot receives only t and inputActions; bind the host locale reader in index.tsx.
+let templateHostLocale: { readonly read?: () => string; readonly subscribe?: (listener: () => void) => () => void } = {}
+
+export function bindTemplateHostLocale(read: () => string, subscribe: (listener: () => void) => () => void): void {
+  templateHostLocale = { read, subscribe }
+}
+
+export function AgentTeamsTemplateButton({ t, inputActions, locale }: { readonly t: AgentTeamsTranslate; readonly inputActions?: ComposerDraftActions; readonly locale?: string }) {
+  const [hostLocale, setHostLocale] = useState(() => {
+    try { return locale ?? templateHostLocale.read?.() ?? 'vi' } catch { return locale ?? 'vi' }
+  })
+  useEffect(() => {
+    if (locale !== undefined) return
+    const { read, subscribe } = templateHostLocale
+    if (read === undefined) return
+    let active = true
+    const update = (): void => {
+      try { const next = read(); if (active) setHostLocale(next) } catch { /* keep the last known locale */ }
+    }
+    update()
+    const off = subscribe?.(update)
+    return () => { active = false; off?.() }
+  }, [locale])
   const cardRef = useRef<HTMLElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -391,6 +416,7 @@ export function AgentTeamsTemplateButton({ t, inputActions }: { readonly t: Agen
         open={open}
         onClose={() => { setOpen(false) }}
         t={t}
+        locale={locale ?? hostLocale}
         onInsert={(text) => {
           const seq = ++insertSeq.current
           const filled = fillAgentTeamsComposer(text, cardRef.current, { inputActions })

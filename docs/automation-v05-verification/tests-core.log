@@ -1,0 +1,16 @@
+✔ durable staged queue, reorder, CAS, idempotent restart replay and ordered event pagination (65.9695ms)
+✔ approval gates external effects, retry budgets are durable and exact dispatch keys are recorded (62.1927ms)
+✔ bounded concurrency, in-flight pause/resume and cooperative cancellation never repeat completed steps (121.3533ms)
+✔ unknown external outcomes fail closed until explicitly resolved; safe reruns reuse completed effects (139.9399ms)
+✔ run comparison distinguishes absent output from JSON null and reports reused versus changed steps (78.2365ms)
+✔ dispatch lease is fenced by completion wall time, heartbeat ownership and explicit recovery (59.2346ms)
+✔ restart with a real crashed worker recovers safe retries and never replays an unknown external effect (131.4835ms)
+✔ manual, recurring and verified GitHub triggers dedupe durably, bind bot identity and bound catch-up (86.5673ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 840.8333

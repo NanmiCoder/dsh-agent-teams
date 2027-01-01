@@ -15,13 +15,13 @@
   <a href="https://atomgit.com/NanmiCoder/dsh-agent-teams"><img src="https://atomgit.com/NanmiCoder/dsh-agent-teams/star/new_badge.svg" alt="AtomGit"></a>
 </p>
 
-## Fork 构建：DSH `0.4.1-alpha.1` 与 v0.4 团队运维
+## Fork 构建：DSH `0.4.1-alpha.1` 与 AgentTeams v0.5.0 候选版
 
-这是 `trung1560x2/dsh-agent-teams` 的 fork。当前源码是面向 DSH `0.4.1-alpha.1`（预览版）的 **0.4.2 发布候选**，**尚未发布或打标签**；上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)。候选版保留全局 **Teams** 侧边栏入口、**AgentTeams** 输入框按钮、预览宿主兼容与既有功能，并包含七个实验性 v0.4 方向：结构化 trace 与离线回放查看器；区分估算与已报告实际值的持久用量/预算账本；说明真实边界的 OS 沙箱适配器、可发现篡改的审计校验、审批预览、网络策略元数据与仅含元数据的密钥引用/租约；带按需派生通知和所有者作用域回退策略编辑器的控制中心；带证明、审批、本地 PR 草稿与合作进程建议锁的 Git 集成队列；仅对主工作区或已绑定工作树显式回滚受管常规文件的副作用日志；以及只读建议性团队洞察。它还保留修复后的富文本模板草案路径：使用模板时通过宿主官方输入动作替换已有草案。v0.4.2 把被拒 v0.4.1 候选的 [Windows 团队状态写一致性修复](#v041-可靠性更新) 与针对本地用量、trace、洞察、模板和仓库锁的 [有界锁竞争修复](#v042-可靠性更新) 合并。**这不是 npm 发布**，此 fork 未发布到 npm；npm 包与插件页的“刷新”指向上游包。候选状态与边界见 [FORK_NOTES.md](./FORK_NOTES.md)，当前候选的功能说明见 [v0.4.2 发布说明](./release-notes/v0.4.2.md)，实际跑过与未跑过的见 [v0.4.2 验证证据](./docs/v0.4.2-verification-evidence.md)。**这一发布线的较早归档请勿安装：** v0.4.0 本地验证通过，但托管 CI 因 Linux 特定平台的日志断言与 Windows 退化写入时读到全零状态而失败；v0.4.1 本地验证也通过，但托管推送结果分裂，`main` 全绿而 `fix/dsh-0.4.1-support` 的 Windows 显式 v0.4 步骤因真实锁文件竞争（`EPERM`）失败。两者都未打标签或发布。关于 v0.3.0/v0.3.1 的历史警告继续有效；在下一次明确授权发布之前，唯一可安装的 fork 发布仍是[已发布的 v0.3.2](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)。
+这是 `trung1560x2/dsh-agent-teams` 的 fork。当前源码是面向 DSH `0.4.1-alpha.1`（预览版）的 AgentTeams **0.5.0，尚未发布的本地发布候选**。v0.5.0 没有标签、GitHub Release 或 npm 发布，打包也未将其安装到常规 Desktop 配置。上一个已发布的 fork 构建是 [v0.4.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.4.2)，它是较早的基线，现已被本候选取代；v0.4.0 与 v0.4.1 从未发布，不得安装。候选保留已恢复的全局 **Teams** 侧边栏入口、**AgentTeams** 输入框按钮、预览宿主兼容与可选的 v0.4 运维功能。v0.5.0 新增：经批准的团队生命周期与保留控制、全局搜索和向后兼容的团队升级；紧凑的越南语优先仪表板，可选语言与浅色/深色主题；直接人工监督，包括暂停/继续/停止、成员消息、依赖视图与干预；共享工作区、交付物、重放及建议性的运行报告/评分卡；带脱敏与冲突安全导入导出的版本化模板工作室；真正的无界面 CLI 与持久自动化队列和计划；区分估算与适配器所报实际值的用量报告、预测和预检；宿主密钥加固、紧急控制与证据核验；SQLite WAL、完整性锚点、OS 锁与受监督的后台恢复；以及需审批的本地 Git 与 GitHub 流程和隔离的冲突处理。实际值与建议性检查不会静默执行硬上限。**这不是 npm 发布**，此 fork 未发布到 npm；npm 包与插件页的“刷新”仍指向上游包。状态与边界见 [FORK_NOTES.md](./FORK_NOTES.md)，变化与真实限制见 [v0.5.0 发布说明](./release-notes/v0.5.0.md)（越南语），已验证内容见 [v0.5.0 发布证据](./docs/v0.5.0-release-evidence.md)。
 
 <a id="v041-可靠性更新"></a><a id="v042-可靠性更新"></a>
 
-**v0.4.2 可靠性更新。** 本候选保留全部可选的 v0.4 功能，并同时带上两项 Windows 可靠性修复。[v0.4.1 状态写一致性修复](#v041-可靠性更新)保持不变：原子替换退化为原地直接写 `team.json` 时，解析失败的合作读取者会检查进程内围栏与 `team.json` 旁尽力而为的 `.degraded-write-*.fence` 标记；有围栏的读取在约两秒预算内重试，无围栏时仅额外短重读两次。真正的损坏或超过预算仍停滞的写入依然失败关闭。新增的 **v0.4.2 锁竞争加固**替换了用量账本、trace 存储、团队洞察、模板与仓库工作树锁共用的本地锁辅助层中仅识别 `EEXIST` 的处理。创建、核对持有者令牌后的释放以及陈旧锁回收，只在既有超时或尝试次数预算内重试可识别的瞬时竞争（`EPERM`、`EACCES`、`EBUSY`、`EAGAIN`、`EWOULDBLOCK`）；其他错误仍立即失败，预算耗尽会重抛原始错误，绝不虚报成功。释放先读取令牌再删除，绝不删除他人或不可读的锁。陈旧锁回收先原子改名为唯一墓碑文件，再复核归属；若持有者已续租则恢复原锁，若已有新的持有者则新持有者获胜。这些仍是本机合作进程的建议锁，不是分布式锁、对任意写入者的租约，也不保证突破持续 ACL 拒绝。默认值和功能语义未变。详见 [v0.4.2 发布说明](./release-notes/v0.4.2.md) 与 [v0.4.2 验证证据](./docs/v0.4.2-verification-evidence.md)。
+**保留的 v0.4 基线（已发布的 v0.4.2 补丁级别）。** v0.5.0 候选保留可选的 v0.4 功能集及随较早的已发布 v0.4.2 构建交付的两项 Windows 可靠性修复。[v0.4.1 状态写一致性修复](#v041-可靠性更新) 与 [v0.4.2 有界锁竞争加固](#v042-可靠性更新) 属于未变的基线行为，不是新增的 v0.5.0 声明：退化写入围栏仍有界，遇到真正损坏或停滞写入仍失败关闭；瞬时锁竞争重试仍是有界、核对所有权的建议性文件系统锁，只面向本机合作进程。其原始行为、证据与限制见 [v0.4.2 发布说明](./release-notes/v0.4.2.md) 与 [v0.4.2 验证证据](./docs/v0.4.2-verification-evidence.md)。
 
 ## 一句话，拉起一支协作团队
 
@@ -35,11 +35,11 @@
 
 ## 安装此 fork 构建
 
-**v0.4.2 是尚未发布的本地发布候选。** 发布工程为验证生成本地 `nanmicoder-dsh-agent-teams-0.4.2.tgz` 与匹配 `.sha256`，目前尚无对应 fork Release 资产。不要期望通过上游 npm 精确版本或插件页“刷新”安装它。上一个已发布的 fork 构建是 [v0.3.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.3.2)，其归档不是 v0.4.2 代码。v0.4.0 与 v0.4.1 候选从未发布；它们的归档与提交已被拒绝或取代，不得安装。当前 fork 目标宿主为 DSH `0.4.1-alpha.1`（预览版）；证据与边界见 [FORK_NOTES.md](./FORK_NOTES.md)、[v0.4.2 验证证据](./docs/v0.4.2-verification-evidence.md) 与已发布的 [v0.3 验证证据](./docs/v0.3-verification-evidence.md)。
+**v0.5.0 是尚未发布的本地发布候选。** 发布工程生成本地 `nanmicoder-dsh-agent-teams-0.5.0.tgz` 与匹配的 `.sha256`，供独立验证使用；v0.5.0 目前没有 fork Release 资产或 npm 发布。不要期望通过上游 npm 精确版本或插件页“刷新”安装它。上一个已发布的 fork 构建是 [v0.4.2 GitHub Release](https://github.com/trung1560x2/dsh-agent-teams/releases/tag/v0.4.2)，它交付的是较早基线，并非本候选。v0.4.0 与 v0.4.1 候选从未发布；这些归档与提交已被拒绝或取代，不得安装。当前 fork 目标宿主为 DSH `0.4.1-alpha.1`（预览版）；证据与边界见 [FORK_NOTES.md](./FORK_NOTES.md)、[v0.5.0 发布说明](./release-notes/v0.5.0.md)、[v0.5.0 验证证据](./docs/v0.5.0-release-evidence.md) 与已发布的 [v0.4.2 验证证据](./docs/v0.4.2-verification-evidence.md)。
 
 ### 从源码或本地候选包构建
 
-1. 在候选修订的 fork 检出运行下列命令后再打包。不要依赖 `pnpm pack` 执行项目 `prepublishOnly` 脚本（`pnpm build && pnpm verify`）：这些候选在 Windows 上打包时该钩子并未被调用。v0.4.2 候选通过显式执行 `pnpm build`、`pnpm typecheck`、完整 `pnpm verify` 链（含显式 20 套件 v0.4 专项运行）及元数据门禁后再打包并审计。候选提交若有托管 Fork CI 运行，会上传 `dsh-agent-teams-fork-<commit-sha>`，包含 `dsh-agent-teams-fork.tgz` 及 `.sha256`（保留 14 天）；workflow artifact 不保证与本地包逐字节一致。v0.4.2 的托管结果只在观察后记录。历史托管结果保留在 [FORK_NOTES.md](./FORK_NOTES.md)：v0.4.0 两次推送都失败；v0.4.1 的 `main` 运行 `53050458780` 四个作业全部通过，但 `fix` 运行 `53050433428` 的 Windows 显式 v0.4 步骤在打开用量账本锁时以 `EPERM` 失败。一个引用的绿色运行不能抵消真实缺陷。
+1. 在候选修订的 fork 检出运行下列命令后再打包。不要依赖 `pnpm pack` 执行项目 `prepublishOnly` 脚本（`pnpm build && pnpm verify`）：这些候选在 Windows 上打包时该钩子并未被调用。v0.5.0 候选通过显式执行 `pnpm build`、`pnpm typecheck`、完整 `pnpm verify` 链及元数据门禁后再打包并审计；准确的本地结果与证据边界见 [v0.5.0 发布证据](./docs/v0.5.0-release-evidence.md)。本任务不为 v0.5.0 声称任何托管 CI 结果：本次打包范围跳过了可选托管 CI，较早的 fork Actions 不可用记录保留在 FORK_NOTES。历史托管结果属于较早候选，不能替代本地门禁。
 
    ```sh
    pnpm install --frozen-lockfile
@@ -49,7 +49,7 @@
    pnpm pack
    ```
 
-2. 按 `.sha256` 核对归档，并阅读 [FORK_NOTES.md](./FORK_NOTES.md#ci-and-release-artifacts) 的产物说明。v0.4.2 候选请用完整文件名 `nanmicoder-dsh-agent-teams-0.4.2.tgz` 与 `nanmicoder-dsh-agent-teams-0.4.2.tgz.sha256` 核对这两个文件。本地摘要与目录审计记录在归档之外的 [v0.4.2 验证证据](./docs/v0.4.2-verification-evidence.md)；归档不可能包含自身摘要。
+2. 按 `.sha256` 核对归档，并阅读 [FORK_NOTES.md](./FORK_NOTES.md#ci-and-release-artifacts) 的产物说明。v0.5.0 候选请用完整文件名 `nanmicoder-dsh-agent-teams-0.5.0.tgz` 与 `nanmicoder-dsh-agent-teams-0.5.0.tgz.sha256` 核对这两个文件。本地摘要与目录审计记录在归档之外的 [v0.5.0 验证证据](./docs/v0.5.0-release-evidence.md)；归档不可能包含自身摘要。
 3. 仅在候选获得明确发布授权并正式发布后，才在 DSH Desktop 打开 **插件**，如已有旧 `dsh-agent-teams` 条目先移除，再点击 **添加插件** 选择已校验 `.tgz`。不要对 `desktop` profile 使用解压后的 CLI。入口未显示时刷新或重启；既有团队留在工作区 `.agent-teams`。
 
 ### 从 fork 的 Git 源安装
@@ -143,8 +143,9 @@ fork 源码地址为 `https://github.com/trung1560x2/dsh-agent-teams`。若 DSH 
 | 指南 | 内容 |
 | --- | --- |
 | [使用指南](./docs/usage.md) | 架构、24 个工具、状态机、模板库、按成员控制、预算/工作树/安全、恢复、角色预设、可靠性、`toolPolicies`、多角色 `profiles`、Web UI、质量门禁与 v0.4 运维/控制中心 |
-| [v0.4.2 验证证据](./docs/v0.4.2-verification-evidence.md) | 当前候选：显式门禁、锁竞争故障注入回归、20 套件 v0.4 运行、归档审计、沿用证据边界与复核状态 |
-| [v0.4.2 发布说明](./release-notes/v0.4.2.md) | 当前候选双语说明：两项 Windows 可靠性修复、保留的 v0.4 功能、验证、限制与安装状态 |
+| [v0.5.0 验证证据](./docs/v0.5.0-release-evidence.md) | 本地打包证据：最终门禁、归档条目与身份、SHA-256 附属文件、沿用的证据边界与 t22 独立归档复核状态 |
+| [已发布的 v0.4.2 基线说明](./release-notes/v0.4.2.md) / [证据](./docs/v0.4.2-verification-evidence.md) | 较早发布的 fork 构建，作为候选已被取代：两项 Windows 可靠性修复、保留的 v0.4 功能及其原始门禁与限制 |
+| [v0.5.0 发布说明](./release-notes/v0.5.0.md) | 越南语候选说明：面向用户的变化、打包前验证、真实限制与未发布状态 |
 | [历史 v0.4.1 说明](./release-notes/v0.4.1.md) / [证据](./docs/v0.4.1-verification-evidence.md) | 被拒的本地候选：状态写修复保留到 v0.4.2；托管 main 全绿而 fix Windows 因锁竞争失败；从未发布 |
 | [历史 v0.4.0 说明](./release-notes/v0.4.0.md) | 已被取代的候选：功能基线、模板草案修复证据与较早的本地门禁；从未正式发布 |
 | [v0.3 验证证据](./docs/v0.3-verification-evidence.md) | 本地与独立门禁、真实宿主 GUI 与 AI 模板流程、安全探针、浏览器夹具、打包校验和与历史已知 v0.3 限制 |

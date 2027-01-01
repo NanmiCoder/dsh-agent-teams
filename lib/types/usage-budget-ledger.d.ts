@@ -27,6 +27,8 @@
  *   mismatched store fails closed and is never silently reset.
  */
 import { type BudgetState, type ModelRate, type TokenCategoryCounts, type TokenCounts } from './resource-governor.ts';
+import { type NormalizedActualUsage, type UsageActualProvenance } from './usage-adapters.ts';
+import { type UsageForecast, type UsageForecastOptions, type UsagePreflightDecision, type UsagePreflightRequest } from './usage-forecast-preflight.ts';
 export declare const USAGE_LEDGER_SCHEMA = "agent-teams-usage-budget-ledger";
 export declare const USAGE_LEDGER_VERSION = 1;
 export declare const USAGE_REPORT_SCHEMA = "agent-teams-usage-budget-report";
@@ -82,6 +84,18 @@ export interface UsageRecordInput {
     readonly tokens: TokenCounts;
     readonly teamId: string;
     readonly projectId?: string | null;
+    /** Optional member attribution used by member burn-rate groups. Estimates and actuals should carry the same member. */
+    readonly memberId?: string | null;
+}
+/** Input to recordActual: usage must be an opaque observation minted by a trusted host/provider adapter. */
+export interface UsageActualInput {
+    readonly requestId: string;
+    readonly model: string;
+    readonly atMs: number;
+    readonly teamId: string;
+    readonly projectId?: string | null;
+    readonly memberId?: string | null;
+    readonly usage: NormalizedActualUsage;
 }
 export interface UsageRecordResult {
     readonly accepted: boolean;
@@ -104,6 +118,10 @@ export interface UsageRequestRecord {
     readonly day: string;
     readonly tokens: TokenCategoryCounts;
     readonly totalTokens: number;
+    /** Present only when the request carries member attribution; legacy records omit it. */
+    readonly memberId?: string;
+    /** Present only on actuals recorded from a normalized host/provider event; legacy/manual records omit it. */
+    readonly provenance?: UsageActualProvenance;
 }
 export interface UsageCostEstimate {
     /** Always a rate-card estimate, never a provider invoice or billed amount. */
@@ -247,8 +265,24 @@ export declare class UsageBudgetLedger {
     private run;
     /** Record estimate or actual provider usage tokens. Invalid input throws invalid_event without mutation. */
     record(input: UsageRecordInput): Promise<UsageRecordResult>;
+    /** Single locked pass shared by record() and recordActual(); provenance is persisted with the actual itself. */
+    private recordValidated;
     /** Read-only deterministic evaluation at an explicit nowMs. Never mutates or advances the clock. */
     evaluate(nowMs: number): Promise<UsageEvaluation>;
+    /**
+     * Record actual usage normalized by a trusted host or provider adapter (src/usage-adapters.ts).
+     * Bare usage counts are rejected: only an observation carrying adapter provenance is accepted here.
+     * Estimates and legacy low-level record() entries remain non-observed and carry no provenance.
+     */
+    recordActual(input: UsageActualInput): Promise<UsageRecordResult>;
+    /** Read-only burn-rate forecast over a locked ledger snapshot at an explicit nowMs. Never mutates the ledger or clock. */
+    forecast(nowMs: number, options?: UsageForecastOptions): Promise<UsageForecast>;
+    /**
+     * Advisory preflight decision from one locked, read-only ledger snapshot.
+     * Corrupt/unreadable/busy state fails closed with verdict block and code state_unavailable.
+     * This method does not reserve budget: the runtime must serialize admission and record its estimate before dispatching a provider request.
+     */
+    preflight(request: UsagePreflightRequest, nowMs: number, options?: UsageForecastOptions): Promise<UsagePreflightDecision>;
     /** Deterministic evaluation that advances and persists the monotonic logical clock high-water mark. */
     tick(nowMs: number): Promise<UsageEvaluation>;
     /** Deterministic usage, budget and action report at an explicit nowMs. Read-only. */

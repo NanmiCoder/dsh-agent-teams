@@ -4,6 +4,8 @@ export interface TemplateLibraryPanelProps {
     readonly active: boolean;
     readonly onInsert: (text: string) => boolean | Promise<boolean>;
     readonly onClose: () => void;
+    /** Active host locale for the advanced v2 studio (vi/en/zh). */
+    readonly locale?: string;
 }
 /** Imperative hooks let the dialog route its Close button, Escape and overlay clicks through the unsaved-change guard. */
 export interface TemplateLibraryHandle {

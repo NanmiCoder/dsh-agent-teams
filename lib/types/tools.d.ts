@@ -16,12 +16,13 @@ import { type FallbackPolicySnapshot, type MemberFallbackPolicyView } from './fa
 import { type DirectMessageResult, type MemberModelChangeInput, type PauseTeamResult, type ResumeTeamResult, type SwitchTeamModelsResult } from './runtime-control.ts';
 import type { ModelSwitchRequest } from './members.ts';
 import { type MemberToolPolicy } from './tool-policies.ts';
-import type { ArtifactSnapshot } from './types.ts';
+import type { ArtifactSnapshot, TaskPriority } from './types.ts';
 import { type TeamState, type TeamTask } from './types.ts';
 import type { TeamTemplateView } from './team-templates.ts';
 import { type AgentControlSnapshot, type RetryMemberResult, type RetryTaskResult, type StopMemberResult } from './agent-controls.ts';
-import { type SecuritySnapshot, type TeamSecurityConfig } from './team-security.ts';
+import { type SecuritySnapshot, type TeamSecurityConfig, type TeamSecurityRuntime } from './team-security.ts';
 import { type RecoveryRuntime } from './recovery-hooks.ts';
+import { type SupervisionAction, type SupervisionActionResult, type SupervisionSnapshot } from './human-supervision.ts';
 import { type BudgetSnapshotInput, type CheckpointWorktreeInput, type CleanupWorktreeInput, type IntegrationPlanInput, type IntegrateWorktreeInput, type IntegrationRuntimeSnapshot, type IntegrationItemInput, type IntegrationEnqueueInput, type IntegrationApproveInput, type IntegrationIntegrateInput, type OperationsRuntimeSnapshot, type RuntimeOperationsConfig, type RuntimeWorktreesConfig } from './runtime-operations.ts';
 import type { AgentDiff, IntegrationApproval, IntegrationQueueItem, PullRequestDraft } from './integration-queue.ts';
 import type { ResourceGovernorConfig } from './resource-governor.ts';
@@ -152,6 +153,13 @@ export interface AgentTeamsRuntime {
         requestId?: string;
         signal?: AbortSignal;
     }): Promise<DirectMessageResult>;
+    /** Durable per-member pause state, task readiness including human review, and bounded metadata audit. */
+    supervisionState(input: {
+        workspace: string;
+        teamId: string;
+    }): Promise<SupervisionSnapshot>;
+    /** Human supervision mutations. Actor is attributed by the authenticated calling surface, never by free-form input content. */
+    supervision(input: SupervisionRuntimeInput): Promise<SupervisionRuntimeResult>;
     stopMember(input: StopMemberRuntimeInput): Promise<StopMemberResult>;
     retryTask(input: RetryTaskRuntimeInput): Promise<RetryTaskResult>;
     retryMember(input: RetryMemberRuntimeInput): Promise<RetryMemberResult>;
@@ -205,6 +213,8 @@ export interface AgentTeamsRuntime {
         name?: string;
         goal?: string;
     }): Promise<TeamTemplateView>;
+    /** Live team security runtime shared with member tool hooks. Routing and ownership checks belong to the caller. */
+    readonly security: TeamSecurityRuntime;
     /** Read-only security mode, probed sandbox capabilities and bounded redacted team audit trail. */
     securitySnapshot(input: {
         workspace: string;
@@ -261,6 +271,55 @@ export interface AgentTeamsRuntime {
         readonly fallbackChain: readonly unknown[];
     }): Promise<MemberFallbackPolicyView>;
 }
+/** Input accepted by the runtime supervision dispatcher; routes and tools normalize fields before calling. */
+export interface SupervisionRuntimeInput {
+    workspace: string;
+    teamId: string;
+    captain?: Agent;
+    actor?: string;
+    action: SupervisionAction;
+    expectedRevision?: number;
+    requestId?: string;
+    memberName?: string;
+    reason?: string;
+    content?: string;
+    taskId?: string;
+    subject?: string;
+    description?: string | null;
+    assignee?: string | null;
+    dependencies?: string[];
+    priority?: TaskPriority;
+    requiresReview?: boolean;
+    unassign?: boolean;
+    note?: string;
+    output?: string;
+    kind?: string;
+    round?: number;
+    objective?: string;
+    inScope?: string[];
+    outOfScope?: string[];
+    acceptance?: string[];
+    verify?: string[];
+    deliverables?: string[];
+    nonGoals?: string[];
+    reviewedTaskId?: string;
+    sourceTaskId?: string;
+    sourceFindingIds?: string[];
+    coverageOf?: string[];
+    signal?: AbortSignal;
+}
+/** Supervision mutation response, optionally enriched with the durable direct-message receipt. */
+export type SupervisionRuntimeResult = SupervisionActionResult & {
+    memberId?: string;
+    updatedAt?: number;
+    messageId?: string;
+    delivered?: boolean;
+    selectiveWake?: boolean;
+    deliveryState?: string;
+    target?: string;
+    handoffId?: string;
+    previousAssignee?: string;
+};
 export interface StopMemberRuntimeInput {
     workspace: string;
     teamId: string;
@@ -296,6 +355,8 @@ export interface StageTeamFromTemplateInput {
     name?: string;
     /** Optional goal/description override; defaults to the template definition goal. */
     description?: string;
+    /** Optional declared template variable values (validated by the template engine). */
+    variables?: unknown;
     signal?: AbortSignal;
 }
 /** Result of staging a team from a template. The plan always awaits explicit user approval. */

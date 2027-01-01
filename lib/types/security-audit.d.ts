@@ -5,7 +5,7 @@ export declare const MAX_AUDIT_RECORD_BYTES = 2048;
 export declare const MAX_AUDIT_SNAPSHOT_EVENTS = 500;
 export declare const AUDIT_HASH_ALGORITHM = "sha256";
 export declare const AUDIT_GENESIS_HASH: string;
-export type AuditEventType = 'tool_attempt' | 'tool_allowed' | 'tool_failed' | 'tool_denied' | 'approval_requested' | 'approval_allowed' | 'approval_rejected' | 'approval_cancelled' | 'approval_unavailable' | 'secret_reference_registered' | 'secret_lease_issued' | 'secret_lease_used' | 'secret_lease_denied' | 'secret_lease_revoked';
+export type AuditEventType = 'tool_attempt' | 'tool_allowed' | 'tool_failed' | 'tool_denied' | 'approval_requested' | 'approval_allowed' | 'approval_rejected' | 'approval_cancelled' | 'approval_unavailable' | 'secret_reference_registered' | 'secret_lease_issued' | 'secret_lease_used' | 'secret_lease_denied' | 'secret_lease_revoked' | 'secret_lease_redeemed' | 'vault_secret_stored' | 'vault_secret_deleted' | 'emergency_stop_activated' | 'emergency_stop_cleared' | 'role_matrix_evaluated';
 export interface SecurityAuditEvent {
     readonly version: 1;
     readonly id: string;
@@ -81,4 +81,63 @@ export interface AuditVerificationResult {
  * Read-only and never throws for tampered content (filesystem read failures are reported as issues).
  */
 export declare function verifySecurityAudit(stateRoot: string): AuditVerificationResult;
+export interface AuditExportChain {
+    readonly head?: AuditHead;
+    readonly dropped?: AuditHead | null;
+    readonly anchorHead?: AuditHead;
+    /** True when the export is a team-filtered view: other-team records are omitted, so seq gaps are expected and reported as warnings. */
+    readonly filtered?: boolean;
+}
+/** Redacted, portable audit export. Only bounded metadata fields that exist in the stored audit are copied; arguments, results and prompts were never stored. */
+export interface ExportedSecurityAudit {
+    readonly schema: 'agent-teams-security-audit-export';
+    readonly version: 1;
+    readonly exportedAt: string;
+    readonly algorithm: 'sha256';
+    readonly redaction: 'stored-records-already-redacted';
+    readonly scope: {
+        readonly teamId: string | null;
+        readonly limit: number;
+    };
+    readonly events: readonly SecurityAuditEvent[];
+    readonly stored: number;
+    readonly truncated: boolean;
+    readonly chain: AuditExportChain;
+    readonly localVerification: Pick<AuditVerificationResult, 'ok' | 'status' | 'issues'>;
+    readonly note: string;
+}
+export declare const AUDIT_EXPORT_NOTE = "Export contains only the bounded metadata records already stored in the local audit (never tool arguments, results or prompts). Records were redacted at append time and are copied verbatim so their hash chain can be re-verified. Integrity of the exported tail is anchored only to the declared head unless the verifier supplies an independently trusted head. A team-filtered export is a view: omitted other-team records make seq gaps expected warnings, individual record hashes remain verifiable, and a full-store trusted head ahead of the last filtered record cannot prove whether same-team records are missing.";
+/**
+ * Export retained audit records (optionally scoped to one team) together with chain metadata.
+ * Read-only; performs no rotation and writes nothing. Events keep their original chain fields.
+ */
+export declare function exportSecurityAudit(stateRoot: string, options?: {
+    teamId?: string;
+    limit?: number;
+    now?: Date;
+}): ExportedSecurityAudit;
+export interface ExportedAuditIssue {
+    readonly code: string;
+    readonly severity: 'tamper' | 'warning';
+    readonly index?: number;
+    readonly seq?: number;
+    readonly line?: number;
+    readonly detail: string;
+}
+export interface ExportedAuditVerification {
+    readonly ok: boolean;
+    readonly status: 'empty' | 'legacy' | 'intact' | 'tampered';
+    readonly algorithm: 'sha256';
+    readonly records: number;
+    readonly chained: number;
+    readonly unchained: number;
+    readonly head?: AuditHead;
+    readonly issues: readonly ExportedAuditIssue[];
+    readonly trustedHeadChecked: boolean;
+    readonly note: string;
+}
+/** Verify an exported audit object offline. Never throws for malformed input; reports issues instead. */
+export declare function verifyExportedAudit(input: unknown, options?: {
+    trustedHead?: AuditHead;
+}): ExportedAuditVerification;
 export {};

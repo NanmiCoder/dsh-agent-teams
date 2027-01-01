@@ -1,0 +1,6 @@
+﻿node=v24.24.0
+pnpm=10.6.0
+git_head=025fc3ae2b53fa2b3a3835b97cac32d50cc8bbc9
+git_branch=fix/dsh-0.4.1-support
+platform=Microsoft Windows NT 10.0.26300.0
+sqlite=3.54.1

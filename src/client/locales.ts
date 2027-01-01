@@ -3,6 +3,8 @@
 /** Dictionary namespace owned by the AgentTeams client plugin. */
 export const AGENT_TEAMS_LOCALE_NAMESPACE = 'agentTeams'
 
+import { dashEn, dashZh } from './dashboard-locales.ts'
+
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'workspace.dependencies': '从左到右：完成前置后解锁 · 点击查看详情',
@@ -2050,6 +2052,7 @@ export const zh = {
   "hub.recovery.outcome.unknown_boundary": "若请求未返回可确认的结果，不要假定文件已恢复或未改动；先核对当前范围的新快照，再决定是否重试。",
   "hub.recovery.boundary.unobserved_note": "未观察到的副作用也可能发生在受管工作树内：例如直接启动的进程、外部工具、网络或其他 MCP 调用。即使所在目录有独立文件日志，这些效果也不能由文件回滚撤销。",
   "hub.insights.name": "运营洞察",
+  ...dashZh,
 } satisfies Record<string, string>
 
 /** AgentTeams namespace key union. */
@@ -4102,6 +4105,7 @@ export const en = {
   "hub.recovery.outcome.unknown_boundary": "If a request returned no confirmable outcome, do not assume files were restored or left unchanged. Inspect a fresh snapshot of the current scope before deciding whether to retry.",
   "hub.recovery.boundary.unobserved_note": "Unobserved side effects can also occur inside a linked worktree: for example spawned processes, external tools, network or other MCP calls. Even when that checkout has its own file journal, file rollback cannot undo those effects.",
   "hub.insights.name": "advisory insights",
+  ...dashEn,
 } satisfies Record<AgentTeamsLocaleKey, string>
 
 /** Translation function consumed by pure view helpers. */

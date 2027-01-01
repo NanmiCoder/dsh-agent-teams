@@ -40,6 +40,24 @@ import {
   type TokenCounts,
 } from './resource-governor.ts'
 import { discardIncompleteLockFile, isLockContentionError, reclaimStaleLockFile, releaseOwnedLockFile, retryLockFilesystemOperation } from './file-lock.ts'
+import { isNormalizedActualUsage, isUsageActualProvenance, type NormalizedActualUsage, type UsageActualProvenance } from './usage-adapters.ts'
+import {
+  USAGE_FORECAST_DEFAULT_HORIZON_MS,
+  USAGE_FORECAST_DEFAULT_WINDOW_MS,
+  blockedUsagePreflight,
+  decideUsagePreflight,
+  forecastUsage,
+  normalizeUsageForecastOptions,
+  normalizeUsagePreflightRequest,
+  type UsageForecast,
+  type UsageForecastModelRate,
+  type UsageForecastOptions,
+  type UsageForecastRequest,
+  type UsageForecastRule,
+  type UsageForecastSnapshot,
+  type UsagePreflightDecision,
+  type UsagePreflightRequest,
+} from './usage-forecast-preflight.ts'
 
 export const USAGE_LEDGER_SCHEMA = 'agent-teams-usage-budget-ledger'
 export const USAGE_LEDGER_VERSION = 1
@@ -66,8 +84,9 @@ const SCOPE_ORDER: readonly UsageScopeKind[] = USAGE_SCOPE_KINDS
 const RATE_KEYS = ['inputUsdPerMillion', 'outputUsdPerMillion', 'cacheReadUsdPerMillion', 'cacheWriteUsdPerMillion'] as const
 const RULE_KEYS = ['scope', 'id', 'maxTokens', 'maxCostUsd', 'onWarning', 'onExhausted', 'downgradeModel'] as const
 const CONFIG_KEYS = ['budgets', 'modelRates', 'warningRatio'] as const
-const RECORD_KEYS = ['requestId', 'source', 'model', 'atMs', 'tokens', 'teamId', 'projectId'] as const
-const STORED_REQUEST_KEYS = ['teamId', 'projectId', 'requestId', 'source', 'model', 'atMs', 'updatedAtMs', 'tokens'] as const
+const RECORD_KEYS = ['requestId', 'source', 'model', 'atMs', 'tokens', 'teamId', 'projectId', 'memberId'] as const
+const STORED_REQUEST_KEYS = ['teamId', 'projectId', 'requestId', 'source', 'model', 'atMs', 'updatedAtMs', 'tokens', 'memberId', 'provenance'] as const
+const ACTUAL_INPUT_KEYS = ['requestId', 'model', 'atMs', 'teamId', 'projectId', 'memberId', 'usage'] as const
 const OPTION_KEYS = ['filePath', 'config', 'lockTimeoutMs', 'lockStaleMs'] as const
 
 export type UsageSource = (typeof USAGE_SOURCES)[number]
@@ -113,6 +132,19 @@ export interface UsageRecordInput {
   readonly tokens: TokenCounts
   readonly teamId: string
   readonly projectId?: string | null
+  /** Optional member attribution used by member burn-rate groups. Estimates and actuals should carry the same member. */
+  readonly memberId?: string | null
+}
+
+/** Input to recordActual: usage must be an opaque observation minted by a trusted host/provider adapter. */
+export interface UsageActualInput {
+  readonly requestId: string
+  readonly model: string
+  readonly atMs: number
+  readonly teamId: string
+  readonly projectId?: string | null
+  readonly memberId?: string | null
+  readonly usage: NormalizedActualUsage
 }
 
 export interface UsageRecordResult {
@@ -137,6 +169,10 @@ export interface UsageRequestRecord {
   readonly day: string
   readonly tokens: TokenCategoryCounts
   readonly totalTokens: number
+  /** Present only when the request carries member attribution; legacy records omit it. */
+  readonly memberId?: string
+  /** Present only on actuals recorded from a normalized host/provider event; legacy/manual records omit it. */
+  readonly provenance?: UsageActualProvenance
 }
 
 export interface UsageCostEstimate {
@@ -678,6 +714,8 @@ interface StoredRequest {
   readonly atMs: number
   readonly updatedAtMs: number
   readonly tokens: TokenCategoryCounts
+  readonly memberId?: string
+  readonly provenance?: UsageActualProvenance
 }
 
 interface LedgerState {
@@ -720,6 +758,11 @@ function validateUsageRecordInput(input: unknown): StoredRequest {
     if (!isTextId(input.projectId, USAGE_MAX_ID_LENGTH)) fail('invalid_event', 'projectId must be non-empty trimmed text without control characters', 'projectId')
     projectId = input.projectId
   }
+  let memberId: string | undefined
+  if (input.memberId !== undefined && input.memberId !== null) {
+    if (!isTextId(input.memberId, USAGE_MAX_ID_LENGTH)) fail('invalid_event', 'memberId must be non-empty trimmed text without control characters', 'memberId')
+    memberId = input.memberId
+  }
   const tokens = normalizeTokens(input.tokens, 'invalid_event', 'tokens')
   return {
     teamId: input.teamId,
@@ -730,6 +773,7 @@ function validateUsageRecordInput(input: unknown): StoredRequest {
     atMs: input.atMs,
     updatedAtMs: input.atMs,
     tokens,
+    ...(memberId === undefined ? {} : { memberId }),
   }
 }
 
@@ -751,6 +795,17 @@ function parseStoredRequest(raw: unknown, index: number): StoredRequest {
   if (!isTextId(raw.model, USAGE_MAX_MODEL_LENGTH)) return invalid('invalid model', 'model')
   if (!isTimestamp(raw.atMs)) return invalid('invalid atMs', 'atMs')
   if (!isTimestamp(raw.updatedAtMs)) return invalid('invalid updatedAtMs', 'updatedAtMs')
+  let memberId: string | undefined
+  if (raw.memberId !== undefined) {
+    if (!isTextId(raw.memberId, USAGE_MAX_ID_LENGTH)) return invalid('invalid memberId', 'memberId')
+    memberId = raw.memberId
+  }
+  let provenance: UsageActualProvenance | undefined
+  if (raw.provenance !== undefined) {
+    if (raw.source !== 'actual') return invalid('estimate records cannot carry actual provenance', 'provenance')
+    if (!isUsageActualProvenance(raw.provenance)) return invalid('invalid actual provenance', 'provenance')
+    provenance = { authority: raw.provenance.authority, event: raw.provenance.event, schemaVersion: raw.provenance.schemaVersion }
+  }
   let tokens: TokenCategoryCounts
   try {
     tokens = normalizeTokens(raw.tokens, 'invalid_state', path + '.tokens')
@@ -767,6 +822,8 @@ function parseStoredRequest(raw: unknown, index: number): StoredRequest {
     atMs: raw.atMs,
     updatedAtMs: raw.updatedAtMs,
     tokens,
+    ...(memberId === undefined ? {} : { memberId }),
+    ...(provenance === undefined ? {} : { provenance }),
   }
 }
 
@@ -786,6 +843,8 @@ function requestView(request: StoredRequest): UsageRequestRecord {
     day: new Date(request.atMs).toISOString().slice(0, 10),
     tokens: copyCounts(request.tokens),
     totalTokens: sumCounts(request.tokens),
+    ...(request.memberId === undefined ? {} : { memberId: request.memberId }),
+    ...(request.provenance === undefined ? {} : { provenance: { authority: request.provenance.authority, event: request.provenance.event, schemaVersion: request.provenance.schemaVersion } }),
   }
 }
 
@@ -1117,6 +1176,54 @@ function buildReport(state: LedgerState, requestedNowMs: number, previousNowMs: 
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Forecast / preflight snapshot (pure projection of verified ledger state)
+// ---------------------------------------------------------------------------
+function buildForecastSnapshot(state: LedgerState, nowMs: number): UsageForecastSnapshot {
+  const config = state.config
+  const requests: UsageForecastRequest[] = state.requests.map((request) => {
+    const rate = config.rates.get(request.model)
+    let pricedTokens = 0
+    let unpricedTokens = 0
+    let costUnits = 0n
+    for (const category of TOKEN_CATEGORIES) {
+      const count = request.tokens[category]
+      const rateValue = rate === undefined ? undefined : rateDecimal(rate, category)
+      if (rateValue === undefined) unpricedTokens += count
+      else {
+        pricedTokens += count
+        if (count > 0) costUnits += BigInt(count) * rateValue.units * pow10(config.costScale - MODEL_RATE_SCALE - rateValue.scale)
+      }
+    }
+    const totalTokens = sumCounts(request.tokens)
+    return {
+      requestId: request.requestId,
+      teamId: request.teamId,
+      projectId: request.projectId,
+      memberId: request.memberId ?? null,
+      model: request.model,
+      source: request.source,
+      atMs: request.atMs,
+      day: new Date(request.atMs).toISOString().slice(0, 10),
+      tokens: copyCounts(request.tokens),
+      totalTokens,
+      pricedTokens,
+      unpricedTokens,
+      costExactUsd: config.ratesConfigured ? formatUnits(costUnits, config.costScale) : null,
+    }
+  })
+  const rates: UsageForecastModelRate[] = [...config.rates.entries()].map(([model, rate]) => ({
+    model,
+    inputUsdPerMillion: formatUnits(rate.input.units, rate.input.scale),
+    outputUsdPerMillion: formatUnits(rate.output.units, rate.output.scale),
+    cacheReadUsdPerMillion: rate.cacheRead === undefined ? null : formatUnits(rate.cacheRead.units, rate.cacheRead.scale),
+    cacheWriteUsdPerMillion: rate.cacheWrite === undefined ? null : formatUnits(rate.cacheWrite.units, rate.cacheWrite.scale),
+  }))
+  const rules: UsageForecastRule[] = config.rules.map((rule) => ({ scope: rule.scope, id: rule.id, maxTokens: rule.maxTokens, maxCostUsd: rule.maxCostUsd, maxCostUsdExact: rule.maxCostUsdExact, warningRatio: config.warningRatio }))
+  return { nowMs, activeDay: new Date(nowMs).toISOString().slice(0, 10), ratesConfigured: config.ratesConfigured, requests, rates, rules }
+}
+
 export { validateLedgerConfig }
 
 // ---------------------------------------------------------------------------
@@ -1316,7 +1423,11 @@ export class UsageBudgetLedger {
 
   /** Record estimate or actual provider usage tokens. Invalid input throws invalid_event without mutation. */
   async record(input: UsageRecordInput): Promise<UsageRecordResult> {
-    const incoming = validateUsageRecordInput(input)
+    return this.recordValidated(validateUsageRecordInput(input))
+  }
+
+  /** Single locked pass shared by record() and recordActual(); provenance is persisted with the actual itself. */
+  private async recordValidated(incoming: StoredRequest): Promise<UsageRecordResult> {
     return this.run<UsageRecordResult>(true, (state) => {
       const index = state.requests.findIndex((request) => request.teamId === incoming.teamId && request.requestId === incoming.requestId)
       if (index === -1) {
@@ -1338,6 +1449,18 @@ export class UsageBudgetLedger {
         }
       }
       const sameUsage = existing.model === incoming.model && countsEqual(existing.tokens, incoming.tokens)
+      if (existing.memberId !== undefined && incoming.memberId !== undefined && existing.memberId !== incoming.memberId) {
+        return {
+          changed: false,
+          result: {
+            accepted: false,
+            duplicate: false,
+            code: 'conflict',
+            message: 'memberId does not match the existing request attribution (' + existing.memberId + '); refusing to move usage between member scopes',
+            request: requestView(existing),
+          },
+        }
+      }
       if (existing.source === 'estimate') {
         if (incoming.source === 'estimate') {
           if (sameUsage) return { changed: false, result: { accepted: false, duplicate: true, code: 'duplicate', request: requestView(existing) } }
@@ -1355,6 +1478,8 @@ export class UsageBudgetLedger {
           atMs: existing.atMs,
           updatedAtMs: incoming.atMs,
           tokens: copyCounts(incoming.tokens),
+          ...(existing.memberId !== undefined ? { memberId: existing.memberId } : incoming.memberId !== undefined ? { memberId: incoming.memberId } : {}),
+          ...(incoming.provenance === undefined ? {} : { provenance: { authority: incoming.provenance.authority, event: incoming.provenance.event, schemaVersion: incoming.provenance.schemaVersion } }),
         }
         state.requests[index] = reconciled
         state.requests = sortedRequests(state.requests)
@@ -1382,6 +1507,66 @@ export class UsageBudgetLedger {
       const effective = Math.max(previous, requested)
       return { changed: false, result: buildEvaluation(state, requested, previous, effective, requested < previous) }
     })
+  }
+
+  /**
+   * Record actual usage normalized by a trusted host or provider adapter (src/usage-adapters.ts).
+   * Bare usage counts are rejected: only an observation carrying adapter provenance is accepted here.
+   * Estimates and legacy low-level record() entries remain non-observed and carry no provenance.
+   */
+  async recordActual(input: UsageActualInput): Promise<UsageRecordResult> {
+    if (!isPlainObject(input)) fail('invalid_event', 'actual usage input must be a plain object', 'input')
+    for (const key of Object.keys(input)) {
+      if (!(ACTUAL_INPUT_KEYS as readonly string[]).includes(key)) fail('invalid_event', 'unknown field "' + key + '"', key)
+    }
+    if (!isNormalizedActualUsage(input.usage)) fail('invalid_event', 'actual usage must come from a normalized trusted host or provider event (use the usage-adapters normalizers)', 'usage')
+    const usage = input.usage
+    const validated = validateUsageRecordInput({
+      requestId: input.requestId,
+      source: 'actual',
+      model: input.model,
+      atMs: input.atMs,
+      teamId: input.teamId,
+      projectId: input.projectId,
+      memberId: input.memberId,
+      tokens: usage.tokens,
+    })
+    // One locked pass: the authoritative actual and its provenance are persisted together.
+    return this.recordValidated({
+      ...validated,
+      provenance: { authority: usage.provenance.authority, event: usage.provenance.event, schemaVersion: usage.provenance.schemaVersion },
+    })
+  }
+
+  /** Read-only burn-rate forecast over a locked ledger snapshot at an explicit nowMs. Never mutates the ledger or clock. */
+  async forecast(nowMs: number, options: UsageForecastOptions = {}): Promise<UsageForecast> {
+    const requested = requireNowMs(nowMs)
+    normalizeUsageForecastOptions(options)
+    return this.run<UsageForecast>(false, (state) => {
+      const effective = Math.max(state.clockMs, requested)
+      return { changed: false, result: forecastUsage(buildForecastSnapshot(state, effective), options) }
+    })
+  }
+
+  /**
+   * Advisory preflight decision from one locked, read-only ledger snapshot.
+   * Corrupt/unreadable/busy state fails closed with verdict block and code state_unavailable.
+   * This method does not reserve budget: the runtime must serialize admission and record its estimate before dispatching a provider request.
+   */
+  async preflight(request: UsagePreflightRequest, nowMs: number, options: UsageForecastOptions = {}): Promise<UsagePreflightDecision> {
+    const requested = requireNowMs(nowMs)
+    normalizeUsageForecastOptions(options)
+    normalizeUsagePreflightRequest(request)
+    try {
+      return await this.run<UsagePreflightDecision>(false, (state) => {
+        const effective = Math.max(state.clockMs, requested)
+        return { changed: false, result: decideUsagePreflight(buildForecastSnapshot(state, effective), request, options) }
+      })
+    } catch (error) {
+      if (error instanceof UsageBudgetLedgerError) return blockedUsagePreflight(request, requested, options, error.code + ': ' + error.message)
+      if (errnoCode(error) !== undefined) return blockedUsagePreflight(request, requested, options, 'ledger state is unavailable: ' + (error instanceof Error ? error.message : String(error)))
+      throw error
+    }
   }
 
   /** Deterministic evaluation that advances and persists the monotonic logical clock high-water mark. */

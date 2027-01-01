@@ -3,6 +3,8 @@ import type { FormEvent, ReactElement } from 'react'
 import type { AgentTeamsTranslate } from './locales.ts'
 import { IconShieldCheckOutline16, IconTemplatesOutline16, IconWarningOutline16 } from './icons.tsx'
 import { MemberEditor, TaskEditor } from './TemplateLibraryFields.tsx'
+import { TemplateStudio, type TemplateStudioHandle } from './V05TemplateStudio.tsx'
+import { v05Message } from './v05-locales.ts'
 import {
   MAX_STUDIO_MEMBERS, STUDIO_LIMITS, TemplateRequestError,
   addStudioMember, addStudioTask, buildLibraryComposerText, buildTemplatePayload,
@@ -22,6 +24,8 @@ export interface TemplateLibraryPanelProps {
   readonly active: boolean
   readonly onInsert: (text: string) => boolean | Promise<boolean>
   readonly onClose: () => void
+  /** Active host locale for the advanced v2 studio (vi/en/zh). */
+  readonly locale?: string
 }
 
 interface Notice { tone: 'success' | 'error' | 'info'; text: string }
@@ -55,10 +59,12 @@ export interface TemplateLibraryHandle {
   guardLeave(run: () => void): void
 }
 
-export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLibraryPanelProps>(function TemplateLibraryPanel({ t, active, onInsert, onClose }, ref): ReactElement {
+export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLibraryPanelProps>(function TemplateLibraryPanel({ t, active, onInsert, onClose, locale = 'vi' }, ref): ReactElement {
   const uid = useId()
   const tRef = useRef(t)
   tRef.current = t
+  const [studioOpen, setStudioOpen] = useState(false)
+  const studioRef = useRef<TemplateStudioHandle | null>(null)
   const [templates, setTemplates] = useState<StoredTemplateView[]>([])
   const [listState, setListState] = useState<ListState>('loading')
   const [listError, setListError] = useState('')
@@ -180,6 +186,7 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
   }
 
   function guard(run: () => void): void {
+    if (studioOpen) { studioRef.current?.guardLeave(run); return }
     if (dirty) {
       focusBeforeDiscardRef.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
       setDiscard({ run })
@@ -196,7 +203,7 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
   }
 
   useImperativeHandle(ref, () => ({
-    requestClose: () => guard(onClose),
+    requestClose: () => { if (studioOpen) { studioRef.current?.requestClose(); return } guard(onClose) },
     guardLeave: (run: () => void) => guard(run),
   }))
 
@@ -485,7 +492,7 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
         </div>
       )}
 
-      {editor === undefined && (
+      {editor === undefined && !studioOpen && (
         <div className={css.browser} data-template-browser>
           <div className={css.toolbar}>
             <label className={css.search}>
@@ -493,6 +500,7 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
               <input type="search" className={css.input} data-template-search placeholder={t('template.lib.searchPlaceholder')} value={query} autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value)} />
             </label>
             <button type="button" className={css.secondaryBtn} data-template-refresh disabled={busy || listState === 'loading'} onClick={() => { if (busyRef.current) return; setNotice(undefined); void refresh() }}>{t('template.lib.refresh')}</button>
+            <button type="button" className={css.secondaryBtn} data-template-v2-open onClick={() => { if (busyRef.current) return; setNotice(undefined); setStudioOpen(true) }}>{v05Message(locale, 't2.open')}</button>
             <button type="button" className={css.primaryBtn} data-template-new disabled={busy} onClick={openCreate}><span aria-hidden="true">+</span> {t('template.lib.new')}</button>
           </div>
           <p className={css.policyNote} data-template-library-note>
@@ -562,6 +570,19 @@ export const TemplateLibraryPanel = forwardRef<TemplateLibraryHandle, TemplateLi
             </>
           )}
         </div>
+      )}
+
+      {studioOpen && (
+        <TemplateStudio
+          ref={studioRef}
+          locale={locale}
+          onInsertDraft={async (draft) => {
+            const filled = await onInsert(draft)
+            if (filled) { setStudioOpen(false); onClose() }
+            return filled
+          }}
+          onClose={() => setStudioOpen(false)}
+        />
       )}
 
       {editor !== undefined && (

@@ -1,0 +1,10 @@
+✔ explicit isolated rebase replays a clean reviewed branch linearly onto ours and never updates primary or branch refs (3466.5336ms)
+✔ isolated rebase with sequential conflicts supports theirs, owner-discarded work, and agent-assisted resolution before linear completion (8317.4358ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11879.2878

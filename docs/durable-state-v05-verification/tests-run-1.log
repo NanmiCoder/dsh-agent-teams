@@ -1,0 +1,27 @@
+✔ canonical JSON is deterministic and rejects non-JSON values (2.713ms)
+✔ open validation, genesis, CRUD, CAS, tombstones, deduplicated mutations and read-only transactions (68.3023ms)
+✔ invalid arguments and handles are rejected without changing committed state (22.9633ms)
+✔ thrown callbacks, constraint failures, async returns and beforeCommit interruptions roll back all writes and leave the anchor at the prior head (22.811ms)
+✔ a real child transaction blocks another process with bounded busy errors and commits atomically when released (492.4711ms)
+✔ SIGKILL during an uncommitted child transaction leaves no records, no commit row and no partial read or anchor advance (178.6587ms)
+✔ an acknowledged commit in a child survives SIGKILL with the connection open; the parent reads it from WAL and the anchor witnesses recovery (192.7543ms)
+✔ WAL tail damage and committed-frame damage are distinguished by the anchor; stale ancestors catch up only on the same commit chain (97.4117ms)
+✔ raw record and commit-chain corruption is reported without repair; malformed head and unsupported schema fail on open (135.8542ms)
+✔ three independent writer processes serialize increments and commits without lost updates, and reopen has intact chain and current anchor (1222.9901ms)
+✔ v0.4.2 migration imports team.json and a valid recovery checkpoint atomically and idempotently, leaves legacy bytes untouched, and rejects changed sources (47.5708ms)
+✔ migration handles an absent or invalid recovery checkpoint honestly while importing the authoritative team state (52.5853ms)
+✔ torn or missing legacy team state fails closed before any write; beforeCommit interruption and a real killed migration child roll back completely and can be retried (491.9749ms)
+✔ two real migration processes race on one store: one commits, the other observes already_migrated, and the durable state is written once (251.3012ms)
+✔ OS lock names, option validation, metadata and idempotent release (39.2818ms)
+✔ a live owner is exclusive, stale-looking metadata never steals the lock, and token loss refuses unsafe release (419.3081ms)
+✔ real child process holds the kernel lock across parent and contender; release hands off without overlap (640.6095ms)
+✔ SIGKILL of a lock holder is released by the OS; leftover owner metadata is reported and replaced, never trusted as a lease (435.116ms)
+✔ four independent processes contend with bounded retries and strictly serialized critical sections (814.1224ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3430.5508

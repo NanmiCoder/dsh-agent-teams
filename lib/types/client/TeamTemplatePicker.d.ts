@@ -18,10 +18,13 @@ export interface TeamTemplateDialogProps {
     readonly onInsert: (text: string) => boolean | Promise<boolean>;
     readonly t: AgentTeamsTranslate;
     readonly initialTemplateId?: TeamTemplateId;
+    /** Active host locale for the advanced v2 studio. */
+    readonly locale?: string;
 }
-export declare function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplateId }: TeamTemplateDialogProps): import("react").JSX.Element;
-/** Composer toolbar chip: drafts a template into the composer, never sends it. */
-export declare function AgentTeamsTemplateButton({ t, inputActions }: {
+export declare function TeamTemplateDialog({ open, onClose, onInsert, t, initialTemplateId, locale }: TeamTemplateDialogProps): import("react").JSX.Element;
+export declare function bindTemplateHostLocale(read: () => string, subscribe: (listener: () => void) => () => void): void;
+export declare function AgentTeamsTemplateButton({ t, inputActions, locale }: {
     readonly t: AgentTeamsTranslate;
     readonly inputActions?: ComposerDraftActions;
+    readonly locale?: string;
 }): import("react").JSX.Element;

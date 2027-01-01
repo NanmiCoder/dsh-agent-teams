@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { redactSecrets } from './security-audit.ts'
+import { isPrivateOrSpecialAddress } from './security-hardening-network.ts'
 
 export const MAX_PREVIEW_CHARS = 1800
 export const MAX_PREVIEW_LINES = 36
@@ -17,6 +18,8 @@ export interface ApprovalPreview {
   readonly riskSignals: readonly string[]
   readonly summary: string
   readonly preview: readonly string[]
+  /** Sanitized network origins/hosts the call is likely to contact (scheme + host + port only; never path, query or credentials). */
+  readonly networkTargets: readonly string[]
   readonly truncated: boolean
   readonly redactions: number
 }
@@ -316,6 +319,57 @@ function boundPreview(preview: ApprovalPreview, limits: DiffLimits, maxChars: nu
   return { ...preview, preview: out, truncated }
 }
 
+const PREVIEW_URL_PATTERN = /\b(?:https?|wss?|ftp):\/\/[^\s'"<>\x60)\]}]+/gi
+const PREVIEW_HOST_KEYS = new Set(['host', 'hostname', 'server', 'domain', 'endpoint', 'baseurl', 'base_url'])
+const PREVIEW_HOST_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\])(?::(\d{1,5}))?$/
+const MAX_PREVIEW_NETWORK_TARGETS = 8
+
+function looksPrivatePreviewHost(host: string): boolean {
+  const bare = host.replace(/^\[/, '').replace(/\]$/, '').toLowerCase()
+  return isPrivateOrSpecialAddress(bare) || bare.endsWith('.local') || bare.endsWith('.internal') || bare.endsWith('.home.arpa')
+}
+
+/** Extract sanitized origins (scheme + host + port, no path/query/credentials) from parsed arguments. Pure inspection. */
+function extractPreviewNetworkTargets(value: unknown): { readonly targets: readonly string[]; readonly hasPrivate: boolean } {
+  const targets: string[] = []
+  let hasPrivate = false
+  const seen = new Set<string>()
+  const add = (target: string, host: string | undefined): void => {
+    if (targets.length >= MAX_PREVIEW_NETWORK_TARGETS || seen.has(target)) return
+    seen.add(target); targets.push(target.slice(0, 160))
+    if (host !== undefined && looksPrivatePreviewHost(host)) hasPrivate = true
+  }
+  let visited = 0
+  const walk = (node: unknown, depth: number, keyHint?: string): void => {
+    if (depth > 6 || visited > 120 || targets.length >= MAX_PREVIEW_NETWORK_TARGETS) return
+    visited += 1
+    if (typeof node === 'string') {
+      const bounded = node.slice(0, 32_768)
+      for (const match of bounded.matchAll(PREVIEW_URL_PATTERN)) {
+        const raw = (match[0] ?? '').replace(/[.,;:!?]+$/, '')
+        if (raw === '') continue
+        try {
+          const url = new URL(raw)
+          if (!['http:', 'https:', 'ws:', 'wss:', 'ftp:'].includes(url.protocol) || url.hostname === '') continue
+          const port = url.port !== '' ? `:${url.port}` : ''
+          add(`${url.protocol}//${url.hostname.toLowerCase()}${port}`, url.hostname)
+        } catch { /* not a URL */ }
+      }
+      const hint = keyHint?.toLowerCase()
+      const trimmed = bounded.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+      if (hint !== undefined && PREVIEW_HOST_KEYS.has(hint) && trimmed.length <= 260 && !/\s/.test(trimmed) && !trimmed.includes('@') && !trimmed.includes('/')) {
+        const hostMatch = PREVIEW_HOST_PATTERN.exec(trimmed)
+        if (hostMatch !== null && (trimmed.includes('.') || trimmed.includes(':') || trimmed.toLowerCase() === 'localhost')) add(`host:${trimmed.toLowerCase()}`, trimmed.split(':')[0])
+      }
+      return
+    }
+    if (Array.isArray(node)) { for (const item of node.slice(0, 40)) walk(item, depth + 1, keyHint); return }
+    if (node !== null && typeof node === 'object') for (const [key, item] of Object.entries(node as Record<string, unknown>).slice(0, 80)) walk(item, depth + 1, key)
+  }
+  walk(value, 0)
+  return { targets, hasPrivate }
+}
+
 /** Build a bounded, redacted, plain-text approval preview from a parsed tool call. Pure inspection: reads at most one bounded existing file for overwrite context. */
 export function buildApprovalPreview(input: ApprovalPreviewInput, options: ApprovalPreviewOptions = {}): ApprovalPreview {
   const limits: DiffLimits = { maxLines: Math.max(4, Math.min(MAX_PREVIEW_LINES, options.maxLines ?? MAX_PREVIEW_LINES)), maxLineLength: Math.max(40, Math.min(MAX_PREVIEW_LINE_LENGTH + 40, options.maxLineLength ?? MAX_PREVIEW_LINE_LENGTH)) }
@@ -323,7 +377,7 @@ export function buildApprovalPreview(input: ApprovalPreviewInput, options: Appro
   const args = asRecord(input.arguments)
   const toolName = cleanSingleLine(input.toolName, 80).text
   if (args === undefined) {
-    return boundPreview({ kind: 'generic', riskLevel: 'medium', riskSignals: ['arguments_unavailable'], summary: `${toolName || 'tool'} request (arguments are not inspectable text)`, preview: ['(arguments unavailable)'], truncated: false, redactions: 0 }, limits, maxChars)
+    return boundPreview({ kind: 'generic', riskLevel: 'medium', riskSignals: ['arguments_unavailable'], summary: `${toolName || 'tool'} request (arguments are not inspectable text)`, preview: ['(arguments unavailable)'], networkTargets: [], truncated: false, redactions: 0 }, limits, maxChars)
   }
   const fileChange = analyseFileChange(args, input.toolName, input.workspaceRoot, limits)
   if (fileChange !== undefined && fileChange.ops.length > 0) {
@@ -341,7 +395,7 @@ export function buildApprovalPreview(input: ApprovalPreviewInput, options: Appro
     const riskLevel: PreviewRiskLevel = high ? 'high' : fileChange.ops.every(op => op.kind === 'add') ? 'low' : 'medium'
     const names = fileChange.ops.map(op => op.path).slice(0, 3).join(', ') + (fileChange.ops.length > 3 ? `, +${fileChange.ops.length - 3} more` : '')
     const summary = `${fileChange.ops.length} file change${fileChange.ops.length === 1 ? '' : 's'}: ${names}`
-    return boundPreview({ kind: 'file_change', riskLevel, riskSignals: signals, summary, preview: previewLines, truncated: fileChange.truncated || omittedLines || total > limits.maxLines, redactions: fileChange.redacted ? 1 : 0 }, limits, maxChars)
+    return boundPreview({ kind: 'file_change', riskLevel, riskSignals: signals, summary, preview: previewLines, networkTargets: [], truncated: fileChange.truncated || omittedLines || total > limits.maxLines, redactions: fileChange.redacted ? 1 : 0 }, limits, maxChars)
   }
   const command = firstString(args, ['command', 'cmd', 'script', 'commandLine', 'command_line', 'code']) ?? (typeof args.cmd === 'string' ? undefined : undefined)
   const looksLikeShell = command !== undefined && (SHELL_TOOL.test(input.toolName) || Object.keys(args).some(key => ['command', 'cmd', 'script', 'commandLine', 'command_line'].includes(key)))
@@ -356,11 +410,16 @@ export function buildApprovalPreview(input: ApprovalPreviewInput, options: Appro
       if (RISK_ORDER[level] > RISK_ORDER[riskLevel]) riskLevel = level
     }
     if (signals.length === 0) signals.push('no_known_high_risk_pattern')
+    const targets = extractPreviewNetworkTargets(args)
+    if (targets.targets.length > 0) {
+      if (!signals.includes('network_egress')) signals.push('network_egress')
+      if (targets.hasPrivate) { if (!signals.includes('private_or_special_network_target')) signals.push('private_or_special_network_target'); riskLevel = 'high' }
+    }
     const firstLine = cleanSingleLine(safeCommand, 110).text || '(empty command)'
     const summary = `${firstLine}${safeCommand.length > 110 ? ' …' : ''}`
     const wrapped = wrapPreviewLines(safeCommand, '$ ', limits.maxLineLength - 2)
     const preview = wrapped.slice(0, limits.maxLines)
-    return boundPreview({ kind: 'command', riskLevel, riskSignals: signals, summary, preview, truncated: wrapped.length > limits.maxLines, redactions: redacted ? 1 : 0 }, limits, maxChars)
+    return boundPreview({ kind: 'command', riskLevel, riskSignals: signals, summary, preview, networkTargets: targets.targets, truncated: wrapped.length > limits.maxLines, redactions: redacted ? 1 : 0 }, limits, maxChars)
   }
   // Generic fallback: show only top-level scalar fields, never raw nested arguments or (by default) large content.
   const preview: string[] = []
@@ -370,12 +429,17 @@ export function buildApprovalPreview(input: ApprovalPreviewInput, options: Appro
     else preview.push(`${key.replace(/[^A-Za-z0-9_.-]/g, '_')}: [${Array.isArray(value) ? `array(${value.length})` : 'object'}]`)
   }
   if (preview.length === 0) preview.push('(no arguments)')
-  return boundPreview({ kind: 'generic', riskLevel: 'medium', riskSignals: ['generic_arguments_preview'], summary: `${toolName || 'tool'} request — arguments shown as bounded scalar fields only`, preview, truncated: Object.keys(args).length > 16, redactions: 0 }, limits, maxChars)
+  const genericTargets = extractPreviewNetworkTargets(args)
+  const genericSignals = ['generic_arguments_preview']
+  if (genericTargets.targets.length > 0) genericSignals.push('network_targets_declared')
+  if (genericTargets.hasPrivate) genericSignals.push('private_or_special_network_target')
+  return boundPreview({ kind: 'generic', riskLevel: genericTargets.hasPrivate ? 'high' : 'medium', riskSignals: genericSignals, summary: `${toolName || 'tool'} request — arguments shown as bounded scalar fields only`, preview, networkTargets: genericTargets.targets, truncated: Object.keys(args).length > 16, redactions: 0 }, limits, maxChars)
 }
 
 /** Render a preview as the plain-text suffix of an approval reason. The output is bounded and contains no markup. */
 export function formatApprovalPreview(preview: ApprovalPreview): string {
   const lines: string[] = [`Risk: ${preview.riskLevel}${preview.riskSignals.length > 0 ? ` (${preview.riskSignals.join(', ')})` : ''}`, `Summary: ${preview.summary}`]
+  if (preview.networkTargets.length > 0) lines.push(`Network targets: ${preview.networkTargets.join(', ')}`)
   if (preview.preview.length > 0) { lines.push(preview.truncated ? 'Preview (truncated):' : 'Preview:'); lines.push(...preview.preview) }
   else if (preview.truncated) lines.push('Preview: (omitted; content exceeds preview bounds)')
   return lines.join('\n')

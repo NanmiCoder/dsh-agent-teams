@@ -1,0 +1,47 @@
+# Automation backend — v0.5.0 verification evidence (task t11)
+
+Date: 2027-01-01 (Asia/Saigon). Repository `E:\Projeccctt\dsh-agent-teams`, branch `fix/dsh-0.4.1-support`, baseline HEAD `025fc3ae2b53fa2b3a3835b97cac32d50cc8bbc9` plus concurrent uncommitted team work. No commits, pushes, tags, publications, installs or desktop-profile changes were made. This evidence covers the automation backend and its installed routes/tool; every file listed in `SHA256SUMS.txt` was hashed from disk after the final build and test runs.
+
+## Contract and delivered surface
+
+[../automation-contract.md](../automation-contract.md) documents the durable engine, run controls, approvals, fencing/recovery, branches/comparison, triggers, owner/captain surfaces, and residual limits. Implementation: `src/automation.ts` (engine and strict types), `src/automation-routes.ts`, integration in `src/index.ts`, captain tool/workspace adapter in `src/surface-tools.ts`, and registered runtime availability in `src/tools.ts`. The build regenerates `lib/automation.js`, `lib/automation-routes.js`, types and the broader bundle. Only owned/new automation modules, integration edits, tests, fixture, and docs are claimed here.
+
+## Final commands and raw results
+
+All commands ran from the repository root on the real local Windows host. Logs are raw redirected stdout+stderr (`cmd /c` redirection was used because PowerShell native stderr handling can misreport pnpm progress). Console encoding in `build.log` may show decorative Unicode mojibake; no build step failed.
+
+| Command | Exit | Result | Raw log |
+| --- | --- | --- | --- |
+| `pnpm build` | 0 | Full workspace clean-build, server tsc, client tsc/build, tsdown, git-artifacts; regenerated `lib/automation.js`, `lib/automation-routes.js`, `lib/surface-tools.js` and bundle artifacts. tsdown printed its usual CommonJS/ESM advisory warning, not an error. | `build.log` |
+| `node --test scripts/automation.test.mjs` | 0 | 8 tests, 8 pass, 0 fail, 0 skipped, duration 840.8333 ms. | `tests-core.log` |
+| `node --test scripts/automation-surfaces.test.mjs` | 0 | 2 tests, 2 pass, 0 fail, 0 skipped, duration 859.6756 ms. | `tests-surface.log` |
+| `node --test scripts/runtime-control.test.mjs scripts/backend-surfaces.test.mjs scripts/durable-state.test.mjs` | 0 | 36 adjacent regression tests, 36 pass, 0 fail, 0 skipped, duration 2388.6001 ms. | `tests-adjacent.log` |
+
+`environment.txt` records Node v24.24.0 win32 x64, Windows 11 Pro os.release 10.0.26300, pnpm 10.6.0, Git 2.54.0.windows.1, branch and baseline. The automation engine itself does not invoke Git or network.
+
+## What the tests establish, and what they do not
+
+Core `scripts/automation.test.mjs` (real compiled `lib/automation.js`, real temporary SQLite stores, deterministic injected clocks and synthetic host executors unless stated):
+
+1. Durable staged/queued runs, fronting/starting, reorder, CAS revision rejections, idempotent retry with stored receipt, conflicting request reuse rejection, JSONL restart visibility, and ordered cursor pagination of metadata events.
+2. Approval gating for external effects (no executor call before approval), digest-bound approvals, retries with durable attempt budgets, exact per-attempt idempotency/dispatch keys, invalid output never silently successful.
+3. Bounded `maxConcurrentRuns` with concurrent ticks, pause/resume of an in-flight cooperative step without repeating completed steps, and cancellation that lets the in-flight step settle before run cancellation.
+4. Unknown external side-effect outcomes failing closed without automatic replay; explicit operator resolution; fresh approval for a retried effect; safe rerun reusing completed steps; refusal to branch with unresolved unknown external outcomes.
+5. Run comparison distinguishes missing output from JSON null and reports reused vs changed steps and statuses.
+6. Dispatch fences: wall-time lease expiry at completion, heartbeat ownership/expiry, token/worker mismatch, explicit recovery turning expired safe steps back to pending and exhausted ones failed, while side-effect expiry becomes unknown. Fake clock boundary `at >= leaseExpiresAt` is exercised, not a real 15-second wall wait.
+7. **Real crash process**: the test launches `scripts/fixtures/automation-crash-worker.mjs` as a Node child using the real SQLite engine. Two runs are pre-created before the child opens the store: an external-effect step (`charge`, side-effect, maxAttempts 3, policy `never`) and a separate safe step (`compute`, maxAttempts 2). Two concurrent tick loops in the child each claim and start a step; the fixture synchronously appends a start marker (pid, runId, stepId, attempt, idempotencyKey) for each invocation and returns a never-settling Promise, so neither completion is committed. On the second start the child kills itself with OS SIGKILL. The parent verifies non-zero/signal exit, empty stderr and two attempt-1 markers from the same pid. A fresh engine cannot recover before lease expiry; at expiry it marks only the external `charge` step `unknown`, fails its run, leaves its dependent step pending, and resets the safe `compute` step to pending attempt 1. A successor tick executes only `compute`, at attempt 2 with a new key, and completes it; `charge` is never automatically re-executed and has no `step_completed` event. The start markers come from a real child process and the durable store is real SQLite; the executor is a synthetic never-settling fixture, not model or shell work. `step_started` is not proof the external effect did not happen, which is why the outcome is `unknown` and gated.
+8. Manual trigger fire with idempotent replay; bounded recurring schedule catch-up with skipped occurrences, durable occurrence receipts surviving reopen and restart; and GitHub triggers using the real connector's `parseGitHubWebhook` HMAC verification with a synthetic in-memory secret and real `GitHubTriggerInbox`. Events flow into the engine's host-adapter `ingestGitHubEvent`; no outbound network is used. Assertions cover assigned-issue/comment filtering, mandatory bot identity, human actors, command prefix, dedupe surviving reopen, and rejection of fabricated trust labels/identity/fields by the engine adapter.
+
+Surfaces `scripts/automation-surfaces.test.mjs` (real installed plugin via `src/index.ts` inside a real Cordis `Context`, real loopback HTTP server and fetch, real temporary workspace SQLite; host agents/session/connection doubles):
+
+1. Five routes registered exact/auth-required under `/plugins/dsh-agent-teams/automation`; 401 for non-admitted/aborted peer, 403 guest principal, strict query/method/content/action validation, unknown/missing workspace/run responses, captain-only tool listing, undefined executor tick rejected, and confirmed absence of raw GitHub ingestion from both route actions and captain tool enum.
+2. Owner HTTP and captain tool share the same durable queue: create/replay and conflicting id reuse, pause/stale resume/resume revisions, approval through HTTP records trusted actor `owner-route`, stale config conflict, config update, manual trigger save/fire, run/compare/event cursor queries, staged run started through tool, audit metadata contains actions from both surfaces, tool pause/cancel and HTTP rejection of resuming cancelled run. No GUI/desktop controls were exercised.
+
+Adjacent suites passed unchanged in the final build: `runtime-control.test.mjs` and `backend-surfaces.test.mjs` (36 total with durable-state tests, including the real child/WAL regressions recorded in `tests-adjacent.log`). They cover prior runtime/control and durable-state behavior, not new automation features. Earlier during development, failures were corrected by source fixes and test assertions aligned to verified interface behavior; only final passing raw logs are included. No tests were skipped, removed, weakened, or given relaxed timeouts to pass.
+
+## Residual limits
+
+- The installed HTTP routes/captain tool install no default executor; tick there is explicitly rejected. A durable background worker or model/tool adapter for automation runs is not delivered by t11. Staged executor control is available only through a host-created `AutomationEngine`/executor fixture or worker.
+- No real GitHub network, HMAC connector delivery beyond the tested host-adapter boundary, model provider, shell side effect, or native desktop shutdown is exercised here. GitHub signature/identity verification belongs to the connector (t12); the engine validates supplied trusted labels and event shape. The external effect executor in tests is synthetic.
+- Exactly-once external effects are not guaranteed across a crash between effect and commit; the design records ambiguous outcomes as unknown and refuses automatic replay. Cancellation is cooperative and pause does not abort an active executor. Leases use wall-clock expressions and fenced tokens, not OS-level kills or monotonic clocks. Evidence is Windows x64 only; no Linux/macOS/power-loss/SMB/NFS claim is made.
+- Durable state inherits t6's local checksum/anchor protections, SQLite WAL assumptions, and fail-closed corruption behavior. It is not remote/encrypted backup or protection from an administrator rewriting state/anchor consistently. Public request receipts evict beyond 5000; event history is bounded metadata. Priority is stored but FIFO/reorder controls queue order. See the contract for full limits.

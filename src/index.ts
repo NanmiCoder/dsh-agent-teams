@@ -45,7 +45,7 @@ import { leadIdentityOfAsync } from './lineage.ts'
 import { formatProfilesForPrompt, type TeamProfileConfig } from './profiles.ts'
 import { parseToolPolicies, type MemberToolPolicy } from './tool-policies.ts'
 import { installTeamCapabilities } from './capabilities.ts'
-import { agentTeamsSource, observedSessionFormatVersion } from './harness-compat.ts'
+import { agentTeamsSource, observedSessionFormatVersion, workspaceDirectory } from './harness-compat.ts'
 import { TEAM_TOOL_NAMES } from './tool-names.ts'
 
 import { authenticatedWebRoutes, readJsonRequest, RequestBodyError, writeJsonWithEtag, type BrowserRequestGate, type WebRouteHost } from './web-routes.ts'
@@ -272,13 +272,17 @@ export function apply(ctx: Context, config: Config): void {
     handler: async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://x')
       const captainSessionId = url.searchParams.get('session')?.trim() || undefined
-      const roots = workspaceRegistry.list().map((workspace) => ({
-        workspace: workspace.title,
-        // The panel audits the same current bytes as agent_teams_status, so it
-        // cannot advertise a passing gate over a changed revision (#161).
-        workspacePath: workspace.path,
-        stateRoot: join(workspace.path, resolved.stateDir),
-      }))
+      const roots = workspaceRegistry.list().flatMap((workspace) => {
+        const workspacePath = workspaceDirectory(workspaceRegistry, workspace)
+        if (workspacePath === undefined) return []
+        return [{
+          workspace: workspace.title,
+          // The panel audits the same current bytes as agent_teams_status, so it
+          // cannot advertise a passing gate over a changed revision (#161).
+          workspacePath,
+          stateRoot: join(workspacePath, resolved.stateDir),
+        }]
+      })
       // ?archived=1 serves teams moved to archive/ (post-delete review).
       const snapshots = url.searchParams.get('archived') === '1'
         ? await collectArchivedTeamsActivity(ctx, roots, captainSessionId)
@@ -514,11 +518,13 @@ export function apply(ctx: Context, config: Config): void {
       // Cross-workspace / post-restart fallback for TeamConsole actions when the
       // captain session is currently cold. Match the exact teamId + captainSessionId.
       for (const ws of workspaceRegistry.list()) {
-        const stateRoot = join(ws.path, resolved.stateDir)
+        const workspacePath = workspaceDirectory(workspaceRegistry, ws)
+        if (workspacePath === undefined) continue
+        const stateRoot = join(workspacePath, resolved.stateDir)
         try {
           const team = await readTeam(stateRoot, teamId)
           if (team !== undefined && team.captainSessionId === sessionId) {
-            return { workspace: ws.path, stateRoot, captain: liveCaptain }
+            return { workspace: workspacePath, stateRoot, captain: liveCaptain }
           }
         } catch {
           continue

@@ -420,6 +420,59 @@ export function onAgentReady(ctx: Context, listener: (agent: Agent, vetoable: bo
   return () => { stopCreated(); stopLegacy() }
 }
 
+/** Failed request shape shared by the legacy and 0.4 recovery seams. */
+export interface HostRequestFailure {
+  agent: Agent
+  turn: number
+  step: number
+  failure: { code: string; message: string }
+  signal: AbortSignal
+}
+
+type RequestRecoveryAction = { kind: 'retry'; beforeResend?: () => Promise<void> } | undefined
+type RequestRecoveryNext = () => Promise<RequestRecoveryAction>
+
+/**
+ * Subscribe to the host's request recovery seam across the 0.4 boundary.
+ * Legacy hosts emit `agent/request-error`; 0.4 replaced it with the
+ * `agent/request-finish` waterfall, which also reports completed and aborted
+ * attempts. Only failed attempts reach `listener`, and other finishes keep
+ * delegating downstream. Returning `retry` remains the legacy same-step path;
+ * 0.4 callers switch through the native model selection and a fresh turn.
+ */
+export function onRequestFailure(
+  ctx: Context,
+  listener: (payload: HostRequestFailure, next: RequestRecoveryNext) => Promise<RequestRecoveryAction>,
+): () => void {
+  const legacy = ctx as unknown as {
+    on(name: 'agent/request-error', listener: (payload: HostRequestFailure, next: RequestRecoveryNext) => Promise<RequestRecoveryAction>): () => void
+  }
+  const stopLegacy = legacy.on('agent/request-error', listener)
+  const modern = ctx as unknown as {
+    on(name: 'agent/request-finish', listener: (payload: {
+      agent: Agent
+      turn: number
+      step: number
+      reason: { kind: string; failure?: { code?: unknown; message?: unknown } }
+      signal: AbortSignal
+    }, next: RequestRecoveryNext) => Promise<RequestRecoveryAction>): () => void
+  }
+  const stopModern = modern.on('agent/request-finish', async (payload, next) => {
+    if (payload.reason.kind !== 'error') return next()
+    const code = payload.reason.failure?.code
+    if (typeof code !== 'string') return next()
+    const message = payload.reason.failure?.message
+    return listener({
+      agent: payload.agent,
+      turn: payload.turn,
+      step: payload.step,
+      failure: { code, message: typeof message === 'string' ? message : code },
+      signal: payload.signal,
+    }, next)
+  })
+  return () => { stopLegacy(); stopModern() }
+}
+
 function legacyOwnSessionEvents(session: Session): readonly SessionEvent[] {
   const current = session as unknown as { ownEvents?: () => readonly SessionEvent[] }
   if (typeof current.ownEvents === 'function') return current.ownEvents.call(session)
@@ -694,6 +747,26 @@ export function guardSubagentDelivery(
 /** Structural shape of the host tool registry view (dsh-tools `view()`). */
 interface ToolsRegistryView {
   restrictableNames?: ReadonlySet<string>
+}
+
+/**
+ * Directory owned by one workspace record. Legacy hosts store `path` on the
+ * entity; 0.4 moved it behind `workspaceRegistry.environments.mainDirectory`
+ * and identifies it with `defaultEnvironmentId`. Returns undefined when the
+ * registry cannot resolve the directory, so callers can skip one broken entry.
+ */
+export function workspaceDirectory(registry: object, workspace: object): string | undefined {
+  const legacy = workspace as { path?: unknown }
+  if (typeof legacy.path === 'string' && legacy.path !== '') return legacy.path
+  const current = workspace as { defaultEnvironmentId?: unknown }
+  const environments = (registry as { environments?: { mainDirectory?: (id: unknown) => unknown } }).environments
+  if (current.defaultEnvironmentId === undefined || typeof environments?.mainDirectory !== 'function') return undefined
+  try {
+    const directory = environments.mainDirectory(current.defaultEnvironmentId)
+    return typeof directory === 'string' && directory !== '' ? directory : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /**

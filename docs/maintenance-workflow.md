@@ -24,6 +24,7 @@
 
 | 当前候选宿主 | 定位 | 安装与支持边界 |
 | --- | --- | --- |
+| `0.4.0-rc.2` | preview | 候选适配恢复成员 fallback 与 workspace 目录解析；Ubuntu 和 Windows 验证完整 runtime 与官方 plugin-manager 安装。尚未覆盖的 0.4.x 版本不随此目标自动获得测试结论 |
 | `0.2.2-rc.5` | recommended | 正常桌面升级目标。Ubuntu 和 Windows 跑完同一候选的全部场景，官方 Windows Desktop 验证了双成员审批与执行。[验收记录](https://github.com/NanmiCoder/dsh-agent-teams/actions/runs/44355732336) |
 | `0.2.2-rc.2` | preview | 适配具名子代理树；在 Ubuntu 和 Windows 验证精确 CLI 分包、安装和运行场景 |
 | `0.2.2-rc.1` | preview | 在 Ubuntu 和 Windows 验证精确 CLI 分包、安装和运行场景 |

@@ -699,15 +699,20 @@ export function guardSubagentDelivery(
 interface ToolsRegistryView {
   restrictableNames?: ReadonlySet<string>
   restrictable?: ReadonlySet<string>
+  known?: ReadonlySet<string>
 }
 
 /**
- * Names the host's `tools.restrict()` would admit for this agent's layer
- * chain, or undefined when the host does not expose its registry view.
- * restrict() rejects unknown names with a hard error, so the spawn path must
- * check entries against this view before forwarding them. Source:
- * dsh-tools view()/restrict() in 0.1.5-rc.1, names(scope)/restrict() in 0.4;
- * older Harness generations lack the surface and keep the verbatim list.
+ * Names the host's `tools.restrict()` would admit for this agent's children,
+ * or undefined when the host does not expose its registry view. restrict()
+ * rejects unknown names with a hard error, so the spawn path must check
+ * entries against this view before forwarding them. On 0.4, names(scope) takes
+ * the opaque scope key carried by the agent's context, not the context itself;
+ * its `known` set is the child's inherited layers, including tools registered
+ * by the parent itself (for example `skill`), because children inherit and can
+ * restrict both. Source: dsh-tools view()/restrict() in 0.1.5-rc.1,
+ * names(scope)/restrict() and dsh-scope in 0.4; older Harness generations lack
+ * the surface and keep the verbatim list.
  */
 export function restrictableToolNames(agent: Agent): ReadonlySet<string> | undefined {
   const tools = (agent?.ctx as unknown as {
@@ -719,12 +724,15 @@ export function restrictableToolNames(agent: Agent): ReadonlySet<string> | undef
   if (tools === undefined) return undefined
   if (typeof tools.view !== 'function' && typeof tools.names !== 'function') return undefined
   try {
+    const scopeTag = typeof tools.view === 'function'
+      ? undefined
+      : Object.getOwnPropertySymbols(agent.ctx).find(key => key.description === 'dsh.scope')
     const view = typeof tools.view === 'function'
       ? tools.view.call(tools, agent.ctx)
-      : typeof tools.names === 'function'
-        ? tools.names.call(tools, agent.ctx)
+      : scopeTag !== undefined && typeof tools.names === 'function'
+        ? tools.names.call(tools, (agent.ctx as unknown as Record<PropertyKey, unknown>)[scopeTag])
         : undefined
-    const names = view?.restrictableNames ?? view?.restrictable
+    const names = view?.known instanceof Set ? view.known : view?.restrictableNames ?? view?.restrictable
     return names instanceof Set ? names : undefined
   } catch {
     return undefined

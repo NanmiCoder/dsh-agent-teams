@@ -182,12 +182,16 @@ export declare function steerMemberPrompt(runtime: Context['subagents'], parent:
 /** Guard all resumable delivery paths, preserving the native service receiver. */
 export declare function guardSubagentDelivery(ctx: Context, isRetired: (sender: Agent, targetId: SessionId) => Promise<boolean>): void;
 /**
- * Names the host's `tools.restrict()` would admit for this agent's layer
- * chain, or undefined when the host does not expose its registry view.
- * restrict() rejects unknown names with a hard error, so the spawn path must
- * check entries against this view before forwarding them. Source:
- * dsh-tools view()/restrict() in 0.1.5-rc.1, names(scope)/restrict() in 0.4;
- * older Harness generations lack the surface and keep the verbatim list.
+ * Names the host's `tools.restrict()` would admit for this agent's children,
+ * or undefined when the host does not expose its registry view. restrict()
+ * rejects unknown names with a hard error, so the spawn path must check
+ * entries against this view before forwarding them. On 0.4, names(scope) takes
+ * the opaque scope key carried by the agent's context, not the context itself;
+ * its `known` set is the child's inherited layers, including tools registered
+ * by the parent itself (for example `skill`), because children inherit and can
+ * restrict both. Source: dsh-tools view()/restrict() in 0.1.5-rc.1,
+ * names(scope)/restrict() and dsh-scope in 0.4; older Harness generations lack
+ * the surface and keep the verbatim list.
  */
 export declare function restrictableToolNames(agent: Agent): ReadonlySet<string> | undefined;
 /**

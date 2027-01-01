@@ -490,14 +490,17 @@ await test('depth deny entries resolve against the host tool registry (#163, #16
 
 await test('restrictable names come from names(scope) on the DSH 0.4 registry shape', async () => {
   // DSH 0.4 dropped view(); tools.restrict() now checks its allow list against
-  // names(scope).restrictable. Without this shape the spawn path loses the
-  // host's view and persists allow names the host later rejects.
-  const hostNames = new Set(['subagent_fork', 'send_message', 'skill', 'todo_write', ...CAPTAIN_TOOL_NAMES])
-  const modernNames = { ctx: { tools: { names(scope) {
-    assert.equal(scope, modernNames.ctx)
-    return { restrictable: hostNames, known: hostNames }
+  // the child's inherited layers. names(scope) expects the context's opaque
+  // scope key, not the context object. Its `known` set includes the parent's
+  // own layer (for example `skill`), which the child can also restrict (#423).
+  const inheritedNames = new Set(['subagent_fork', 'send_message', 'todo_write', ...CAPTAIN_TOOL_NAMES])
+  const hostNames = new Set([...inheritedNames, 'skill'])
+  const scopeKey = {}
+  const modernNames = { ctx: { [Symbol('dsh.scope')]: scopeKey, tools: { names(scope) {
+    assert.equal(scope, scopeKey)
+    return { restrictable: inheritedNames, known: hostNames }
   } } } }
-  assert.equal(restrictableToolNames(modernNames), hostNames)
+  assert.equal(restrictableToolNames(modernNames), hostNames, 'include the parent-owned names a child can restrict')
   const resolved = memberToolFilter(0, restrictableToolNames(modernNames))
   assert.ok(resolved.deny.includes('send_message'), 'parent-report channel stays denied')
   assert.ok(CAPTAIN_TOOL_NAMES.every(name => resolved.deny.includes(name)), 'captain tools stay denied')

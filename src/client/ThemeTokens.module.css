@@ -71,6 +71,8 @@
   /* Soft tinted semantic pills */
   --at-pill-running-bg: color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, var(--dsw-alias-bg-base));
   --at-pill-running-border: color-mix(in srgb, var(--dsw-alias-state-business-primary) 26%, transparent);
+  --at-pill-claimed-bg: color-mix(in srgb, var(--dsw-alias-state-done-primary) 11%, var(--dsw-alias-bg-base));
+  --at-pill-claimed-border: color-mix(in srgb, var(--dsw-alias-state-done-primary) 28%, transparent);
   --at-pill-success-bg: color-mix(in srgb, var(--dsw-alias-state-success-primary) 11%, var(--dsw-alias-bg-base));
   --at-pill-success-border: color-mix(in srgb, var(--dsw-alias-state-success-primary) 28%, transparent);
   --at-pill-warn-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, var(--dsw-alias-bg-base));
@@ -138,6 +140,8 @@
 
   --at-pill-running-bg: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
   --at-pill-running-border: color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, transparent);
+  --at-pill-claimed-bg: color-mix(in srgb, var(--dsw-alias-state-done-primary) 16%, transparent);
+  --at-pill-claimed-border: color-mix(in srgb, var(--dsw-alias-state-done-primary) 32%, transparent);
   --at-pill-success-bg: color-mix(in srgb, var(--dsw-alias-state-success-primary) 16%, transparent);
   --at-pill-success-border: color-mix(in srgb, var(--dsw-alias-state-success-primary) 32%, transparent);
   --at-pill-warn-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 17%, transparent);

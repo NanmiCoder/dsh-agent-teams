@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import React from 'react'
@@ -95,4 +95,35 @@ test('claimed precedence and mixed failed work do not masquerade as blocked or s
   const html = render(team)
   assert.match(html, /Claimed: t1/)
   assert.doesNotMatch(html, /automatic loop has stopped/)
+})
+
+test('claimed, waiting and running use distinct visual tones', async () => {
+  const [css, theme] = await Promise.all([
+    readFile(new URL('../src/client/ActivityPanel.module.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/client/ThemeTokens.module.css', import.meta.url), 'utf8'),
+  ])
+  const rule = (source, selector) => source.match(new RegExp(`${selector}[^{}]*\\{([^}]*)\\}`, 'u'))?.[1] ?? ''
+  const claimedSegments = rule(css, "\\.progressSegments > span\\[data-state='claimed'\\]")
+  assert.match(claimedSegments, /background:\s*var\(--dsw-alias-state-done-primary\)/u)
+  assert.doesNotMatch(claimedSegments, /state-(?:warn|business)-primary/u)
+
+  const claimedLegend = rule(css, "\\.progressLegend > span\\[data-state='claimed'\\]")
+  assert.match(claimedLegend, /color:\s*var\(--dsw-alias-state-done-primary\)/u)
+  assert.doesNotMatch(claimedLegend, /state-(?:warn|business)-primary/u)
+
+  const claimedLabel = rule(css, "\\.dagClaimedState:not\\(\\[data-stalled-label\\]\\)")
+  assert.match(claimedLabel, /background:\s*var\(--at-pill-claimed-bg\)/u)
+  assert.match(claimedLabel, /border-color:\s*var\(--at-pill-claimed-border\)/u)
+  assert.match(claimedLabel, /color:\s*var\(--dsw-alias-state-done-primary\)/u)
+
+  const waitingLegend = rule(css, "\\.dagLegendPill\\[data-tone='waiting'\\]")
+  assert.match(waitingLegend, /background:\s*var\(--at-pill-warn-bg\)/u)
+  assert.match(waitingLegend, /color:\s*var\(--dsw-alias-state-warn-primary\)/u)
+  const runningSegments = rule(css, "\\.progressSegments > span\\[data-state='running'\\]")
+  assert.match(runningSegments, /background:\s*var\(--dsw-alias-state-business-primary\)/u)
+  const waitingSegments = rule(css, "\\.progressSegments > span\\[data-state='blocked'\\]")
+  assert.match(waitingSegments, /background:\s*var\(--dsw-alias-state-warn-primary\)/u)
+
+  assert.equal((theme.match(/--at-pill-claimed-bg:/gu) ?? []).length, 2)
+  assert.equal((theme.match(/--at-pill-claimed-border:/gu) ?? []).length, 2)
 })

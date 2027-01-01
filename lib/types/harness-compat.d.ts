@@ -209,10 +209,15 @@ export declare function guardSubagentDelivery(ctx: Context, isRetired: (sender: 
 /**
  * Directory owned by one workspace record. Legacy hosts store `path` on the
  * entity; 0.4 moved it behind `workspaceRegistry.environments.mainDirectory`
- * and identifies it with `defaultEnvironmentId`. Returns undefined when the
- * registry cannot resolve the directory, so callers can skip one broken entry.
+ * and identifies it with `defaultEnvironmentId`. Throws when a record has
+ * neither a usable legacy path nor a directory its environment registry can
+ * resolve, so routes report the broken record instead of silently omitting
+ * its teams.
+ * @param registry - the host workspace registry.
+ * @param workspace - one workspace record from that registry.
+ * @returns the non-empty workspace directory.
  */
-export declare function workspaceDirectory(registry: object, workspace: object): string | undefined;
+export declare function workspaceDirectory(registry: object, workspace: object): string;
 /**
  * Names the host's `tools.restrict()` would admit for this agent's layer
  * chain, or undefined when the host does not expose its registry view.

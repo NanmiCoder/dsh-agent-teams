@@ -272,17 +272,23 @@ export function apply(ctx: Context, config: Config): void {
     handler: async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://x')
       const captainSessionId = url.searchParams.get('session')?.trim() || undefined
-      const roots = workspaceRegistry.list().flatMap((workspace) => {
-        const workspacePath = workspaceDirectory(workspaceRegistry, workspace)
-        if (workspacePath === undefined) return []
-        return [{
-          workspace: workspace.title,
-          // The panel audits the same current bytes as agent_teams_status, so it
-          // cannot advertise a passing gate over a changed revision (#161).
-          workspacePath,
-          stateRoot: join(workspacePath, resolved.stateDir),
-        }]
-      })
+      let roots: Array<{ workspace: string; workspacePath: string; stateRoot: string }>
+      try {
+        roots = workspaceRegistry.list().map((workspace) => {
+          const workspacePath = workspaceDirectory(workspaceRegistry, workspace)
+          return {
+            workspace: workspace.title,
+            // The panel audits the same current bytes as agent_teams_status, so it
+            // cannot advertise a passing gate over a changed revision (#161).
+            workspacePath,
+            stateRoot: join(workspacePath, resolved.stateDir),
+          }
+        })
+      } catch (error: unknown) {
+        ctx.logger.warn(`agent-teams: state route could not resolve workspaces: ${String(error)}`)
+        writeJsonError(res, 500, error instanceof Error ? error.message : 'failed to resolve workspace directories')
+        return
+      }
       // ?archived=1 serves teams moved to archive/ (post-delete review).
       const snapshots = url.searchParams.get('archived') === '1'
         ? await collectArchivedTeamsActivity(ctx, roots, captainSessionId)
@@ -519,7 +525,6 @@ export function apply(ctx: Context, config: Config): void {
       // captain session is currently cold. Match the exact teamId + captainSessionId.
       for (const ws of workspaceRegistry.list()) {
         const workspacePath = workspaceDirectory(workspaceRegistry, ws)
-        if (workspacePath === undefined) continue
         const stateRoot = join(workspacePath, resolved.stateDir)
         try {
           const team = await readTeam(stateRoot, teamId)
@@ -555,7 +560,14 @@ export function apply(ctx: Context, config: Config): void {
         writeJsonError(res, 400, 'sessionId and teamId are required')
         return undefined
       }
-      const target = await resolveTeamTarget(sessionId, teamId)
+      let target: Awaited<ReturnType<typeof resolveTeamTarget>>
+      try {
+        target = await resolveTeamTarget(sessionId, teamId)
+      } catch (error: unknown) {
+        ctx.logger.warn(`agent-teams: control route could not resolve workspaces: ${String(error)}`)
+        writeJsonError(res, 500, error instanceof Error ? error.message : 'failed to resolve workspace directories')
+        return undefined
+      }
       if (target === undefined) {
         writeJsonError(res, 404, 'team not found for this captain')
         return undefined

@@ -488,16 +488,29 @@ await test('depth deny entries resolve against the host tool registry (#163, #16
   assert.equal(member.id, 'child')
 })
 
-await test('workspace directories resolve through the DSH 0.4 environment registry', () => {
+await test('workspace directories resolve through the DSH 0.4 environment registry and fail explicitly', () => {
   const legacyRegistry = { environments: { mainDirectory() { throw new Error('legacy workspaces must not consult environments') } } }
   assert.equal(workspaceDirectory(legacyRegistry, { path: '/legacy/workspace' }), '/legacy/workspace')
   const calls = []
   const registry = { environments: { mainDirectory(id) { calls.push(id); return '/main/workspace' } } }
   assert.equal(workspaceDirectory(registry, { id: 'workspace-id', defaultEnvironmentId: 'env-id' }), '/main/workspace')
   assert.deepEqual(calls, ['env-id'])
-  assert.equal(workspaceDirectory({}, { defaultEnvironmentId: 'env-id' }), undefined)
-  assert.equal(workspaceDirectory({ environments: { mainDirectory() { throw new Error('unknown environment') } } }, { defaultEnvironmentId: 'env-id' }), undefined)
-  assert.equal(workspaceDirectory(registry, {}), undefined)
+  assert.throws(
+    () => workspaceDirectory({}, { defaultEnvironmentId: 'env-id' }),
+    /cannot resolve workspace directory: the host workspace registry cannot resolve environment directories/u,
+  )
+  assert.throws(
+    () => workspaceDirectory({ environments: { mainDirectory() { throw new Error('unknown environment') } } }, { defaultEnvironmentId: 'env-id' }),
+    /cannot resolve workspace directory: unknown environment/u,
+  )
+  assert.throws(
+    () => workspaceDirectory({ environments: { mainDirectory() { return '' } } }, { defaultEnvironmentId: 'env-id' }),
+    /cannot resolve workspace directory: the default environment has no directory/u,
+  )
+  assert.throws(
+    () => workspaceDirectory(registry, {}),
+    /cannot resolve workspace directory: the workspace has neither a path nor a default environment id/u,
+  )
 })
 
 await test('0.1.5 delivery queues team jobs and guards both host modes across HMR', async () => {

@@ -752,21 +752,39 @@ interface ToolsRegistryView {
 /**
  * Directory owned by one workspace record. Legacy hosts store `path` on the
  * entity; 0.4 moved it behind `workspaceRegistry.environments.mainDirectory`
- * and identifies it with `defaultEnvironmentId`. Returns undefined when the
- * registry cannot resolve the directory, so callers can skip one broken entry.
+ * and identifies it with `defaultEnvironmentId`. Throws when a record has
+ * neither a usable legacy path nor a directory its environment registry can
+ * resolve, so routes report the broken record instead of silently omitting
+ * its teams.
+ * @param registry - the host workspace registry.
+ * @param workspace - one workspace record from that registry.
+ * @returns the non-empty workspace directory.
  */
-export function workspaceDirectory(registry: object, workspace: object): string | undefined {
+export function workspaceDirectory(registry: object, workspace: object): string {
   const legacy = workspace as { path?: unknown }
   if (typeof legacy.path === 'string' && legacy.path !== '') return legacy.path
   const current = workspace as { defaultEnvironmentId?: unknown }
-  const environments = (registry as { environments?: { mainDirectory?: (id: unknown) => unknown } }).environments
-  if (current.defaultEnvironmentId === undefined || typeof environments?.mainDirectory !== 'function') return undefined
-  try {
-    const directory = environments.mainDirectory(current.defaultEnvironmentId)
-    return typeof directory === 'string' && directory !== '' ? directory : undefined
-  } catch {
-    return undefined
+  const unavailable = (detail: string, cause?: unknown): Error => new Error(
+    `agent-teams: cannot resolve workspace directory: ${detail}`,
+    cause === undefined ? undefined : { cause },
+  )
+  if (typeof current.defaultEnvironmentId !== 'string' || current.defaultEnvironmentId === '') {
+    throw unavailable('the workspace has neither a path nor a default environment id')
   }
+  const environments = (registry as { environments?: { mainDirectory?: (id: unknown) => unknown } }).environments
+  if (typeof environments?.mainDirectory !== 'function') {
+    throw unavailable('the host workspace registry cannot resolve environment directories')
+  }
+  let directory: unknown
+  try {
+    directory = environments.mainDirectory(current.defaultEnvironmentId)
+  } catch (error: unknown) {
+    throw unavailable(error instanceof Error ? error.message : String(error), error)
+  }
+  if (typeof directory !== 'string' || directory === '') {
+    throw unavailable('the default environment has no directory')
+  }
+  return directory
 }
 
 /**

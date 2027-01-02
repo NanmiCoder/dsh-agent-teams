@@ -201,6 +201,32 @@ await test('aborted request does not fail a task or consume its fallback route',
   assert.equal((await h.state()).tasks[0].status, 'in_progress')
 })
 
+await test('failed fallback route persistence delegates the error without switching the live member', async t => {
+  const fallback = { provider: 'backup', model: 'backup-model' }
+  const h = await fixture(t, { fallback, nativeRecovery: true })
+  const prior = await h.state()
+  const target = join(h.stateRoot, 'team', 'team.json')
+  const writeFile = fsPromises.writeFile
+  fsPromises.writeFile = async (file, ...args) => {
+    if (typeof file === 'string' && file.startsWith(target + '.') && file.endsWith('.tmp')) throw new Error('disk full')
+    return writeFile(file, ...args)
+  }
+  syncBuiltinESMExports()
+  try {
+    const delegated = { kind: 'retry' }
+    let calls = 0
+    assert.deepEqual(await h.memberError(h.payload(undefined, 'AUTH'), async () => { calls++; return delegated }), delegated)
+    assert.equal(calls, 1)
+  } finally {
+    fsPromises.writeFile = writeFile
+    syncBuiltinESMExports()
+  }
+  assert.deepEqual(await h.state(), prior)
+  assert.deepEqual(h.recovery, [{ selection: { provider: 'fake', model: 'primary' } }])
+  assert.equal(h.warnings.length, 1)
+  assert.match(h.warnings[0], /failed to persist fallback route.*disk full/)
+})
+
 await test('native fallback continues once with default effort and reports a later terminal failure', async t => {
   const fallback = { provider: 'backup', model: 'backup-model' }
   const h = await fixture(t, { fallback, nativeRecovery: true })
